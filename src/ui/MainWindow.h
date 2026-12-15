@@ -5,12 +5,16 @@
 #include <QMainWindow>
 
 #include "core/Document.h"
+#include "core/Project.h"
 #include "ui/Session.h"
 
 class DesignCanvas;
 class Toolbox;
 class Outline;
 class PropertyGrid;
+class ProjectExplorer;
+class BuildPanel;
+class QDockWidget;
 class QScrollArea;
 class QMenu;
 class QToolBar;
@@ -20,6 +24,8 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow();
     bool openFile(const QString &path);
+    bool openProjectFile(const QString &path);
+    void buildResources();
 
 protected:
     void closeEvent(QCloseEvent *) override;
@@ -50,17 +56,37 @@ private:
     void showDeviceDialog();
     void showPalette();
     void showAbout();
+
+    // Projects
+    void newProject();
+    void openProject();
+    bool saveProject();
+    bool maybeSaveProject();
+    void projectProperties(int page = 0);
+    void newScreen();
+    void addExistingScreen();
+    void openScreen(const QString &relative);
+    void addResource();
+    void editResource(const QString &name);
+
+    void syncDeviceFromProject();
+    void updateProjectActions();
     void zoomBy(int direction);
     void fit();
     Node *targetContainer() const;
 
     Document m_doc;
+    Project m_project;
     Session m_session;
     DesignCanvas *m_canvas = nullptr;
     QScrollArea *m_scroll = nullptr;
     Toolbox *m_toolbox = nullptr;
     Outline *m_outline = nullptr;
     PropertyGrid *m_props = nullptr;
+    ProjectExplorer *m_explorer = nullptr;
+    BuildPanel *m_buildPanel = nullptr;
+    QDockWidget *m_buildDock = nullptr;
+    QString m_screen;                       // the open screen, relative to the project
     QLabel *m_tab = nullptr;
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;
@@ -74,4 +100,5 @@ private:
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aDevice, *aAbout;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
+    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild;
 };

@@ -52,6 +52,7 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     layout->addWidget(m_help);
 
     connect(session, &Session::selectionChanged, this, &PropertyGrid::rebuild);
+    connect(session->project(), &Project::changed, this, &PropertyGrid::rebuild);
     connect(session->doc(), &Document::structureChanged, this, &PropertyGrid::rebuild);
     connect(session->doc(), &Document::attrChanged, this, [this](Node *n, const QString &name) {
         if (n == m_session->selected() && name != QLatin1String("id")) refreshValues();
@@ -174,7 +175,25 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         };
         break;
     }
-    default: {  // text, dimension, font, image, handler
+    case PropType::Font:
+    case PropType::Image: {
+        auto *c = new QComboBox;
+        c->setEditable(true);
+        c->lineEdit()->setPlaceholderText(def.type == PropType::Font ? tr("(default font)") : tr("resource name"));
+        c->addItem(QString());
+        for (const Resource &r : m_session->project()->resources)
+            if ((r.kind == Resource::Kind::Font) == (def.type == PropType::Font)) c->addItem(r.name);
+        connect(c, &QComboBox::editTextChanged, this, [this, def](const QString &t) {
+            write(def, t.isEmpty() ? std::nullopt : std::optional<QString>(t));
+        });
+        row.refresh = [this, c, def] {
+            QSignalBlocker b(c);
+            if (!c->lineEdit()->hasFocus()) c->setEditText(isSet(def) ? current(def) : QString());
+        };
+        host = c;
+        break;
+    }
+    default: {  // text, dimension, handler
         auto *e = new QLineEdit;
         if (def.type == PropType::Dimension) {
             e->setValidator(new QRegularExpressionValidator(QRegularExpression("^-?\\d{0,5}%?$"), e));

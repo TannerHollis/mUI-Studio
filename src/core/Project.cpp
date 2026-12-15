@@ -1,0 +1,224 @@
+#include "core/Project.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+
+#include "core/XmlIO.h"
+
+namespace {
+
+QString esc(const QString &s)
+{
+    QString o = s;
+    o.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
+    return o;
+}
+
+QString hex(quint32 v) { return QStringLiteral("0x%1").arg(v, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x"); }
+
+quint32 parseNumber(const QString &s, quint32 fallback)
+{
+    bool ok = false;
+    const qulonglong v = s.trimmed().toULongLong(&ok, 0);
+    return ok && v <= 0xFFFFFFFFull ? quint32(v) : fallback;
+}
+
+}  // namespace
+
+bool Project::isIdentifier(const QString &s)
+{
+    static const QRegularExpression re(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*$"));
+    return re.match(s).hasMatch();
+}
+
+QString Project::dir() const { return m_path.isEmpty() ? QString() : QFileInfo(m_path).absolutePath(); }
+
+QString Project::resolve(const QString &relative) const
+{
+    return QDir::cleanPath(QFileInfo(relative).isAbsolute() ? relative : QDir(dir()).filePath(relative));
+}
+
+QString Project::relativeTo(const QString &absolute) const
+{
+    return QDir(dir()).relativeFilePath(absolute);
+}
+
+MemoryRegion *Project::memory(const QString &n)
+{
+    for (MemoryRegion &m : memories)
+        if (m.name == n) return &m;
+    return nullptr;
+}
+
+const MemoryRegion *Project::memory(const QString &n) const
+{
+    for (const MemoryRegion &m : memories)
+        if (m.name == n) return &m;
+    return nullptr;
+}
+
+Resource *Project::resource(const QString &n)
+{
+    for (Resource &r : resources)
+        if (r.name == n) return &r;
+    return nullptr;
+}
+
+void Project::create(const QString &path, const QString &name)
+{
+    m_path = path;
+    m_name = name;
+    display = DisplayConfig();
+    memories = { MemoryRegion{ QStringLiteral("qspi"), MemoryRegion::Kind::External, 0x90000000u, 8u * 1024 * 1024, 4096 } };
+    resources.clear();
+    screens.clear();
+    outputDir = QStringLiteral("build");
+    m_modified = true;
+    emit opened();
+    emit changed();
+}
+
+void Project::close()
+{
+    m_path.clear();
+    m_name.clear();
+    memories.clear();
+    resources.clear();
+    screens.clear();
+    m_modified = false;
+    emit opened();
+    emit changed();
+}
+
+QString Project::toXml(const Project &p)
+{
+    QString o;
+    o += QStringLiteral("<mguiproj name=\"%1\" output=\"%2\">\n").arg(esc(p.m_name), esc(p.outputDir));
+    o += QStringLiteral("  <display width=\"%1\" height=\"%2\" format=\"%3\"%4/>\n")
+             .arg(p.display.width).arg(p.display.height).arg(p.display.format,
+                  p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString());
+    for (const MemoryRegion &m : p.memories)
+        o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
+                 .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
+                 .arg(m.size).arg(m.align);
+    for (const QString &s : p.screens) o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s));
+    for (const Resource &r : p.resources) {
+        o += QStringLiteral("  <resource name=\"%1\" kind=\"%2\" src=\"%3\" memory=\"%4\"")
+                 .arg(esc(r.name), r.kind == Resource::Kind::Image ? "image" : "font", esc(r.source), esc(r.memory));
+        if (r.kind == Resource::Kind::Image) {
+            o += QStringLiteral(" type=\"%1\"%2").arg(r.imageType, r.rle ? QStringLiteral(" rle=\"true\"") : QString());
+        } else {
+            o += QStringLiteral(" size=\"%1\" bpp=\"%2\" ranges=\"%3\"%4")
+                     .arg(r.fontSize).arg(r.bpp).arg(esc(r.ranges), r.kerning ? QStringLiteral(" kerning=\"true\"") : QString());
+        }
+        o += QStringLiteral("/>\n");
+    }
+    o += QStringLiteral("</mguiproj>\n");
+    return o;
+}
+
+bool Project::save(QString *error)
+{
+    QSaveFile f(m_path);
+    if (!f.open(QIODevice::WriteOnly) || (f.write(toXml(*this).toUtf8()), !f.commit())) {
+        if (error) *error = f.errorString();
+        return false;
+    }
+    m_modified = false;
+    emit changed();
+    return true;
+}
+
+bool Project::load(const QString &path, QString *error)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (error) *error = f.errorString();
+        return false;
+    }
+    XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
+    if (!r.ok() || r.root->tag != QLatin1String("mguiproj")) {
+        if (error) *error = r.ok() ? QObject::tr("This isn't a Studio project file.")
+                                   : QObject::tr("Line %1: %2").arg(r.errorLine).arg(r.error);
+        return false;
+    }
+    m_path = path;
+    m_name = r.root->attr("name");
+    outputDir = r.root->attr("output", "build");
+    display = DisplayConfig();
+    memories.clear();
+    resources.clear();
+    screens.clear();
+    for (const Node *n : r.root->children) {
+        if (!n->isElement()) continue;
+        if (n->tag == "display") {
+            display.width = n->attr("width", "320").toInt();
+            display.height = n->attr("height", "240").toInt();
+            display.format = n->attr("format", "rgb565");
+            display.swapBytes = n->attr("swap-bytes") == "true";
+        } else if (n->tag == "memory") {
+            MemoryRegion m;
+            m.name = n->attr("name");
+            m.kind = n->attr("kind") == "mapped" ? MemoryRegion::Kind::Mapped : MemoryRegion::Kind::External;
+            m.base = parseNumber(n->attr("base"), 0);
+            m.size = parseNumber(n->attr("size"), 0);
+            m.align = qMax<quint32>(1, parseNumber(n->attr("align"), 4));
+            memories.append(m);
+        } else if (n->tag == "screen") {
+            screens << n->attr("src");
+        } else if (n->tag == "resource") {
+            Resource res;
+            res.name = n->attr("name");
+            res.kind = n->attr("kind") == "font" ? Resource::Kind::Font : Resource::Kind::Image;
+            res.source = n->attr("src");
+            res.memory = n->attr("memory");
+            res.imageType = n->attr("type", "native");
+            res.rle = n->attr("rle") == "true";
+            res.fontSize = n->attr("size", "14").toInt();
+            res.bpp = n->attr("bpp", "4").toInt();
+            res.ranges = n->attr("ranges", "ascii");
+            res.kerning = n->attr("kerning") == "true";
+            resources.append(res);
+        }
+    }
+    m_modified = false;
+    emit opened();
+    emit changed();
+    return true;
+}
+
+QStringList Project::validate() const
+{
+    QStringList p;
+    if (display.width < 8 || display.height < 8) p << QObject::tr("The display size is too small.");
+    QSet<QString> names;
+    for (const MemoryRegion &m : memories) {
+        if (!isIdentifier(m.name)) p << QObject::tr("The memory name “%1” isn't a valid C identifier.").arg(m.name);
+        if (names.contains(m.name)) p << QObject::tr("There are two memories called “%1”.").arg(m.name);
+        names.insert(m.name);
+        if (m.size == 0) p << QObject::tr("The memory “%1” has no size.").arg(m.name);
+        if (m.align == 0 || (m.align & (m.align - 1))) p << QObject::tr("The alignment of “%1” must be a power of two.").arg(m.name);
+    }
+    for (int i = 0; i < memories.size(); ++i)
+        for (int j = i + 1; j < memories.size(); ++j) {
+            const MemoryRegion &a = memories[i], &b = memories[j];
+            if (qint64(a.base) < qint64(b.base) + b.size && qint64(b.base) < qint64(a.base) + a.size)
+                p << QObject::tr("The memories “%1” and “%2” overlap.").arg(a.name, b.name);
+        }
+    QSet<QString> res;
+    for (const Resource &r : resources) {
+        if (!isIdentifier(r.name)) p << QObject::tr("The resource name “%1” isn't a valid C identifier.").arg(r.name);
+        if (res.contains(r.name.toLower())) p << QObject::tr("There are two resources called “%1”.").arg(r.name);
+        res.insert(r.name.toLower());
+        if (!memory(r.memory)) p << QObject::tr("The resource “%1” is in a memory that doesn't exist.").arg(r.name);
+        if (r.source.isEmpty() || !QFileInfo::exists(resolve(r.source)))
+            p << QObject::tr("The file for “%1” is missing: %2").arg(r.name, r.source);
+        if (r.kind == Resource::Kind::Font && (r.fontSize < 4 || r.fontSize > 200 || (r.bpp != 1 && r.bpp != 2 && r.bpp != 4 && r.bpp != 8)))
+            p << QObject::tr("The font “%1” needs a size from 4 to 200 and 1, 2, 4 or 8 bits per pixel.").arg(r.name);
+    }
+    return p;
+}

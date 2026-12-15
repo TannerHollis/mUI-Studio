@@ -38,6 +38,7 @@ endif()
 
 add_executable(studio_bake ${ROOT}/tools/mg_bake.c ${ROOT}/tools/lodepng_c.c
                ${ROOT}/third_party/libschrift/schrift.c)
+set_target_properties(studio_bake PROPERTIES OUTPUT_NAME mg_bake)
 target_include_directories(studio_bake PRIVATE ${ROOT}/third_party/lodepng ${ROOT}/third_party/libschrift)
 if(MSVC)
     # mg_bake.c defines _CRT_SECURE_NO_WARNINGS itself.
@@ -53,7 +54,8 @@ add_custom_command(OUTPUT ${FONT_C}
 # --------------------------------------------------------------------- the app
 
 set(CORE_SOURCES
-    src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp)
+    src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
+    src/core/Project.cpp src/core/Exporter.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -62,6 +64,7 @@ target_link_libraries(studio_core PUBLIC Qt6::Widgets studio_mgui)
 
 # The headers are listed so that AUTOMOC sees header-only classes such as Session.
 file(GLOB UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h)
+add_dependencies(studio_core studio_bake)
 add_executable(mgui-studio WIN32 src/main.cpp ${UI_SOURCES} resources/studio.qrc)
 target_link_libraries(mgui-studio PRIVATE studio_core Qt6::Svg)
 if(MSVC)
@@ -78,6 +81,8 @@ file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 foreach(t ${TEST_SOURCES})
     get_filename_component(name ${t} NAME_WE)
     add_executable(${name} ${t})
+    add_dependencies(${name} studio_bake)
+    target_compile_definitions(${name} PRIVATE MGUI_ROOT_DIR="${ROOT}")
     target_link_libraries(${name} PRIVATE studio_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
     # The test needs Qt6Test.dll, which windeployqt doesn't copy for the app.

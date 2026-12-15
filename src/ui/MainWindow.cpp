@@ -9,6 +9,8 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QInputDialog>
+#include <QRegularExpression>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -27,7 +29,11 @@
 #include "core/Schema.h"
 #include "core/XmlIO.h"
 #include "render/Quantizer.h"
+#include "core/Exporter.h"
+#include "ui/BuildPanel.h"
 #include "ui/DesignCanvas.h"
+#include "ui/ProjectDialogs.h"
+#include "ui/ProjectExplorer.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
 #include "ui/Theme.h"
@@ -61,7 +67,7 @@ void uniquify(Node *n, QSet<QString> &ids)
 }
 }  // namespace
 
-MainWindow::MainWindow() : m_session(&m_doc)
+MainWindow::MainWindow() : m_session(&m_doc, &m_project)
 {
     resize(1280, 800);
     setMinimumSize(900, 560);
@@ -126,6 +132,9 @@ MainWindow::MainWindow() : m_session(&m_doc)
         m.exec(g);
     });
     connect(m_doc.undo(), &QUndoStack::canUndoChanged, this, [this] { updateStatus(); });
+    connect(&m_project, &Project::changed, this, [this] { syncDeviceFromProject(); updateTitle(); updateProjectActions(); });
+    connect(&m_project, &Project::opened, this, [this] { syncDeviceFromProject(); });
+    updateProjectActions();
 
     refreshIcons();
     m_zoomBox->setCurrentIndex(qMax(0, m_zoomBox->findData(m_canvas->zoom())));
@@ -156,7 +165,9 @@ void MainWindow::createActions()
     aExit = act(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4));
     connect(aNew, &QAction::triggered, this, &MainWindow::newDocument);
     connect(aOpen, &QAction::triggered, this, &MainWindow::open);
-    connect(aSave, &QAction::triggered, this, [this] { save(); });
+    connect(aSave, &QAction::triggered, this, [this] {
+        if (save() && m_project.isOpen() && m_project.isModified()) saveProject();
+    });
     connect(aSaveAs, &QAction::triggered, this, [this] { saveAs(); });
     connect(aExit, &QAction::triggered, this, &QWidget::close);
 
@@ -188,6 +199,23 @@ void MainWindow::createActions()
     connect(aZoom100, &QAction::triggered, this, [this] { m_canvas->setZoom(1); });
     connect(aFit, &QAction::triggered, this, &MainWindow::fit);
 
+    aNewProject = act(tr("New &Project…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+    aOpenProject = act(tr("Open P&roject…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+    aSaveProject = act(tr("Save Pro&ject"));
+    aProjectProps = act(tr("Project &Properties…"));
+    aNewScreen = act(tr("Add &New Screen…"));
+    aAddScreen = act(tr("Add &Existing Screen…"));
+    aAddResource = act(tr("Add &Resource…"));
+    aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
+    connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
+    connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
+    connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
+    connect(aProjectProps, &QAction::triggered, this, [this] { projectProperties(0); });
+    connect(aNewScreen, &QAction::triggered, this, &MainWindow::newScreen);
+    connect(aAddScreen, &QAction::triggered, this, &MainWindow::addExistingScreen);
+    connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
+    connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
+
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
     aAbout = act(tr("&About mgui Studio"));
@@ -215,6 +243,8 @@ void MainWindow::createMenus()
     QMenu *file = menuBar()->addMenu(tr("&File"));
     file->addActions({ aNew, aOpen });
     file->addSeparator();
+    file->addActions({ aNewProject, aOpenProject, aSaveProject });
+    file->addSeparator();
     file->addActions({ aSave, aSaveAs });
     file->addSeparator();
     file->addAction(aExit);
@@ -235,6 +265,13 @@ void MainWindow::createMenus()
     theme->addActions({ aThemeSystem, aThemeDark, aThemeLight });
     view->addSeparator();
     view->addAction(aPalette);
+
+    QMenu *project = menuBar()->addMenu(tr("&Project"));
+    project->addActions({ aNewScreen, aAddScreen, aAddResource });
+    project->addSeparator();
+    project->addAction(aBuild);
+    project->addSeparator();
+    project->addAction(aProjectProps);
 
     QMenu *design = menuBar()->addMenu(tr("&Design"));
     design->addAction(aDevice);
@@ -292,12 +329,42 @@ void MainWindow::createDocks()
     propsDock->setWidget(m_props);
     addDockWidget(Qt::RightDockWidgetArea, propsDock);
 
+    auto *explorerDock = new QDockWidget(tr("Project Explorer"), this);
+    explorerDock->setObjectName("explorer");
+    m_explorer = new ProjectExplorer(&m_project);
+    explorerDock->setWidget(m_explorer);
+    addDockWidget(Qt::LeftDockWidgetArea, explorerDock);
+    connect(m_explorer, &ProjectExplorer::screenActivated, this, &MainWindow::openScreen);
+    connect(m_explorer, &ProjectExplorer::resourceActivated, this, &MainWindow::editResource);
+    connect(m_explorer, &ProjectExplorer::addScreen, this, &MainWindow::newScreen);
+    connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
+    connect(m_explorer, &ProjectExplorer::properties, this, [this] { projectProperties(0); });
+    connect(m_explorer, &ProjectExplorer::removeScreen, this, [this](const QString &s) {
+        m_project.screens.removeAll(s);
+        m_project.touch();
+    });
+    connect(m_explorer, &ProjectExplorer::removeResource, this, [this](const QString &n) {
+        m_project.resources.removeIf([&](const Resource &r) { return r.name == n; });
+        m_project.touch();
+    });
+
+    m_buildDock = new QDockWidget(tr("Build Output"), this);
+    m_buildDock->setObjectName("build");
+    m_buildPanel = new BuildPanel;
+    m_buildDock->setWidget(m_buildPanel);
+    addDockWidget(Qt::BottomDockWidgetArea, m_buildDock);
+    m_buildDock->hide();
+
     resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
     resizeDocks({ outlineDock, propsDock }, { 250, 500 }, Qt::Vertical);
+    resizeDocks({ toolboxDock, explorerDock }, { 300, 300 }, Qt::Vertical);
+    resizeDocks({ m_buildDock }, { 170 }, Qt::Vertical);
     resizeDocks({ outlineDock }, { 290 }, Qt::Horizontal);
 
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), propsDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_buildDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
 }
 
@@ -349,7 +416,8 @@ void MainWindow::updateTitle()
     m_tab->setText(name);
     const DeviceSettings &d = m_doc.device();
     m_deviceLabel->setText(tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
-    setWindowTitle(QStringLiteral("%1%2 — mgui Studio").arg(m_doc.title(), m_doc.isModified() ? "*" : ""));
+    setWindowTitle(QStringLiteral("%1%2 — %3mgui Studio").arg(m_doc.title(), m_doc.isModified() ? "*" : "",
+                                                             m_project.isOpen() ? m_project.name() + " — " : QString()));
 }
 
 void MainWindow::updateStatus()
@@ -386,6 +454,8 @@ void MainWindow::newDocument()
 {
     if (!maybeSave()) return;
     m_doc.reset(new Node("mgui"), DeviceSettings());
+    syncDeviceFromProject();
+    m_screen.clear();
     m_doc.setPath({});
     m_doc.markSaved();
     m_session.select(m_doc.root());
@@ -400,6 +470,7 @@ bool MainWindow::openFile(const QString &path)
         return false;
     }
     m_session.select(m_doc.root());
+    syncDeviceFromProject();
     QTimer::singleShot(150, this, [this] { fit(); });
     return true;
 }
@@ -441,7 +512,7 @@ bool MainWindow::saveAs()
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (!maybeSave()) { e->ignore(); return; }
+    if (!maybeSave() || !maybeSaveProject()) { e->ignore(); return; }
     QSettings s;
     s.setValue("geometry", saveGeometry());
     s.setValue("state", saveState());
@@ -533,6 +604,7 @@ void MainWindow::fit() { m_canvas->setZoom(m_canvas->fitZoom(m_scroll->viewport(
 
 void MainWindow::showDeviceDialog()
 {
+    if (m_project.isOpen()) { projectProperties(0); return; }   // a project owns the hardware description
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Device"));
     auto *form = new QFormLayout(&dlg);
@@ -658,4 +730,181 @@ void MainWindow::showAbout()
     QMessageBox::about(this, tr("About mgui Studio"),
                        tr("<b>mgui Studio</b><br>A visual editor for mgui user interfaces.<br><br>"
                           "The design surface draws with the same library that runs on your device."));
+}
+
+// ------------------------------------------------------------------- projects
+
+void MainWindow::syncDeviceFromProject()
+{
+    if (!m_project.isOpen()) return;
+    const DisplayConfig &d = m_project.display;
+    m_doc.setDevice({ d.width, d.height, d.format });
+}
+
+void MainWindow::updateProjectActions()
+{
+    const bool open = m_project.isOpen();
+    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild }) a->setEnabled(open);
+}
+
+bool MainWindow::maybeSaveProject()
+{
+    if (!m_project.isOpen() || !m_project.isModified()) return true;
+    const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to the project %1?").arg(m_project.name()),
+                                         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (r == QMessageBox::Cancel) return false;
+    return r == QMessageBox::Discard || saveProject();
+}
+
+bool MainWindow::saveProject()
+{
+    QString err;
+    if (!m_project.save(&err)) {
+        QMessageBox::warning(this, tr("Save Project"), tr("Couldn't save the project.\n\n%1").arg(err));
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::newProject()
+{
+    if (!maybeSave() || !maybeSaveProject()) return;
+    QString path = QFileDialog::getSaveFileName(this, tr("New Project"), QSettings().value("dir").toString(),
+                                                tr("mgui Studio projects (*.mguiproj)"));
+    if (path.isEmpty()) return;
+    if (QFileInfo(path).suffix().isEmpty()) path += ".mguiproj";
+    QSettings().setValue("dir", QFileInfo(path).absolutePath());
+
+    m_screen.clear();
+    m_project.create(path, QFileInfo(path).completeBaseName());
+    // A first screen, so that there is something to design right away.
+    const QString first = QStringLiteral("main.xml");
+    const QString firstPath = m_project.resolve(first);
+    if (!QFileInfo::exists(firstPath)) {
+        QFile f(firstPath);
+        const Node root("mgui");
+        if (f.open(QIODevice::WriteOnly))
+            f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
+    }
+    m_project.screens << first;
+    saveProject();
+    openScreen(first);
+    projectProperties(0);          // set up the hardware before anything else
+}
+
+void MainWindow::openProject()
+{
+    if (!maybeSave() || !maybeSaveProject()) return;
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"), QSettings().value("dir").toString(),
+                                                      tr("mgui Studio projects (*.mguiproj)"));
+    if (!path.isEmpty()) openProjectFile(path);
+}
+
+bool MainWindow::openProjectFile(const QString &path)
+{
+    QString err;
+    if (!m_project.load(path, &err)) {
+        QMessageBox::warning(this, tr("Open Project"), tr("Couldn't open %1.\n\n%2").arg(path, err));
+        return false;
+    }
+    QSettings().setValue("dir", QFileInfo(path).absolutePath());
+    m_screen.clear();
+    if (!m_project.screens.isEmpty()) openScreen(m_project.screens.first());
+    else newDocument();
+    return true;
+}
+
+void MainWindow::projectProperties(int page)
+{
+    ProjectPropertiesDialog dlg(&m_project, page, this);
+    if (dlg.exec() == QDialog::Accepted) QTimer::singleShot(0, this, [this] { fit(); });
+}
+
+void MainWindow::openScreen(const QString &relative)
+{
+    if (relative == m_screen && !m_doc.path().isEmpty()) return;
+    if (!maybeSave()) return;
+    const QString path = m_project.resolve(relative);
+    if (!QFileInfo::exists(path)) {
+        QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
+        return;
+    }
+    if (openFile(path)) {
+        m_screen = relative;
+        m_explorer->setCurrentScreen(relative);
+    }
+}
+
+void MainWindow::newScreen()
+{
+    bool ok = false;
+    QString name = QInputDialog::getText(this, tr("Add New Screen"), tr("Screen name"), QLineEdit::Normal, tr("settings"), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    name.remove(QRegularExpression("[\\\\/:*?\"<>|]"));
+    const QString rel = name + ".xml";
+    const QString path = m_project.resolve(rel);
+    if (QFileInfo::exists(path) || m_project.screens.contains(rel)) {
+        QMessageBox::warning(this, tr("Add New Screen"), tr("A screen with this name already exists."));
+        return;
+    }
+    Node root("mgui");
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        QMessageBox::warning(this, tr("Add New Screen"), f.errorString());
+        return;
+    }
+    f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
+    f.close();
+    m_project.screens << rel;
+    m_project.touch();
+    openScreen(rel);
+}
+
+void MainWindow::addExistingScreen()
+{
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add Existing Screen"), m_project.dir(), tr(kFilter));
+    for (const QString &f : files) {
+        const QString rel = m_project.relativeTo(f);
+        if (!m_project.screens.contains(rel)) m_project.screens << rel;
+    }
+    if (!files.isEmpty()) m_project.touch();
+}
+
+void MainWindow::addResource()
+{
+    if (m_project.memories.isEmpty()) {
+        QMessageBox::information(this, tr("Add Resource"), tr("Add a memory in Project Properties first. Resources are placed in a memory."));
+        projectProperties(1);
+        return;
+    }
+    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add Resource"), m_project.dir(),
+                                                            tr("Fonts and images (*.ttf *.otf *.png);;All files (*)"));
+    for (const QString &f : files) {
+        Resource r;
+        r.source = m_project.relativeTo(f);
+        ResourceDialog dlg(&m_project, r, true, this);
+        if (dlg.exec() != QDialog::Accepted) break;
+        m_project.resources << dlg.resource();
+        m_project.touch();
+    }
+}
+
+void MainWindow::editResource(const QString &name)
+{
+    Resource *r = m_project.resource(name);
+    if (!r) return;
+    ResourceDialog dlg(&m_project, *r, false, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    *m_project.resource(name) = dlg.resource();
+    m_project.touch();
+}
+
+void MainWindow::buildResources()
+{
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const ExportReport rep = Exporter::run(m_project);
+    QApplication::restoreOverrideCursor();
+    m_buildPanel->showReport(rep);
+    m_buildDock->show();
+    statusBar()->showMessage(rep.ok ? tr("Build succeeded") : tr("Build failed"), 6000);
 }

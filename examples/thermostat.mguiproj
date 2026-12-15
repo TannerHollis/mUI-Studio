@@ -1,0 +1,9 @@
+<mguiproj name="Thermostat" output="build">
+  <display width="320" height="240" format="rgb565"/>
+  <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
+  <memory name="qspi" kind="external" base="0x90000000" size="8388608" align="4096"/>
+  <screen src="demo.xml"/>
+  <resource name="ui_font" kind="font" src="../../resources/fonts/Ubuntu-Regular.ttf" memory="flash" size="14" bpp="4" ranges="ascii,latin1" kerning="true"/>
+  <resource name="logo" kind="image" src="../../resources/test_image.png" memory="qspi" type="native"/>
+  <resource name="logo_mask" kind="image" src="../../resources/test_image.png" memory="qspi" type="a8" rle="true"/>
+</mguiproj>

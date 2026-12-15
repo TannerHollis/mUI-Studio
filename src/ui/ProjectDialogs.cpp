@@ -1,0 +1,335 @@
+#include "ui/ProjectDialogs.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+#include "render/Quantizer.h"
+
+namespace ProjectUi {
+
+quint32 parseSize(const QString &text, bool *ok)
+{
+    static const QRegularExpression re(QStringLiteral("^\\s*(0x[0-9a-fA-F]+|\\d+)\\s*([kKmM]?)[bB]?\\s*$"));
+    const auto m = re.match(text);
+    if (!m.hasMatch()) { if (ok) *ok = false; return 0; }
+    qulonglong v = m.captured(1).toULongLong(nullptr, 0);
+    const QString suffix = m.captured(2).toLower();
+    if (suffix == "k") v *= 1024;
+    else if (suffix == "m") v *= 1024 * 1024;
+    if (ok) *ok = v <= 0xFFFFFFFFull;
+    return quint32(v);
+}
+
+QString formatSize(quint32 b)
+{
+    if (b && b % (1024 * 1024) == 0) return QStringLiteral("%1 MB").arg(b / (1024 * 1024));
+    if (b && b % 1024 == 0) return QStringLiteral("%1 KB").arg(b / 1024);
+    return QStringLiteral("%1").arg(b);
+}
+
+}  // namespace ProjectUi
+
+// ------------------------------------------------------------------ properties
+
+struct ProjectPropertiesDialog::Ui {
+    QLineEdit *name, *output;
+    QSpinBox *w, *h;
+    QComboBox *format;
+    QCheckBox *swap;
+    QTableWidget *memories;
+};
+
+namespace {
+void addMemoryRow(QTableWidget *t, const MemoryRegion &m)
+{
+    const int r = t->rowCount();
+    t->insertRow(r);
+    t->setItem(r, 0, new QTableWidgetItem(m.name));
+    auto *kind = new QComboBox;
+    kind->addItems({ QObject::tr("External (storage hook)"), QObject::tr("Memory-mapped") });
+    kind->setCurrentIndex(m.kind == MemoryRegion::Kind::Mapped ? 1 : 0);
+    t->setCellWidget(r, 1, kind);
+    t->setItem(r, 2, new QTableWidgetItem(QStringLiteral("0x%1").arg(m.base, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x")));
+    t->setItem(r, 3, new QTableWidgetItem(ProjectUi::formatSize(m.size)));
+    t->setItem(r, 4, new QTableWidgetItem(ProjectUi::formatSize(m.align)));
+    t->setRowHeight(r, 28);
+}
+}
+
+ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWidget *parent)
+    : QDialog(parent), u(new Ui), m_project(project)
+{
+    setWindowTitle(tr("Project Properties"));
+    resize(640, 420);
+    auto *tabs = new QTabWidget;
+
+    // Display
+    auto *display = new QWidget;
+    auto *df = new QFormLayout(display);
+    u->name = new QLineEdit(project->name());
+    u->w = new QSpinBox;
+    u->h = new QSpinBox;
+    for (QSpinBox *s : { u->w, u->h }) { s->setRange(8, 4096); s->setButtonSymbols(QAbstractSpinBox::NoButtons); }
+    u->w->setValue(project->display.width);
+    u->h->setValue(project->display.height);
+    u->format = new QComboBox;
+    for (const QString &f : Quantizer::formats()) u->format->addItem(Quantizer::displayName(f), f);
+    u->format->setCurrentIndex(qMax(0, u->format->findData(project->display.format)));
+    u->swap = new QCheckBox(tr("Swap the bytes of each pixel (many SPI controllers need this)"));
+    u->swap->setChecked(project->display.swapBytes);
+    auto syncSwap = [this] { u->swap->setEnabled(u->format->currentData().toString() == "rgb565"); };
+    connect(u->format, &QComboBox::currentIndexChanged, this, syncSwap);
+    syncSwap();
+    df->addRow(tr("Project name"), u->name);
+    df->addRow(tr("Width"), u->w);
+    df->addRow(tr("Height"), u->h);
+    df->addRow(tr("Color depth"), u->format);
+    df->addRow(QString(), u->swap);
+    tabs->addTab(display, tr("Display"));
+
+    // Memories
+    auto *mem = new QWidget;
+    auto *ml = new QVBoxLayout(mem);
+    auto *hint = new QLabel(tr("Each memory gets one .bin file. Program it at the base address. Resources go in the memory you choose for them."));
+    hint->setWordWrap(true);
+    hint->setObjectName("dockHint");
+    ml->addWidget(hint);
+    u->memories = new QTableWidget(0, 5);
+    u->memories->setHorizontalHeaderLabels({ tr("Name"), tr("Kind"), tr("Base address"), tr("Size"), tr("Alignment") });
+    u->memories->horizontalHeader()->setStretchLastSection(true);
+    u->memories->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    u->memories->verticalHeader()->hide();
+    u->memories->setSelectionBehavior(QAbstractItemView::SelectRows);
+    for (const MemoryRegion &m : project->memories) addMemoryRow(u->memories, m);
+    ml->addWidget(u->memories, 1);
+    auto *row = new QHBoxLayout;
+    auto *add = new QPushButton(tr("Add Memory"));
+    auto *rem = new QPushButton(tr("Remove"));
+    row->addWidget(add);
+    row->addWidget(rem);
+    row->addStretch(1);
+    ml->addLayout(row);
+    connect(add, &QPushButton::clicked, this, [this] {
+        addMemoryRow(u->memories, MemoryRegion{ QStringLiteral("mem%1").arg(u->memories->rowCount() + 1), MemoryRegion::Kind::External, 0, 1024 * 1024, 4096 });
+    });
+    connect(rem, &QPushButton::clicked, this, [this] {
+        const int r = u->memories->currentRow();
+        if (r >= 0) u->memories->removeRow(r);
+    });
+    tabs->addTab(mem, tr("Memories"));
+
+    // Output
+    auto *out = new QWidget;
+    auto *of = new QFormLayout(out);
+    u->output = new QLineEdit(project->outputDir);
+    of->addRow(tr("Output folder"), u->output);
+    auto *oh = new QLabel(tr("Relative to the project file. Studio writes the .bin files and assets.h here."));
+    oh->setObjectName("dockHint");
+    of->addRow(QString(), oh);
+    tabs->addTab(out, tr("Output"));
+    tabs->setCurrentIndex(qBound(0, page, 2));
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+    connect(buttons, &QDialogButtonBox::accepted, this, &ProjectPropertiesDialog::apply);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto *l = new QVBoxLayout(this);
+    l->addWidget(tabs);
+    l->addWidget(buttons);
+}
+
+void ProjectPropertiesDialog::apply()
+{
+    QList<MemoryRegion> mems;
+    for (int r = 0; r < u->memories->rowCount(); ++r) {
+        MemoryRegion m;
+        m.name = u->memories->item(r, 0)->text().trimmed();
+        m.kind = static_cast<QComboBox *>(u->memories->cellWidget(r, 1))->currentIndex() == 1 ? MemoryRegion::Kind::Mapped
+                                                                                              : MemoryRegion::Kind::External;
+        bool okBase, okSize, okAlign;
+        m.base = ProjectUi::parseSize(u->memories->item(r, 2)->text(), &okBase);
+        m.size = ProjectUi::parseSize(u->memories->item(r, 3)->text(), &okSize);
+        m.align = ProjectUi::parseSize(u->memories->item(r, 4)->text(), &okAlign);
+        if (!okBase || !okSize || !okAlign) {
+            QMessageBox::warning(this, windowTitle(), tr("Row %1 has a number that can't be read. Use values such as 0x90000000, 8M or 4096.").arg(r + 1));
+            return;
+        }
+        mems.append(m);
+    }
+    Project candidate;
+    candidate.memories = mems;
+    candidate.display.width = u->w->value();
+    candidate.display.height = u->h->value();
+    QStringList problems;
+    for (const QString &p : candidate.validate())
+        if (!p.contains(tr("resource"), Qt::CaseInsensitive) && !p.contains(tr("file for"))) problems << p;
+    if (!problems.isEmpty()) {
+        QMessageBox::warning(this, windowTitle(), problems.join('\n'));
+        return;
+    }
+    m_project->setName(u->name->text().trimmed());
+    m_project->display.width = u->w->value();
+    m_project->display.height = u->h->value();
+    m_project->display.format = u->format->currentData().toString();
+    m_project->display.swapBytes = u->swap->isChecked() && m_project->display.format == "rgb565";
+    m_project->memories = mems;
+    m_project->outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
+    m_project->touch();
+    accept();
+}
+
+// -------------------------------------------------------------------- resource
+
+struct ResourceDialog::Ui {
+    QLineEdit *source, *name, *ranges;
+    QComboBox *memory, *imageType, *bpp;
+    QCheckBox *rle, *kerning;
+    QSpinBox *size;
+    QWidget *imageBox, *fontBox;
+    QLabel *kindLabel;
+};
+
+ResourceDialog::ResourceDialog(Project *project, const Resource &initial, bool isNew, QWidget *parent)
+    : QDialog(parent), u(new Ui), m_project(project), m_initial(initial), m_isNew(isNew)
+{
+    setWindowTitle(isNew ? tr("Add Resource") : tr("Resource Properties"));
+    resize(520, 0);
+    auto *form = new QFormLayout;
+
+    u->source = new QLineEdit(initial.source);
+    auto *browse = new QPushButton(tr("Browse…"));
+    browse->setMinimumWidth(80);
+    auto *srcRow = new QHBoxLayout;
+    srcRow->addWidget(u->source, 1);
+    srcRow->addWidget(browse);
+    form->addRow(tr("File"), srcRow);
+    u->kindLabel = new QLabel;
+    u->kindLabel->setObjectName("dockHint");
+    form->addRow(QString(), u->kindLabel);
+
+    u->name = new QLineEdit(initial.name);
+    form->addRow(tr("Name"), u->name);
+    u->memory = new QComboBox;
+    for (const MemoryRegion &m : project->memories) u->memory->addItem(m.name);
+    u->memory->setCurrentText(initial.memory.isEmpty() && !project->memories.isEmpty() ? project->memories[0].name : initial.memory);
+    form->addRow(tr("Memory"), u->memory);
+
+    u->imageBox = new QWidget;
+    auto *il = new QFormLayout(u->imageBox);
+    il->setContentsMargins(0, 0, 0, 0);
+    u->imageType = new QComboBox;
+    struct T { const char *id, *text; };
+    static const T types[] = { { "native", "Full color (the display's format)" }, { "native-alpha", "Full color with transparency" },
+                               { "argb", "32-bit color with transparency" }, { "a8", "Mask, 8-bit (tinted when drawn)" },
+                               { "a4", "Mask, 4-bit" }, { "a2", "Mask, 2-bit" }, { "a1", "Mask, 1-bit" },
+                               { "p8", "Palette, 256 colors" }, { "p4", "Palette, 16 colors" }, { "p2", "Palette, 4 colors" },
+                               { "p1", "Palette, 2 colors" } };
+    for (const T &t : types) u->imageType->addItem(tr(t.text), QString(t.id));
+    u->imageType->setCurrentIndex(qMax(0, u->imageType->findData(initial.imageType)));
+    u->rle = new QCheckBox(tr("Compress with run-length encoding"));
+    u->rle->setChecked(initial.rle);
+    il->addRow(tr("Type"), u->imageType);
+    il->addRow(QString(), u->rle);
+    form->addRow(u->imageBox);
+
+    u->fontBox = new QWidget;
+    auto *fl = new QFormLayout(u->fontBox);
+    fl->setContentsMargins(0, 0, 0, 0);
+    u->size = new QSpinBox;
+    u->size->setRange(4, 200);
+    u->size->setSuffix(tr(" px"));
+    u->size->setValue(initial.fontSize);
+    u->bpp = new QComboBox;
+    for (int b : { 1, 2, 4, 8 }) u->bpp->addItem(tr("%1-bit smoothing").arg(b), b);
+    u->bpp->setCurrentIndex(qMax(0, u->bpp->findData(initial.bpp)));
+    u->ranges = new QLineEdit(initial.ranges);
+    u->ranges->setPlaceholderText(tr("ascii, latin1, 0x20AC, 0x2190-0x21FF"));
+    u->kerning = new QCheckBox(tr("Include kerning"));
+    u->kerning->setChecked(initial.kerning);
+    fl->addRow(tr("Size"), u->size);
+    fl->addRow(tr("Smoothing"), u->bpp);
+    fl->addRow(tr("Characters"), u->ranges);
+    fl->addRow(QString(), u->kerning);
+    form->addRow(u->fontBox);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+    connect(buttons, &QDialogButtonBox::accepted, this, &ResourceDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto *l = new QVBoxLayout(this);
+    l->addLayout(form);
+    l->addWidget(buttons);
+
+    connect(u->name, &QLineEdit::textEdited, this, [this] { m_nameEdited = true; });
+    connect(u->source, &QLineEdit::textChanged, this, &ResourceDialog::sourceChanged);
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString p = QFileDialog::getOpenFileName(this, tr("Choose a font or an image"), m_project->dir(),
+                                                       tr("Fonts and images (*.ttf *.otf *.png);;All files (*)"));
+        if (!p.isEmpty()) u->source->setText(m_project->relativeTo(p));
+    });
+    m_nameEdited = !isNew;
+    sourceChanged();
+}
+
+void ResourceDialog::sourceChanged()
+{
+    const QString ext = QFileInfo(u->source->text()).suffix().toLower();
+    const bool font = ext == "ttf" || ext == "otf";
+    u->fontBox->setVisible(font);
+    u->imageBox->setVisible(!font);
+    u->kindLabel->setText(u->source->text().isEmpty() ? QString() : font ? tr("This is a font.") : tr("This is an image."));
+    if (!m_nameEdited) {
+        QString n = QFileInfo(u->source->text()).completeBaseName();
+        n.replace(QRegularExpression("[^A-Za-z0-9_]"), "_");
+        if (!n.isEmpty() && n[0].isDigit()) n.prepend('_');
+        u->name->setText(n);
+    }
+}
+
+Resource ResourceDialog::resource() const
+{
+    Resource r = m_initial;
+    r.source = u->source->text().trimmed();
+    r.name = u->name->text().trimmed();
+    r.memory = u->memory->currentText();
+    const QString ext = QFileInfo(r.source).suffix().toLower();
+    r.kind = ext == "ttf" || ext == "otf" ? Resource::Kind::Font : Resource::Kind::Image;
+    r.imageType = u->imageType->currentData().toString();
+    r.rle = u->rle->isChecked();
+    r.fontSize = u->size->value();
+    r.bpp = u->bpp->currentData().toInt();
+    r.ranges = u->ranges->text().trimmed().isEmpty() ? QStringLiteral("ascii") : u->ranges->text().trimmed();
+    r.kerning = u->kerning->isChecked();
+    return r;
+}
+
+void ResourceDialog::accept()
+{
+    const Resource r = resource();
+    QString problem;
+    if (r.source.isEmpty() || !QFileInfo::exists(m_project->resolve(r.source))) problem = tr("Choose a file that exists.");
+    else if (!Project::isIdentifier(r.name)) problem = tr("The name must start with a letter or underscore and use only letters, digits and underscores. Exported code uses it as a C name.");
+    else if (r.memory.isEmpty()) problem = tr("Add a memory to the project first.");
+    else
+        for (const Resource &o : m_project->resources)
+            if (o.name.compare(r.name, Qt::CaseInsensitive) == 0 && (m_isNew || o.name != m_initial.name))
+                problem = tr("Another resource already has this name.");
+    if (!problem.isEmpty()) { QMessageBox::warning(this, windowTitle(), problem); return; }
+    QDialog::accept();
+}

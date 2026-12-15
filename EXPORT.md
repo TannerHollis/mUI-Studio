@@ -159,5 +159,6 @@ They can differ by one step where a pixel *blends* two colors:
   50% blend of white over black falls exactly on the threshold, so the device
   shows the image black where the canvas shows it white.
 
-If you need the exact pixels of such a screen, use the device. For 32-bit
-displays, the canvas and the device are identical.
+The exact result is what the exported build draws, on the device or in the export
+test harness (`tests/export/harness.c`), which writes the framebuffer to a file.
+For 32-bit displays, the canvas and the device are identical.

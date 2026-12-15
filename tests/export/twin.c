@@ -85,6 +85,12 @@ int main(void)
     mg_emit(mg_rt_find(doc, "e"), MG_EV_CLICKED);
     mg_emit(mg_rt_find(doc, "f"), MG_EV_CLICKED);
     mg_emit(mg_rt_find(doc, "g"), MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "nb"), MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "h"), MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "nb"), MG_EV_CLICKED);
+    mg_tick(10);
+    mg_tick(10);
+    if (!mg_rt_ts_exec("late(0, 0)")) { fprintf(stderr, "late failed: %s\n", mg_rt_ts_last_error()); return 1; }
     if (!mg_rt_find(doc, "ask")) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
     mg_input_key(MG_KEY_ESC);
     mg_tick(10);

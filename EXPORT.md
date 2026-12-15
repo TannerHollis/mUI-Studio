@@ -63,9 +63,11 @@ Studio supports the stable core of the language:
   `store`](#keep-numbers-with-store).
 - The `goto` and `back` attributes, which need no script.
 
-Studio reports anything else with the file and line. These aren't supported in
-C yet, because they build or watch elements at run time: `append`, `remove`, and
-`bind`, and the element methods `add`, `remove`, and `clear`.
+- Elements that a script adds and removes, with `add`, `append`, `remove`, and
+  `clear`. See [Add and remove elements](#add-and-remove-elements).
+
+Studio reports anything else with the file and line. `bind` isn't supported in
+C yet, because it watches elements at run time.
 
 Keep these rules in mind:
 
@@ -149,6 +151,50 @@ Keep these rules in mind:
 A program with no script that uses `store` doesn't need these functions, and its
 `config.h` sets `MG_SCRIPT_STORE` to 0. The support code is 125 bytes of flash
 on a Cortex-M0+ with GCC 13 at `-Os`, and it uses no RAM.
+
+### Add and remove elements
+
+A script can build elements from XML, and take them away again:
+
+```
+box.add("<button id='ok' x='10' y='10' w='60' h='20' onclick='saved'/>")
+append("box", "<label id='note' text='Saved'/>")
+remove(find("note"))
+box.clear()
+```
+
+`element.add(xml)` and `append("id", xml)` add the elements under a parent, and
+`append("", xml)` adds them to the screen's root. Both give 1 when they work and
+0 when they don't. `remove(element)` and `element.remove()` delete one element
+with everything in it, and `element.clear()` deletes its children.
+
+Studio turns each XML text into a C function, so the XML has to be a string that
+the script writes out. Keep these rules in mind:
+
+- A template that the script builds at run time isn't supported. Put the part
+  that changes in a variable, and set it after you add the element:
+  `box.add("<label id='n'/>")` and then `n.text = name`.
+- `add` doesn't support the `$1` to `$9` slots that the runtime fills. Studio
+  reports them when it builds. `$$` still gives a single `$`.
+- A template can't add a `dialog`. Put the dialog in the screen.
+- Don't put `grow`, `margin`, `self`, `row`, `col`, `row-span`, `col-span`, or `cell` on an
+  element at the top level of a template. The export doesn't know the parent.
+  Put the attribute on an element inside, or in the screen.
+- An element that a template adds has its id like any other. A name in the script
+  finds it, and a second element with the same id takes the name over. The
+  generated code declares `ui_<screen>_<id>` for it, as for an element in the screen.
+- When `add` can't build every element, it deletes the ones that it built, puts the id
+  pointers back, and gives 0. `append` also writes "append: the XML or the parent is wrong" to the log.
+- `remove` forgets the ids and the `on` handlers of the element and of everything in it.
+  The pointers that you keep in your own C code aren't cleared, so clear them
+  yourself. A handle that a script kept in a variable can point to a new element
+  after the old one goes, so don't use a handle after you remove its element.
+- A screen's root can't be removed. `remove` gives 0 for it.
+
+Programs that don't use these functions set `MG_SCRIPT_DYN` to 0 in `config.h`.
+The support code is 104 bytes of flash on a Cortex-M0+ with GCC 13 at `-Os`, and it
+uses no RAM. Each template is a function of its own: 96 to 228 bytes for templates
+of one to three elements.
 
 ## Layout and styles
 

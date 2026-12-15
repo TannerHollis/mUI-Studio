@@ -3,9 +3,11 @@
 #include <QHash>
 #include <QObject>
 #include <QRegularExpression>
+#include <functional>
 #include <memory>
 
 #include "core/TsAst.h"
+#include "core/XmlIO.h"
 
 namespace TsToC {
 namespace {
@@ -159,6 +161,8 @@ public:
     }
 
     int onCount() const { return int(m_ons.size()); }
+    const QList<Template> &templates() const { return m_templates; }
+    const QList<ElementId> &templateIds() const { return m_templateIds; }
 
 private:
     static QString prototype(int n)
@@ -226,6 +230,10 @@ private:
             m_fns.insert(fn, f);
             m_fnOrder << fn;
         }
+        scanTemplates(st.target.get());
+        scanTemplates(st.index.get());
+        scanTemplates(st.cond.get());
+        for (const auto &v : st.values) scanTemplates(v.get());
         for (const auto &c : st.body) findOns(*c, source);
         for (const auto &c : st.other) findOns(*c, source);
     }
@@ -292,6 +300,80 @@ private:
         QStringList n;
         for (int i = 0; i < m_temps; ++i) n << QStringLiteral("t%1").arg(i);
         return QStringLiteral("    mgs_val %1;\n").arg(n.join(QStringLiteral(", ")));
+    }
+
+    // The XML of a template, for add() (isAdd) or append(), or an empty string after an error.
+    // Studio turns the text into a C function, so the script has to write it out as a string.
+    bool templateText(const Ts::Expr *x, bool isAdd, const QString &what, QString *out)
+    {
+        if (!x || x->kind != Ts::Expr::Kind::String) {
+            error(m_curLine, QObject::tr("The template of %1 isn't supported in exported C code unless it is a string that the script writes out, because Studio turns the XML into C. To change a part of it, put the part in a variable, and set it after you add the element.").arg(what));
+            return false;
+        }
+        QString xml = x->text;
+        if (isAdd) {
+            static const QRegularExpression slot(QStringLiteral("\\$[1-9]"));
+            if (xml.contains(slot)) {
+                error(m_curLine, QObject::tr("A $1 to $9 slot in the template of add() isn't supported in exported C code, because it can't fill a slot at run time. Put the part in a variable, and set it after you add the element."));
+                return false;
+            }
+            xml.replace(QStringLiteral("$$"), QStringLiteral("$"));
+        }
+        *out = xml;
+        return true;
+    }
+
+    QString templateFor(const Ts::Expr *x, bool isAdd, const QString &what)
+    {
+        QString xml;
+        if (!templateText(x, isAdd, what, &xml)) return {};
+        for (const Template &t : m_templates)
+            if (t.xml == xml) return t.symbol;
+        Template t;
+        t.screen = m_name;
+        t.symbol = QStringLiteral("ui_tpl_%1_%2").arg(m_sid).arg(m_templates.size() + 1);
+        t.xml = xml;
+        t.line = x->line;
+        m_templates.append(t);
+        m_r.features << QStringLiteral("dyn");
+        return t.symbol;
+    }
+
+    // Finds the add() and append() calls of an expression, so that the ids that their templates
+    // create are known before any code that uses them.
+    void scanTemplates(const Ts::Expr *e)
+    {
+        if (!e) return;
+        using K = Ts::Expr::Kind;
+        const Ts::Expr *tpl = nullptr;
+        bool isAdd = false;
+        if (e->kind == K::Call && e->text == QLatin1String("append") && e->args.size() == 2) tpl = e->args[1].get();
+        if (e->kind == K::Method && e->text == QLatin1String("add") && e->args.size() == 1) { tpl = e->args[0].get(); isAdd = true; }
+        if (tpl && tpl->kind == K::String) {
+            QString xml = tpl->text;
+            if (isAdd) xml.replace(QStringLiteral("$$"), QStringLiteral("$"));
+            XmlResult r = XmlIO::parse(QStringLiteral("<mgui>") + xml + QStringLiteral("</mgui>"));
+            if (r.ok()) {
+                std::function<void(const Node *)> walk = [&](const Node *n) {
+                    for (const Node *c : n->children) {
+                        if (!c->isElement()) continue;
+                        const QString id = c->attr(QStringLiteral("id"));
+                        if (!id.isEmpty() && !m_ids.contains(id)) {
+                            m_ids.insert(id);
+                            m_tags.insert(id, c->tag);
+                            ElementId eid{ id, QStringLiteral("ui_%1_%2").arg(m_sid, cIdent(id)), c->tag };
+                            m_idList.append(eid);
+                            m_templateIds.append(eid);
+                        }
+                        walk(c);
+                    }
+                };
+                walk(r.root.get());
+            }
+        }
+        scanTemplates(e->a.get());
+        scanTemplates(e->b.get());
+        for (const auto &a : e->args) scanTemplates(a.get());
     }
 
     // True for the name `store`, when no variable, element, or function of the script has that name.
@@ -456,6 +538,20 @@ private:
             auto a = args(e->args);
             return wrap(a.first, QStringLiteral("mgs_store_get_or(%1, %2)").arg(a.second[0], a.second[1]));
         }
+        if (e->text == QLatin1String("add")) {
+            if (e->args.size() != 1) {
+                error(e->line, QObject::tr("add() takes one argument, the template."));
+                return QStringLiteral("0");
+            }
+            const QString sym = templateFor(e->args[0].get(), true, QStringLiteral("add()"));
+            if (sym.isEmpty()) return QStringLiteral("0");
+            return QStringLiteral("mgs_add(%1, %2)").arg(expr(e->a.get()), sym);
+        }
+        if (e->text == QLatin1String("remove") || e->text == QLatin1String("clear")) {
+            if (!e->args.empty()) { error(e->line, QObject::tr("%1() takes no arguments.").arg(e->text)); return QStringLiteral("0"); }
+            m_r.features << QStringLiteral("dyn");
+            return QStringLiteral("mgs_%1(%2)").arg(e->text, expr(e->a.get()));
+        }
         if (!ok.contains(e->text)) {
             error(e->line, QObject::tr("The method “%1” isn't supported in exported C code yet. It needs the XML runtime.").arg(e->text));
             return QStringLiteral("0");
@@ -476,9 +572,14 @@ private:
                 error(e->line, QObject::tr("%1() takes %2 arguments.").arg(n).arg(b->args));
                 return QStringLiteral("0");
             }
-            if (n == QLatin1String("append") || n == QLatin1String("remove")) {
-                error(e->line, QObject::tr("%1() isn't supported in exported C code yet. It builds elements from XML text at run time. Use hidden and show elements that exist already.").arg(n));
-                return QStringLiteral("0");
+            if (n == QLatin1String("append")) {
+                const QString sym = templateFor(e->args[1].get(), false, QStringLiteral("append()"));
+                if (sym.isEmpty()) return QStringLiteral("0");
+                return QStringLiteral("mgs_append(%1, %2)").arg(expr(e->args[0].get()), sym);
+            }
+            if (n == QLatin1String("remove")) {
+                m_r.features << QStringLiteral("dyn");
+                return QStringLiteral("mgs_remove(%1)").arg(expr(e->args[0].get()));
             }
             if (n == QLatin1String("call")) {
                 const Ts::Expr *f = e->args[0].get();
@@ -756,6 +857,8 @@ private:
 
     QHash<QString, Fn> m_fns;
     QStringList m_fnOrder;
+    QList<Template> m_templates;
+    QList<ElementId> m_templateIds;
     struct OnItem { const Ts::Stmt *stmt; size_t source; };
     std::vector<OnItem> m_ons;
     QHash<const Ts::Stmt *, QString> m_onNames;
@@ -811,6 +914,11 @@ Result generate(const QList<ScriptSource> &sources, const QStringList &screens, 
     r.code = QStringLiteral("/* Generated by mgui Studio. Don't edit this file. */\n#include \"ui_script.h\"\n#include \"ui.h\"\n\n");
     for (auto &s : list) {
         r.header += QStringLiteral("extern const mgs_script_t %1;\n").arg(scriptSymbol(s->name()));
+        for (const Template &t : s->templates()) {
+            r.header += QStringLiteral("bool %1(mg_obj_t *parent);\n").arg(t.symbol);
+            r.templates.append(t);
+        }
+        r.templateIds.insert(s->name(), s->templateIds());
         r.code += s->code();
     }
     QStringList sorted(natives.begin(), natives.end());

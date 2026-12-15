@@ -28,6 +28,15 @@ struct ElementId {
     QString tag;                // the element's tag, when the caller knows it
 };
 
+// A fragment of XML that a script adds to the screen with append() or add(). The exporter writes a C function
+// named `symbol` that builds it.
+struct Template {
+    QString screen;
+    QString symbol;             // ui_tpl_<screen>_<n>
+    QString xml;
+    int line = 0;
+};
+
 // What `generate()` made. If `errors` isn't empty, `code` and `header` aren't complete.
 struct Result {
     bool ok = false;
@@ -38,6 +47,8 @@ struct Result {
     QHash<QString, QHash<QString, int>> functions;   // by screen: function name -> number of parameters
     QStringList natives;                    // the C functions that the application defines, from call("name")
     QSet<QString> features;                 // "timers", "anim", "nav", "natives", "on"
+    QList<Template> templates;
+    QHash<QString, QList<ElementId>> templateIds;   // the ids that templates add, by screen
     int onHandlers = 0;                     // the most `on` statements in one screen
 };
 

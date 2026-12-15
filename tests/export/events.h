@@ -10,9 +10,14 @@
  * arrives. Last, Esc answers the dialog with -1, and its
  * onchoice handler reports 70 - 1 = 69. The dialog is gone afterward, and the script's find("ask")
  * gives 0, which probe() reports. The runtime refuses an `on` for a dialog, so the screen has none. */
-#define EVENTS_EXPECTED "35,0,7,35,20,31,2,40,50,80,90,102,69,0,"
+#define EVENTS_EXPECTED "35,0,7,35,1,1,0,1,20,31,2,40,50,80,90,102,130,0,0,1,120,0,69,0,"
 
-/* The script writes two numbers to the store, and then tries to write text, which the store refuses. */
+/* The script adds a button nb and a label nl with add() and append(), so the first two numbers after the store
+ * are find() results (1, 1). An append to a parent that doesn't exist reports 0, and an add reports 1 (the anonymous label).
+ * Clicking nb reports 130, the `on` handler. Clicking h removes nl (find gives 0), clears the box (nb is gone, 0) and
+ * adds a new nb (1). Clicking the new nb reports 120, and then late() adds a label, removes it, adds another in its place, and reports find() of the first (0), the attribute's handler, because the `on` went with the old button.
+ *
+ * The script writes two numbers to the store, and then tries to write text, which the store refuses. */
 #define EVENTS_WRITES 2
 #define EVENTS_STORED 35
 

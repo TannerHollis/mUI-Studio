@@ -172,9 +172,11 @@ and the things that the C export can't do yet, such as `bind`. A `find` for an i
 on another screen of the project is reported too, because a script finds only
 the elements of its own screen.
 
-A script can attach a handler with `on` and keep numbers with `store`, and the C
-export supports both. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on) and
-[Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store).
+A script can attach a handler with `on`, keep numbers with `store`, and add or
+remove elements with `add`, `append`, `remove`, and `clear`. The C export
+supports all of them. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on),
+[Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store), and
+[Add and remove elements](../EXPORT.md#add-and-remove-elements).
 
 ## Add fonts and images
 

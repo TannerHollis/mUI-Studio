@@ -30,6 +30,9 @@
 #ifndef MG_SCRIPT_STORE
 #define MG_SCRIPT_STORE 0       /* 1 when scripts use `store`. You then write ui_store_get() and ui_store_set(). */
 #endif
+#ifndef MG_SCRIPT_DYN
+#define MG_SCRIPT_DYN 0         /* 1 when scripts use add(), append(), remove(), or clear(). 0 leaves them out. */
+#endif
 #ifndef MG_SCRIPT_ON
 #define MG_SCRIPT_ON 0          /* The number of elements that scripts attach handlers to with `on`. 0 leaves `on` out. */
 #endif
@@ -66,6 +69,13 @@ mgs_val mgs_elem(const char *id);
 mgs_val mgs_mget(mgs_val element, const char *member);
 mgs_val mgs_mset(mgs_val element, const char *member, mgs_val value);
 mgs_val mgs_method(mgs_val element, const char *method, int count, const mgs_val *args);
+/* add() and append() call a function that Studio generated for the template. It returns false, and leaves no
+ * element behind, when it can't build the elements. A NULL parent means the screen's root. */
+typedef bool (*mgs_template_t)(mg_obj_t *parent);
+mgs_val mgs_add(mgs_val element, mgs_template_t build);              /* `element.add("<xml>")` */
+mgs_val mgs_append(mgs_val id, mgs_template_t build);                /* `append("id", "<xml>")` */
+mgs_val mgs_remove(mgs_val element);                                 /* `remove(element)` and `element.remove()` */
+mgs_val mgs_clear(mgs_val element);                                  /* `element.clear()` */
 mgs_val mgs_on(mgs_val element, int event, const char *function);   /* `on element.event {...}` */
 mgs_val mgs_store_get(const char *key);                          /* store.key */
 mgs_val mgs_store_set(const char *key, mgs_val value);              /* store.key = value */

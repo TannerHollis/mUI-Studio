@@ -156,6 +156,10 @@ struct ScreenCode {
     QStringList popups;         // the pointers to dialogs, which the screen deletes when it closes
     QStringList ids;            // the ids, in order
     int count = 0;              // the number of elements
+    QString idSid;              // the screen's name in the id pointers, which a template shares with its screen
+    QStringList idAssigned;     // the id pointers that the code sets
+    QString after;              // functions that follow the create function: the templates
+    bool fragment = false;      // the code of a template
 };
 
 class Builder {
@@ -295,11 +299,21 @@ private:
         ScreenCode sc;
         sc.name = s.name;
         sc.sid = ident(s.name);
+        sc.idSid = sc.sid;
         const Node *root = s.doc.root();
         if (!root || root->tag != QLatin1String("mgui")) {
             m_r.errors << QObject::tr("%1: The root element must be <mgui>.").arg(s.name);
             return;
         }
+        buildTree(s, sc, { root }, QStringLiteral("mg_screen()"), nullptr);
+        buildTemplates(s, sc);
+        m_codes.append(sc);
+    }
+
+    // The code for the elements of `roots`, under the C expression `parentExpr`. A template uses it too.
+    // `rootVars` receives the C variable of each root.
+    void buildTree(Screen &s, ScreenCode &sc, const std::vector<const Node *> &roots, const QString &parentExpr, QStringList *rootVars)
+    {
         QSet<QString> seen;
         int counter = 0;
 
@@ -408,6 +422,7 @@ private:
                 if (!n->parent || n->parent->tag != QLatin1String("tabview")) { m_r.errors << QObject::tr("%1: A <tab> belongs inside a <tabview>.").arg(s.name); return; }
                 L(QStringLiteral("%1 = mg_tabview_add(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("title")))));
             } else if (tag == QLatin1String("dialog")) {
+                if (sc.fragment) { m_r.errors << QObject::tr("%1: A template can't add a dialog. Put the dialog in the screen, and open it with show().").arg(s.name); return; }
                 if (!parseBool(n, QStringLiteral("open"), false)) {
                     m_r.warnings << QObject::tr("%1: The dialog “%2” is closed, and exported code can't open it, so it isn't exported.").arg(s.name, n->attr(QStringLiteral("id")));
                     return;
@@ -468,13 +483,14 @@ private:
             if (!id.isEmpty()) {
                 if (seen.contains(id)) { m_r.errors << QObject::tr("%1: The id “%2” is used twice.").arg(s.name, id); return; }
                 seen.insert(id);
-                const QString sym = QStringLiteral("ui_%1_%2").arg(sc.sid, ident(id));
+                const QString sym = QStringLiteral("ui_%1_%2").arg(sc.idSid, ident(id));
                 if (!sc.publicIds.contains(sym)) {
                     sc.publicIds << sym;
                     sc.globals << QStringLiteral("mg_obj_t *%1;").arg(sym);
                     sc.ids << id;
                 }
                 L(QStringLiteral("%1 = %2;").arg(sym, v));
+                sc.idAssigned << sym;
             }
 
             // handlers
@@ -534,7 +550,7 @@ private:
                                  .arg(table, id.isEmpty() ? QStringLiteral("\"\"") : cString(id), scripts, hooks);
                 if (tag == QLatin1String("dialog")) {
                     const QString wrap = QStringLiteral("k_%1_d%2").arg(sc.sid).arg(serial);
-                    const QString idPtr = id.isEmpty() ? QStringLiteral("NULL") : QStringLiteral("&ui_%1_%2").arg(sc.sid, ident(id));
+                    const QString idPtr = id.isEmpty() ? QStringLiteral("NULL") : QStringLiteral("&ui_%1_%2").arg(sc.idSid, ident(id));
                     sc.tables += QStringLiteral("static const ui_dialog_t %1 = { &%2, %3, &pop_%4_%5 };\n").arg(wrap, table, idPtr, sc.sid).arg(serial);
                     L(QStringLiteral("mg_obj_set_callback(%1, ui_dialog_dispatch, (void *)&%2);").arg(v, wrap));
                 } else {
@@ -625,9 +641,76 @@ private:
                 L(QStringLiteral("mg_tabview_select(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("selected"), 0)));
         };
 
-        visit(root, QStringLiteral("mg_screen()"));
+        for (const Node *r : roots) {
+            if (rootVars) *rootVars << QStringLiteral("o%1").arg(counter + 1);
+            visit(r, parentExpr);
+        }
         sc.count = counter;
-        m_codes.append(sc);
+    }
+
+    // One C function for each template in the screen's script. It builds the elements under `parent`,
+    // and when something fails, it deletes what it built and puts back the id pointers that it changed.
+    void buildTemplates(Screen &s, ScreenCode &sc)
+    {
+        int n = 0;
+        for (const TsToC::Template &t : m_script.templates) {
+            if (t.screen != s.name) continue;
+            ++n;
+            XmlResult r = XmlIO::parse(QStringLiteral("<mgui>") + t.xml + QStringLiteral("</mgui>"));
+            if (!r.ok()) {
+                m_r.errors << QObject::tr("%1: The XML of the template in the script at line %2 is wrong: %3").arg(s.name).arg(t.line).arg(r.error);
+                continue;
+            }
+            std::vector<const Node *> roots;
+            for (const Node *c : r.root->children)
+                if (c->isElement() && c->tag != QLatin1String("script")) roots.push_back(c);
+            static const char *const itemAttrs[] = { "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
+            bool bad = false;
+            for (const Node *c : roots)
+                for (const char *a : itemAttrs)
+                    if (c->has(QLatin1String(a))) {
+                        m_r.errors << QObject::tr("%1: The template in the script at line %2 has “%3” on an element at its top level. The export doesn't know the parent, so put it on an element inside, or in the screen.").arg(s.name).arg(t.line).arg(QLatin1String(a));
+                        bad = true;
+                    }
+            if (bad) continue;
+            ScreenCode tc;
+            tc.name = s.name;
+            tc.sid = QStringLiteral("%1_t%2").arg(sc.sid).arg(n);
+            tc.idSid = sc.sid;
+            tc.fragment = true;
+            tc.publicIds = sc.publicIds;
+            tc.ids = sc.ids;
+            QStringList rootVars;
+            buildTree(s, tc, roots, QStringLiteral("parent"), &rootVars);
+            if (!m_r.errors.isEmpty()) continue;
+            for (int i = sc.publicIds.size(); i < tc.publicIds.size(); ++i) {
+                sc.publicIds << tc.publicIds[i];
+                sc.ids << tc.ids[i];
+            }
+            sc.globals << tc.globals;
+            sc.tables += tc.tables;
+            QString f = QStringLiteral("/* The template at line %1 of the script. */\nbool %2(mg_obj_t *parent)\n{\n").arg(t.line).arg(t.symbol);
+            if (tc.count > 0) {
+                QStringList vars;
+                for (int i = 1; i <= tc.count; ++i) vars << QStringLiteral("*o%1 = NULL").arg(i);
+                f += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
+            }
+            QStringList syms;
+            for (const QString &a : tc.idAssigned) if (!syms.contains(a)) syms << a;
+            for (int i = 0; i < syms.size(); ++i) f += QStringLiteral("    mg_obj_t *old%1 = %2;\n").arg(i).arg(syms[i]);
+            f += QStringLiteral("    if (!parent) parent = ui_%1_root;\n    if (!parent) return false;\n").arg(sc.sid);
+            if (tc.count > 0) {
+                QString body = tc.body;
+                body.replace(QStringLiteral("return false;"), QStringLiteral("goto fail;"));
+                f += body + QStringLiteral("    mg_obj_invalidate(parent);\n    return true;\nfail:\n");
+                for (int i = 0; i < syms.size(); ++i) f += QStringLiteral("    %1 = old%2;\n").arg(syms[i]).arg(i);
+                for (const QString &rv : rootVars) f += QStringLiteral("    if (%1) mg_obj_delete(%1);\n").arg(rv);
+                f += QStringLiteral("    return false;\n}\n\n");
+            } else {
+                f += QStringLiteral("    return true;\n}\n\n");
+            }
+            sc.after += f;
+        }
     }
 
     // ---- the files
@@ -765,6 +848,7 @@ private:
             // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
             const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
             c += QStringLiteral("#define MG_SCRIPT_ON %1\n").arg(handlers);
+            c += QStringLiteral("#define MG_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
             c += QStringLiteral("#define MG_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
         } else {
             c += QStringLiteral("/* The screens have no scripts. */\n");
@@ -901,7 +985,7 @@ private:
                 for (int i = 1; i <= s.count; ++i) vars << QStringLiteral("*o%1 = NULL").arg(i);
                 c += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
             }
-            c += s.body + QStringLiteral("    return true;\n}\n\n");
+            c += s.body + QStringLiteral("    return true;\n}\n\n") + s.after;
             c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mg_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
             for (const QString &p : s.popups) c += QStringLiteral("    if (%1 && mg_obj_valid(%1)) mg_obj_delete(%1);\n    %1 = NULL;\n").arg(p);
             for (const QString &g : s.globals)

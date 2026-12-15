@@ -576,8 +576,12 @@ mgs_val mgs_on(mgs_val element, int event, const char *function)
     if (o->cb == on_dispatch) {
         r = (on_rec_t *)o->user;
     } else {
-        if (g_on_used >= MG_SCRIPT_ON) return hard("on: no free handler");
-        r = &g_on[g_on_used++];
+        for (int i = 0; i < g_on_used && !r; i++)
+            if (!g_on[i].obj) r = &g_on[i];           /* a record that an element took with it */
+        if (!r) {
+            if (g_on_used >= MG_SCRIPT_ON) return hard("on: no free handler");
+            r = &g_on[g_on_used++];
+        }
         r->obj = o;
         r->prev = o->cb;
         r->prev_user = o->user;
@@ -589,6 +593,75 @@ mgs_val mgs_on(mgs_val element, int event, const char *function)
 }
 #else
 mgs_val mgs_on(mgs_val element, int event, const char *function) { (void)element; (void)event; (void)function; return hard("on: handlers are turned off in config.h"); }
+#endif
+
+/* ------------------------------------------------------- add, append, remove */
+
+#if MG_SCRIPT_DYN
+/* Forgets an element and everything under it, before it goes: the script's ids, and the records
+ * of `on`. A runtime that deletes an element forgets its ids too, and a new element can take the
+ * same memory, so a pointer that stays would name the wrong element. */
+static void forget(mg_obj_t *o)
+{
+    for (mg_obj_t *c = o->child; c; c = c->next) forget(c);
+    if (g_script && g_script->ids)
+        for (const mgs_id_t *e = g_script->ids; e->id; e++)
+            if (*e->obj == o) *e->obj = NULL;
+#if MG_SCRIPT_ON
+    for (int i = 0; i < g_on_used; i++)
+        if (g_on[i].obj == o) memset(&g_on[i], 0, sizeof g_on[i]);
+#endif
+}
+
+static bool removable(const mg_obj_t *o)
+{
+    return o && o->parent && o->parent != mg_screen();      /* a screen's root goes when the screen does */
+}
+
+mgs_val mgs_add(mgs_val element, mgs_template_t build)
+{
+    mg_obj_t *o = obj_for(element);
+    if (!o) return hard("script: no such element or member");
+    return build(o) ? 1 : 0;
+}
+
+mgs_val mgs_append(mgs_val id, mgs_template_t build)
+{
+    const char *name = str_of(id);
+    mg_obj_t *parent = NULL;
+    if (!name) return soft("append: needs an id and XML text");
+    if (*name) {
+        parent = obj_for(mgs_find(id));
+        if (!parent) return soft("append: the XML or the parent is wrong");
+    }
+    return build(parent) ? 1 : soft("append: the XML or the parent is wrong");
+}
+
+mgs_val mgs_remove(mgs_val element)
+{
+    mg_obj_t *o = obj_for(element);
+    if (!removable(o)) return 0;
+    forget(o);
+    mg_obj_delete(o);
+    return 1;
+}
+
+mgs_val mgs_clear(mgs_val element)
+{
+    mg_obj_t *o = obj_for(element), *c, *next;
+    if (!o) return hard("script: no such element or member");
+    for (c = o->child; c; c = next) {
+        next = c->next;
+        forget(c);
+        mg_obj_delete(c);
+    }
+    return 0;
+}
+#else
+mgs_val mgs_add(mgs_val element, mgs_template_t build) { (void)element; (void)build; return soft("add: adding elements is turned off in config.h"); }
+mgs_val mgs_append(mgs_val id, mgs_template_t build) { (void)id; (void)build; return soft("append: adding elements is turned off in config.h"); }
+mgs_val mgs_remove(mgs_val element) { (void)element; return soft("remove: removing elements is turned off in config.h"); }
+mgs_val mgs_clear(mgs_val element) { (void)element; return soft("clear: removing elements is turned off in config.h"); }
 #endif
 
 /* -------------------------------------------------------------- navigation */

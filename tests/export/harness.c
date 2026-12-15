@@ -95,6 +95,69 @@ void ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)
     mg_storage_read_done();
 }
 
+/* An allocator that fails the Nth request, and counts what is alive, so that a test can see that a
+ * failed add() left nothing behind. */
+static int g_fail_at, g_requests, g_live;
+static void *count_alloc(size_t n, void *ctx)
+{
+    void *p;
+    (void)ctx;
+    if (g_fail_at && ++g_requests == g_fail_at) return NULL;
+    p = malloc(n);
+    if (p) g_live++;
+    return p;
+}
+static void count_free(void *p, void *ctx)
+{
+    (void)ctx;
+    if (p) g_live--;
+    free(p);
+}
+
+static int children_of(const mg_obj_t *o)
+{
+    int n = 0;
+    for (const mg_obj_t *c = o->child; c; c = c->next) n++;
+    return n;
+}
+
+/* Fails each allocation of an add() in turn. A failed add reports 0, and the box has the same children, the same
+ * ids, and the same live allocations as before. One that works adds a panel, which the test deletes again. */
+static int events_allocation_test(void)
+{
+    int failed = 0, worked = 0;
+    for (int at = 1; at < 40; at++) {
+        const int children = children_of(ui_events_box);
+        int live;
+        mg_set_allocator(count_alloc, count_free, NULL);
+        live = g_live;
+        g_fail_at = 0;
+        g_requests = 0;
+        ui_events_p1 = ui_events_p2 = ui_events_p3 = NULL;
+        g_fail_at = at;
+        g_seen[0] = 0;
+        mgs_dispatch("try_add", 0, 0);
+        g_fail_at = 0;
+        if (!strcmp(g_seen, "0,")) {
+            failed++;
+            if (children_of(ui_events_box) != children || g_live != live || ui_events_p1 || ui_events_p2 || ui_events_p3) {
+                fprintf(stderr, "a failed add (request %d) left something behind: %d children (was %d), %d live (was %d)\n", at, children_of(ui_events_box), children, g_live, live);
+                return 0;
+            }
+        } else if (!strcmp(g_seen, "1,")) {
+            worked++;
+            if (children_of(ui_events_box) != children + 1 || !ui_events_p1 || !ui_events_p2 || !ui_events_p3) { fprintf(stderr, "an add that worked has no panel or ids\n"); return 0; }
+            mg_obj_delete(ui_events_p1);
+        } else {
+            fprintf(stderr, "try_add reported [%s]\n", g_seen);
+            return 0;
+        }
+        if (worked) break;
+    }
+    if (!failed || !worked) { fprintf(stderr, "the allocation test saw %d failures and %d successes\n", failed, worked); return 0; }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     mg_display_t d;
@@ -190,6 +253,12 @@ int main(int argc, char **argv)
     mg_emit(ui_events_e, MG_EV_CLICKED);
     mg_emit(ui_events_f, MG_EV_CLICKED);
     mg_emit(ui_events_g, MG_EV_CLICKED);
+    mg_emit(ui_events_nb, MG_EV_CLICKED);
+    mg_emit(ui_events_h, MG_EV_CLICKED);
+    mg_emit(ui_events_nb, MG_EV_CLICKED);
+    ui_tick(1);
+    ui_tick(1);
+    mgs_dispatch("late", 0, 0);
     if (!ui_events_ask || !mg_obj_valid(ui_events_ask)) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
     mg_input_key(MG_KEY_ESC);
     ui_tick(1);
@@ -205,6 +274,8 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+
+    if (!events_allocation_test()) return 1;
 
     if (!ui_show("main")) return 1;
     return 0;

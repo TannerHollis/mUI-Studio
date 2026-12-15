@@ -50,10 +50,17 @@ private slots:
 
     void refusesWhatNeedsTheRuntime()
     {
-        for (const char *line : { "append(\"box\", \"<label/>\")", "var s = 1\nbind s = 2", "bar.add(\"<label/>\")" }) {
-            const Result r = compile(QString::fromLatin1(line));
-            QVERIFY2(!r.ok, line);
-            QVERIFY2(r.errors.join('\n').contains(QStringLiteral("supported")), qPrintable(r.errors.join('\n')));
+        const struct { const char *script, *word; } cases[] = {
+            { "var s = 1\nbind s = 2", "supported" },
+            // A template that the script builds at run time has no fixed XML to turn into C.
+            { "var t = \"<label/>\"\nappend(\"box\", t)", "string that the script writes out" },
+            { "var t = \"<label/>\"\nbar.add(t)", "string that the script writes out" },
+            { "bar.add(\"<label text='$1'/>\")", "slot" },
+        };
+        for (const auto &k : cases) {
+            const Result r = compile(QString::fromLatin1(k.script));
+            QVERIFY2(!r.ok || !*k.word, k.script);
+            QVERIFY2(r.errors.join('\n').contains(QString::fromLatin1(k.word)), qPrintable(r.errors.join('\n')));
         }
     }
 

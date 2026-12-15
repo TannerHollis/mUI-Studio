@@ -232,7 +232,7 @@ private slots:
         QCOMPARE(o.size(), 1);
         QCOMPARE(o[0].line, 2);
         QVERIFY(o[0].exportOnly);
-        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nappend(\"bar\", \"<label/>\")\n", { "bar" });
+        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nappend(\"bar\", 5)\n", { "bar" });
         QVERIFY(!p.isEmpty());
         for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
         QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
@@ -255,7 +255,7 @@ private slots:
         QCOMPARE(b[1].line, 2);                       // a syntax error after a bind
         QVERIFY(!b[1].exportOnly);
         // `append` is checked in the code, and so it also goes on.
-        const auto s = ScriptCheck::check("append(\"bar\", \"<label/>\")\nnothing()", { "bar" });
+        const auto s = ScriptCheck::check("append(\"bar\", 5)\nnothing()", { "bar" });
         QCOMPARE(s.size(), 2);
         QVERIFY(s[0].exportOnly);
         QVERIFY(!s[1].exportOnly);

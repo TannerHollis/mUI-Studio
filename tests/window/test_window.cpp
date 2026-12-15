@@ -5,6 +5,7 @@
 // no other way to say what it holds.
 #include <QtTest>
 #include <QDockWidget>
+#include <QStatusBar>
 #include <QSettings>
 #include <QScreen>
 #include <QCompleter>
@@ -144,6 +145,27 @@ private slots:
             QTRY_VERIFY(again.findChild<QDockWidget *>("properties")->height() > again.findChild<QDockWidget *>("outline")->height());
         }
         QSettings().clear();
+    }
+
+    // Opening a project with a name that the exporter refuses says so in Build Output, and the project still opens.
+    void openingAProjectWithABadNameReportsIt()
+    {
+        QFile f(m_dir->filePath("bad.mguiproj"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mguiproj name=\"Bad\" output=\"build\">\n"
+                "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
+                "  <memory name=\"qspi\" kind=\"external\" base=\"0x90000000\" size=\"1048576\" align=\"16\"/>\n"
+                "  <screen src=\"a.xml\"/>\n"
+                "  <resource name=\"my-font\" kind=\"font\" src=\"font.ttf\" memory=\"qspi\" size=\"12\" bpp=\"4\"/>\n"
+                "</mguiproj>\n");
+        f.close();
+        MainWindow w;
+        w.show();
+        QVERIFY(w.openProjectFile(m_dir->filePath("bad.mguiproj")));
+        QVERIFY(!w.m_buildDock->isHidden());
+        QVERIFY(w.statusBar()->currentMessage().contains("problem"));
+        QCOMPARE(w.m_tabs->count(), 1);
+        for (Document *d : w.m_docs) d->markSaved();
     }
 
     void cleanup()

@@ -1031,6 +1031,17 @@ bool MainWindow::openProjectFile(const QString &path)
     replaceAll(blankDocument());
     if (!m_project.screens.isEmpty()) openScreen(m_project.screens.first());
     else newDocument();
+    // A project file that you edited by hand can have a name that the exporter refuses, such as a resource called
+    // "my-font". Say so now, in Build Output, and not when the export stops.
+    const QStringList problems = m_project.validate();
+    if (!problems.isEmpty()) {
+        ExportReport report;
+        report.log << tr("The project file has problems that stop the export:");
+        report.errors = problems;
+        m_buildPanel->showReport(report);
+        m_buildDock->show();
+        statusBar()->showMessage(tr("The project has %n problem(s). See Build Output.", nullptr, int(problems.size())), 8000);
+    }
     return true;
 }
 

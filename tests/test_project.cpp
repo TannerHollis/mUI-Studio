@@ -59,6 +59,32 @@ private slots:
         QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
     }
 
+    // A name that you type by hand in a .mguiproj must be a C identifier, because the baker uses it as MG_ASSET_<NAME>_ADDR.
+    // The project says so, and the export stops before it runs the baker.
+    void aHandTypedNameThatIsNotAnIdentifierIsReported()
+    {
+        QTemporaryDir dir;
+        QFile f(dir.filePath("bad.mguiproj"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mguiproj name=\"Bad\" output=\"build\">\n"
+                "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
+                "  <memory name=\"qspi\" kind=\"external\" base=\"0x90000000\" size=\"1048576\" align=\"16\"/>\n"
+                "  <resource name=\"my-font\" kind=\"font\" src=\"font.ttf\" memory=\"qspi\" size=\"12\" bpp=\"4\"/>\n"
+                "  <resource name=\"logo.2\" kind=\"image\" src=\"x.png\" memory=\"qspi\" type=\"native\"/>\n"
+                "</mguiproj>\n");
+        f.close();
+        Project p;
+        QString err;
+        QVERIFY2(p.load(dir.filePath("bad.mguiproj"), &err), qPrintable(err));
+        const QString all = p.validate().join("\n");
+        QVERIFY2(all.contains("my-font") && all.contains("C identifier"), qPrintable(all));
+        QVERIFY2(all.contains("logo.2"), qPrintable(all));
+        const ExportReport rep = Exporter::run(p);
+        QVERIFY(!rep.ok);
+        QVERIFY2(rep.errors.join("\n").contains("my-font"), qPrintable(rep.errors.join("\n")));
+        QVERIFY(rep.log.isEmpty() || !rep.log.join("\n").contains("Baked"));
+    }
+
     void fileRoundTrip()
     {
         QTemporaryDir dir;

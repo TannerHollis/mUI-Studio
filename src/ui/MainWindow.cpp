@@ -23,6 +23,8 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QFileInfo>
+#include <QScrollBar>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -33,6 +35,7 @@
 #include "core/Exporter.h"
 #include "core/StaticExporter.h"
 #include "ui/BuildPanel.h"
+#include "ui/DevicePanel.h"
 #include "ui/DesignCanvas.h"
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
@@ -233,6 +236,8 @@ void MainWindow::createActions()
     aAddResource = act(tr("Add &Resource…"));
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
     aExportC = act(tr("Export &C Code"), QKeySequence(Qt::Key_F8));
+    aCheckDevice = act(tr("Check Against &Device"), QKeySequence(Qt::Key_F9));
+    aCheckDevice->setToolTip(tr("Draw this screen with the exported code, the way the device does (F9)"));
     connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
     connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
     connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
@@ -242,6 +247,7 @@ void MainWindow::createActions()
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
     connect(aExportC, &QAction::triggered, this, &MainWindow::exportCCode);
+    connect(aCheckDevice, &QAction::triggered, this, &MainWindow::checkAgainstDevice);
 
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
@@ -298,6 +304,7 @@ void MainWindow::createMenus()
     project->addSeparator();
     project->addAction(aBuild);
     project->addAction(aExportC);
+    project->addAction(aCheckDevice);
     project->addSeparator();
     project->addAction(aProjectProps);
 
@@ -401,6 +408,22 @@ void MainWindow::createDocks()
     connect(m_stylePanel, &StylePanel::showRequested, this, [this] { m_styleDock->show(); m_styleDock->raise(); });
     connect(m_scriptPanel, &ScriptPanel::showRequested, this, [this] { m_scriptDock->show(); m_scriptDock->raise(); });
 
+    m_deviceDock = new QDockWidget(tr("Device"), this);
+    m_deviceDock->setObjectName("device");
+    m_devicePanel = new DevicePanel;
+    m_deviceDock->setWidget(m_devicePanel);
+    addDockWidget(Qt::RightDockWidgetArea, m_deviceDock);
+    m_deviceDock->hide();
+    connect(m_devicePanel, &DevicePanel::checkRequested, this, &MainWindow::checkAgainstDevice);
+    connect(m_canvas, &DesignCanvas::zoomChanged, m_devicePanel, &DevicePanel::setZoom);
+    connect(m_canvas, &DesignCanvas::rendered, this, [this] { m_devicePanel->setCanvasFrame(m_canvas->frame()); });
+    // One pan for both: the scroll bars of the two panes follow each other.
+    for (Qt::Orientation o : { Qt::Horizontal, Qt::Vertical }) {
+        QScrollBar *a = o == Qt::Horizontal ? m_scroll->horizontalScrollBar() : m_scroll->verticalScrollBar();
+        QScrollBar *b = o == Qt::Horizontal ? m_devicePanel->scrollArea()->horizontalScrollBar() : m_devicePanel->scrollArea()->verticalScrollBar();
+        connect(a, &QScrollBar::valueChanged, b, &QScrollBar::setValue);
+        connect(b, &QScrollBar::valueChanged, a, &QScrollBar::setValue);
+    }
     resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
     resizeDocks({ outlineDock, propsDock }, { 250, 500 }, Qt::Vertical);
     resizeDocks({ toolboxDock, explorerDock }, { 300, 300 }, Qt::Vertical);
@@ -414,6 +437,7 @@ void MainWindow::createDocks()
     m_viewMenu->insertAction(m_viewMenu->actions().value(1), m_styleDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_deviceDock->toggleViewAction());
 }
 
 void MainWindow::createStatusBar()
@@ -923,7 +947,7 @@ void MainWindow::syncDeviceFromProject()
 void MainWindow::updateProjectActions()
 {
     const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC }) a->setEnabled(open);
+    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC, aCheckDevice }) a->setEnabled(open);
 }
 
 bool MainWindow::maybeSaveProject()
@@ -1144,4 +1168,31 @@ void MainWindow::showScript()
     m_scriptDock->show();
     m_scriptDock->raise();
     resizeDocks({ m_buildDock, m_scriptDock }, { 1, 1 }, Qt::Horizontal);       // share the width, if both are side by side
+}
+
+void MainWindow::checkAgainstDevice()
+{
+    if (!m_project.isOpen()) {
+        QMessageBox::information(this, tr("Check Against Device"), tr("Open or create a project first. The check builds the project's exported code for its display."));
+        return;
+    }
+    // The screens of the project, with the unsaved text of the ones that are open.
+    QHash<QString, const Document *> open;
+    QString current;
+    for (const QString &rel : m_project.screens) {
+        const QString abs = QFileInfo(m_project.resolve(rel)).absoluteFilePath();
+        for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it) {
+            if (it.key().isEmpty() || QFileInfo(it.key()).absoluteFilePath() != abs) continue;
+            open.insert(rel, it.value());
+            if (it.value() == m_doc) current = rel;
+        }
+    }
+    if (current.isEmpty()) {
+        QMessageBox::information(this, tr("Check Against Device"), tr("The open screen isn't in the project, so the exported code doesn't have it. Add it to the project first."));
+        return;
+    }
+    m_deviceDock->show();
+    m_deviceDock->raise();
+    m_devicePanel->setCanvasFrame(m_canvas->frame());
+    m_devicePanel->run(DeviceCheckRequest::of(m_project, open, current));
 }

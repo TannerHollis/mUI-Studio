@@ -4,6 +4,9 @@
 // The test is a friend of the window, because the window has
 // no other way to say what it holds.
 #include <QtTest>
+#include <QTemporaryDir>
+#include <QSignalSpy>
+#include "ui/DevicePanel.h"
 #include <QScreen>
 #include <QCompleter>
 #include <QStringListModel>
@@ -1089,6 +1092,40 @@ private slots:
     }
 
     // The shortcuts table in docs/GUIDE.md. If a key changes, this test says so, and the guide needs the same change.
+    // With no compiler, the pane says what is missing and how to set one. It never stays blank.
+    void theDevicePaneSaysWhenThereIsNoCompiler()
+    {
+        DevicePanel panel;
+        Toolchain none;
+        none.problem = QStringLiteral("Studio didn't find a C compiler. Choose one in Project Properties.");
+        panel.check()->setToolchain(none);
+        QTemporaryDir cache;
+        panel.check()->setCacheDir(cache.path());
+        QImage canvas(8, 8, QImage::Format_ARGB32);
+        canvas.fill(Qt::black);
+        panel.setCanvasFrame(canvas);
+        QSignalSpy spy(panel.check(), &DeviceCheck::finished);
+        panel.run(DeviceCheckRequest());
+        QTRY_VERIFY(!spy.isEmpty());
+        QCOMPARE(panel.result().status, DeviceCheckResult::Status::NoCompiler);
+        QVERIFY2(panel.summary().contains("compiler"), qPrintable(panel.summary()));
+    }
+
+    // The three pictures of the pane, and the counts under them, follow the two frames.
+    void theDevicePaneCountsTheDifferentPixels()
+    {
+        QImage a(4, 4, QImage::Format_ARGB32), b(4, 4, QImage::Format_ARGB32);
+        a.fill(Qt::black);
+        b.fill(Qt::black);
+        b.setPixel(1, 2, qRgb(10, 0, 0));
+        const FrameDiff::Stats s = FrameDiff::compare(a, b);
+        QCOMPARE(s.different, 1);
+        QCOMPARE(s.maxDelta, 10);
+        QCOMPARE(s.box, QRect(1, 2, 1, 1));
+        QCOMPARE(FrameDiff::map(a, b).pixel(1, 2), qRgb(165, 40, 40));
+        QCOMPARE(FrameDiff::compare(a, QImage(5, 4, QImage::Format_ARGB32)).sameSize, false);
+    }
+
     void theGuideListsTheShortcutsOfTheWindow()
     {
         const QList<QPair<QAction *, QString>> keys = {
@@ -1098,7 +1135,7 @@ private slots:
             { m_win->aCut, "Ctrl+X" }, { m_win->aCopy, "Ctrl+C" }, { m_win->aPaste, "Ctrl+V" }, { m_win->aDuplicate, "Ctrl+D" },
             { m_win->aDelete, "Del" }, { m_win->aFront, "Ctrl+Shift+]" }, { m_win->aBack, "Ctrl+Shift+[" },
             { m_win->aZoomIn, "Ctrl+=" }, { m_win->aZoomOut, "Ctrl+-" }, { m_win->aZoom100, "Ctrl+0" }, { m_win->aFit, "Ctrl+Shift+0" },
-            { m_win->aPalette, "Ctrl+Shift+P" }, { m_win->aBuild, "F7" }, { m_win->aExportC, "F8" },
+            { m_win->aPalette, "Ctrl+Shift+P" }, { m_win->aBuild, "F7" }, { m_win->aExportC, "F8" }, { m_win->aCheckDevice, "F9" },
         };
         for (const auto &k : keys)
             QCOMPARE(k.first->shortcut().toString(QKeySequence::PortableText), k.second);

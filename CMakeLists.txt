@@ -17,6 +17,36 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Test)
 
+# ------------------------------------------------------------- the Qt libraries
+#
+# A program that uses Qt needs Qt's DLLs next to it. Without them it doesn't start
+# when you double-click it, or run it from a shell without Qt on the PATH. So each
+# Qt program copies what it needs after it builds, with Qt's own windeployqt.
+# Turn this off with -DSTUDIO_DEPLOY_QT=OFF, and put Qt's bin folder on the PATH.
+get_target_property(_qmake_exe Qt6::qmake IMPORTED_LOCATION)
+get_filename_component(QT_BIN_DIR ${_qmake_exe} DIRECTORY)
+option(STUDIO_DEPLOY_QT "Copy the Qt DLLs next to each program after it builds" ON)
+if(WIN32 AND STUDIO_DEPLOY_QT)
+    find_program(STUDIO_WINDEPLOYQT windeployqt HINTS ${QT_BIN_DIR})
+    if(NOT STUDIO_WINDEPLOYQT)
+        message(WARNING "windeployqt wasn't found in ${QT_BIN_DIR}, so the programs won't start without Qt on the PATH.")
+    endif()
+endif()
+# A tool that the build itself runs, before anything is deployed, gets Qt's folder on its PATH.
+string(REPLACE ";" "\;" _studio_path "$ENV{PATH}")      # keep the semicolons inside one argument
+set(STUDIO_RUN ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR}\;${_studio_path}")
+
+# Lists a program for deployment. The deploy_qt target at the end of this file copies
+# the DLLs for each one in turn. They can't copy at the same time, because they share
+# a folder, and Ninja builds in parallel.
+set(STUDIO_QT_PROGRAMS "")
+function(studio_deploy target)
+    set(STUDIO_QT_PROGRAMS ${STUDIO_QT_PROGRAMS} ${target} PARENT_SCOPE)
+    if("offscreen" IN_LIST ARGN)
+        set(STUDIO_OFFSCREEN ON PARENT_SCOPE)      # tests that show a window run on this platform
+    endif()
+endfunction()
+
 # Where the library and the runtime are. Point it at another checkout to build
 # Studio against a fixed version of them.
 set(MGUI_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. CACHE PATH "The mgui source tree that Studio draws with")
@@ -75,8 +105,6 @@ endif()
 # ----------------------------------------------------------------------- tests
 
 enable_testing()
-get_target_property(_qmake_exe Qt6::qmake IMPORTED_LOCATION)
-get_filename_component(QT_BIN_DIR ${_qmake_exe} DIRECTORY)
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 foreach(t ${TEST_SOURCES})
     get_filename_component(name ${t} NAME_WE)
@@ -85,29 +113,25 @@ foreach(t ${TEST_SOURCES})
     target_compile_definitions(${name} PRIVATE MGUI_ROOT_DIR="${ROOT}")
     target_link_libraries(${name} PRIVATE studio_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
-    # The test needs Qt6Test.dll, which windeployqt doesn't copy for the app.
-    set_tests_properties(${name} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT_BIN_DIR}")
+    studio_deploy(${name})
+    if(NOT STUDIO_WINDEPLOYQT AND WIN32)
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT_BIN_DIR}")
+    endif()
 endforeach()
 
-# Put the Qt DLLs next to the program after the build, so it starts by itself.
-if(WIN32)
-    get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
-    get_filename_component(_qtbin ${_qmake} DIRECTORY)
-    add_custom_command(TARGET mgui-studio POST_BUILD
-        COMMAND ${_qtbin}/windeployqt.exe --no-translations --no-compiler-runtime --no-system-d3d-compiler --no-opengl-sw
-                $<TARGET_FILE:mgui-studio> VERBATIM)
-endif()
+studio_deploy(mgui-studio)
 
 # ------------------------------------------------- scripts that become C code
 
 add_executable(studio_tsc tools/tsc.cpp)
 target_link_libraries(studio_tsc PRIVATE studio_core)
+studio_deploy(studio_tsc)
 
 # Turns tests/script/basic.ts into C, builds it with the support layer and the
 # library, and runs it. The harness checks what the script logs.
 set(SCRIPT_OUT ${CMAKE_CURRENT_BINARY_DIR}/script_test)
 add_custom_command(OUTPUT ${SCRIPT_OUT}/ui_script.c ${SCRIPT_OUT}/ui_script.h
-    COMMAND ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR};$ENV{PATH}"
+    COMMAND ${STUDIO_RUN}
             $<TARGET_FILE:studio_tsc> ${SCRIPT_OUT}  main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.ts
     DEPENDS studio_tsc tests/script/basic.ts VERBATIM)
 add_executable(script_runtime_test tests/script/harness.c templates/mgs.c ${SCRIPT_OUT}/ui_script.c)
@@ -122,6 +146,7 @@ add_test(NAME script_runtime COMMAND script_runtime_test)
 
 add_executable(studio_export_c tools/export_c.cpp)
 target_link_libraries(studio_export_c PRIVATE studio_core)
+studio_deploy(studio_export_c)
 target_compile_definitions(studio_core PRIVATE STUDIO_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/templates")
 if(WIN32)
     add_custom_command(TARGET mgui-studio POST_BUILD
@@ -140,7 +165,7 @@ endforeach()
 configure_file(tests/export/fixture.mguiproj.in ${EXPORT_DIR}/fixture.mguiproj @ONLY)
 set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/mgs.c ${EXPORT_C}/config.h)
 add_custom_command(OUTPUT ${EXPORT_FILES}
-    COMMAND ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR};$ENV{PATH}" "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
+    COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
     DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
@@ -162,3 +187,40 @@ add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED export_frame)
+
+# ----------------------------------------------- the main window, driven by a test
+
+# The test builds the window's sources again, because they are part of the app
+# and not of a library. It runs on Qt's offscreen platform, so no window shows.
+add_executable(test_window tests/window/test_window.cpp ${UI_SOURCES} resources/studio.qrc)
+add_dependencies(test_window studio_bake)
+target_compile_definitions(test_window PRIVATE MGUI_ROOT_DIR="${ROOT}")
+target_link_libraries(test_window PRIVATE studio_core Qt6::Test Qt6::Svg)
+if(MSVC)
+    target_compile_options(test_window PRIVATE /W3 /permissive- /utf-8)
+endif()
+add_test(NAME test_window COMMAND test_window)
+studio_deploy(test_window offscreen)
+set_tests_properties(test_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(NOT STUDIO_WINDEPLOYQT AND WIN32)
+    set_tests_properties(test_window PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT_BIN_DIR}")
+endif()
+
+# ------------------------------------------------------- deploy the Qt libraries
+
+if(STUDIO_WINDEPLOYQT)
+    set(_deploy_commands)
+    foreach(t ${STUDIO_QT_PROGRAMS})
+        list(APPEND _deploy_commands
+            COMMAND ${STUDIO_WINDEPLOYQT} --no-translations --no-compiler-runtime --no-system-d3d-compiler --no-opengl-sw
+                    $<TARGET_FILE:${t}>)
+    endforeach()
+    # windeployqt doesn't copy the platform that the window test runs on.
+    if(STUDIO_OFFSCREEN AND EXISTS ${QT_BIN_DIR}/../plugins/platforms/qoffscreen.dll)
+        list(APPEND _deploy_commands
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${QT_BIN_DIR}/../plugins/platforms/qoffscreen.dll
+                    $<TARGET_FILE_DIR:mgui-studio>/platforms/qoffscreen.dll)
+    endif()
+    add_custom_target(deploy_qt ALL ${_deploy_commands} COMMENT "Copying the Qt libraries next to the programs" VERBATIM)
+    add_dependencies(deploy_qt ${STUDIO_QT_PROGRAMS})
+endif()

@@ -1,0 +1,330 @@
+// Drives the real main window, with its tab bar and its dialogs, through the
+// things that a person does with several screens open.
+//
+// The test is a friend of the window, because the window has
+// no other way to say what it holds.
+#include <QtTest>
+#include <QApplication>
+#include <QAbstractButton>
+#include <QMessageBox>
+#include <QTabBar>
+#include <QTimer>
+#include <QUndoGroup>
+#include <QHash>
+#include <QComboBox>
+#include <QLabel>
+#include <QMainWindow>
+
+#include "core/Commands.h"
+#include "core/Document.h"
+#include "core/Project.h"
+#include "core/Session.h"
+#include "core/XmlIO.h"
+
+
+#include "ui/MainWindow.h"
+#include "ui/ProjectExplorer.h"
+
+
+namespace {
+
+const char kScreen[] = "<?mgui-studio width=\"320\" height=\"240\" format=\"rgb565\"?>\n<mgui>\n  <label id=\"x\" x=\"0\" y=\"0\" text=\"hi\"/>\n</mgui>\n";
+
+int elements(const Node *n)
+{
+    int c = 0;
+    for (const auto &k : n->children) c += k->isElement() ? 1 : 0;
+    return c;
+}
+
+}  // namespace
+
+class WindowTest : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        QApplication::setOrganizationName("mgui-studio-test");
+        QApplication::setApplicationName("window-test");
+        connect(&m_poll, &QTimer::timeout, this, [this] { pollDialogs(); });
+        m_poll.start(5);
+    }
+
+    void init()
+    {
+        m_dir = std::make_unique<QTemporaryDir>();
+        for (const char *n : { "a", "b", "c" }) {
+            QFile f(path(QString("%1.xml").arg(n)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(kScreen);
+        }
+        Project p;
+        p.create(m_dir->filePath("demo.mguiproj"), "demo");
+        p.screens = { "a.xml", "b.xml", "c.xml" };
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        m_win = std::make_unique<MainWindow>();
+        m_win->show();
+        QVERIFY(m_win->openProjectFile(p.path()));
+        m_win->openScreen("b.xml");
+        m_win->openScreen("c.xml");
+        m_answers.clear();
+        m_asked = m_unexpected = 0;
+    }
+
+    void cleanup()
+    {
+        m_answers.clear();
+        // Discard whatever is left, so that the window closes without a question.
+        for (Document *d : m_win->m_docs) d->markSaved();
+        QString e;
+        m_win->m_project.save(&e);
+        m_win.reset();
+        m_dir.reset();
+    }
+
+    // ---- edit in one screen, switch, undo
+
+    void editSwitchAndUndo()
+    {
+        QCOMPARE(m_win->m_tabs->count(), 3);
+        select("a.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        QCOMPARE(elements(m_win->m_doc->root()), 2);
+        QVERIFY(m_win->m_tabs->tabText(m_win->tabFor("a.xml")).contains(QStringLiteral("●")));
+
+        select("b.xml");
+        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("b.xml")).contains(QStringLiteral("●")));
+        QVERIFY(!m_win->aUndo->isEnabled());               // b has nothing to undo
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "button", QPoint(5, 5));
+
+        select("a.xml");
+        QVERIFY(m_win->aUndo->isEnabled());
+        m_win->aUndo->trigger();
+        QCOMPARE(elements(m_win->m_doc->root()), 1);
+        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("a.xml")).contains(QStringLiteral("●")));
+        QCOMPARE(elements(m_win->m_docs["b.xml"]->root()), 2);   // b kept its edit
+        QVERIFY(!m_win->aUndo->isEnabled());
+        QVERIFY(m_win->aRedo->isEnabled());
+    }
+
+    // ---- reorder
+
+    void reorderKeepsDocumentsApart()
+    {
+        select("a.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        m_win->m_tabs->moveTab(0, 2);                       // b, c, a
+        QCOMPARE(m_win->m_tabs->tabData(0).toString(), QString("b.xml"));
+        QCOMPARE(m_win->m_tabs->tabData(2).toString(), QString("a.xml"));
+        QCOMPARE(m_win->m_screen, QString("a.xml"));        // the shown screen didn't change
+        QCOMPARE(elements(m_win->m_doc->root()), 2);
+
+        m_win->m_tabs->setCurrentIndex(0);
+        QCOMPARE(m_win->m_screen, QString("b.xml"));
+        QCOMPARE(elements(m_win->m_doc->root()), 1);
+        m_win->closeTab(0);                                  // closes b, and not a
+        QCOMPARE(m_win->m_tabs->count(), 2);
+        QVERIFY(!m_win->m_docs.contains("b.xml"));
+        QVERIFY(m_win->m_docs.contains("a.xml"));
+        QVERIFY(m_win->m_docs["a.xml"]->isModified());
+    }
+
+    void reorderByDragging()
+    {
+        QTabBar *bar = m_win->m_tabs;
+        QCOMPARE(bar->tabData(0).toString(), QString("a.xml"));
+        const QPoint from = bar->tabRect(0).center();
+        const QPoint to = bar->tabRect(2).center() + QPoint(10, 0);
+        QTest::mousePress(bar, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i) QTest::mouseMove(bar, from + (to - from) * i / 10);
+        QTest::mouseRelease(bar, Qt::LeftButton, {}, to);
+        QCOMPARE(bar->tabData(2).toString(), QString("a.xml"));
+        // Each tab still names its own document.
+        for (int i = 0; i < 3; ++i) {
+            bar->setCurrentIndex(i);
+            QCOMPARE(m_win->m_screen, bar->tabData(i).toString());
+            QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
+        }
+    }
+
+    // ---- close a tab that has changes
+
+    void closeDirtyShownTab_data()
+    {
+        QTest::addColumn<int>("button");
+        QTest::addColumn<bool>("tabCloses");
+        QTest::addColumn<int>("elementsOnDisk");
+        QTest::newRow("save") << int(QMessageBox::Save) << true << 2;
+        QTest::newRow("discard") << int(QMessageBox::Discard) << true << 1;
+        QTest::newRow("cancel") << int(QMessageBox::Cancel) << false << 1;
+    }
+
+    void closeDirtyShownTab()
+    {
+        QFETCH(int, button);
+        QFETCH(bool, tabCloses);
+        QFETCH(int, elementsOnDisk);
+        select("b.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        answer({ QMessageBox::StandardButton(button) });
+        m_win->closeTab(m_win->tabFor("b.xml"));
+        QCOMPARE(m_asked, 1);
+        QCOMPARE(m_unexpected, 0);
+        QCOMPARE(m_win->tabFor("b.xml") < 0, tabCloses);
+        QCOMPARE(m_win->m_docs.contains("b.xml"), !tabCloses);
+        QCOMPARE(onDisk("b.xml"), elementsOnDisk);
+        if (!tabCloses) QVERIFY(m_win->m_docs["b.xml"]->isModified());
+        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
+    }
+
+    void closeDirtyOtherTab_data() { closeDirtyShownTab_data(); }
+
+    void closeDirtyOtherTab()
+    {
+        QFETCH(int, button);
+        QFETCH(bool, tabCloses);
+        QFETCH(int, elementsOnDisk);
+        select("a.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        select("c.xml");
+        answer({ QMessageBox::StandardButton(button) });
+        m_win->closeTab(m_win->tabFor("a.xml"));            // a tab that isn't shown
+        QCOMPARE(m_asked, 1);
+        QCOMPARE(m_unexpected, 0);
+        QCOMPARE(m_win->tabFor("a.xml") < 0, tabCloses);
+        QCOMPARE(onDisk("a.xml"), elementsOnDisk);
+        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
+        QVERIFY(m_win->m_tabs->count() >= 2);
+    }
+
+    void closingEveryTabLeavesABlankDocument()
+    {
+        for (int i = m_win->m_tabs->count() - 1; i >= 0; --i) m_win->closeTab(i);
+        QCOMPARE(m_win->m_tabs->count(), 1);
+        QVERIFY(m_win->m_doc != nullptr);
+        QCOMPARE(m_win->m_docs.size(), 1);
+        QVERIFY(m_win->m_screen.isEmpty());
+        // And a screen can be opened again.
+        m_win->openScreen("a.xml");
+        QCOMPARE(m_win->m_tabs->count(), 1);
+        QCOMPARE(m_win->m_screen, QString("a.xml"));
+        QCOMPARE(m_win->m_docs.size(), 1);
+    }
+
+    // ---- remove a screen from the project
+
+    void removeCleanScreen()
+    {
+        emit m_win->m_explorer->removeScreen("b.xml");
+        QCOMPARE(m_asked, 0);
+        QVERIFY(m_win->tabFor("b.xml") < 0);
+        QVERIFY(!m_win->m_project.screens.contains("b.xml"));
+        QVERIFY(QFile::exists(path("b.xml")));               // the file stays
+    }
+
+    void removeDirtyScreen_data()
+    {
+        QTest::addColumn<int>("button");
+        QTest::addColumn<bool>("removed");
+        QTest::newRow("discard") << int(QMessageBox::Discard) << true;
+        QTest::newRow("cancel") << int(QMessageBox::Cancel) << false;
+    }
+
+    void removeDirtyScreen()
+    {
+        QFETCH(int, button);
+        QFETCH(bool, removed);
+        select("b.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        answer({ QMessageBox::StandardButton(button) });
+        emit m_win->m_explorer->removeScreen("b.xml");
+        QCOMPARE(m_asked, 1);
+        QCOMPARE(m_win->m_project.screens.contains("b.xml"), !removed);
+        QCOMPARE(m_win->tabFor("b.xml") < 0, removed);
+        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
+    }
+
+    // ---- close the window
+
+    void closeWithTwoDirtyScreens()
+    {
+        select("a.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        select("b.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+
+        // Cancel on the second question keeps the window open, and keeps both edits.
+        answer({ QMessageBox::Discard, QMessageBox::Cancel });
+        QVERIFY(!m_win->close());
+        QVERIFY(m_win->isVisible());
+        QCOMPARE(m_asked, 2);
+        QVERIFY(m_win->m_docs["a.xml"]->isModified());
+        QVERIFY(m_win->m_docs["b.xml"]->isModified());
+        QCOMPARE(onDisk("a.xml"), 1);
+
+        // Save both.
+        m_asked = 0;
+        answer({ QMessageBox::Save, QMessageBox::Save });
+        QVERIFY(m_win->close());
+        QCOMPARE(m_unexpected, 0);
+        QVERIFY(m_asked >= 2);
+        QCOMPARE(onDisk("a.xml"), 2);
+        QCOMPARE(onDisk("b.xml"), 2);
+    }
+
+    void closeWithTwoDirtyScreensDiscarding()
+    {
+        select("a.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        select("b.xml");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        answer({ QMessageBox::Discard, QMessageBox::Discard });
+        QVERIFY(m_win->close());
+        QCOMPARE(m_asked, 2);
+        QCOMPARE(onDisk("a.xml"), 1);
+        QCOMPARE(onDisk("b.xml"), 1);
+    }
+
+private:
+    QString path(const QString &name) const { return m_dir->filePath(name); }
+
+    void select(const QString &key)
+    {
+        m_win->m_tabs->setCurrentIndex(m_win->tabFor(key));
+        QCOMPARE(m_win->m_screen, key);
+        QCOMPARE(m_win->m_doc, m_win->m_docs.value(key));
+    }
+
+    int onDisk(const QString &name) const
+    {
+        QFile f(path(name));
+        if (!f.open(QIODevice::ReadOnly)) return -1;
+        XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
+        return r.ok() ? elements(r.root.get()) : -2;
+    }
+
+    // Answers the next questions, in order. A question with no answer is cancelled and counted.
+    void answer(const QList<QMessageBox::StandardButton> &buttons) { m_answers = buttons; }
+
+    void pollDialogs()
+    {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) return;
+        ++m_asked;
+        QMessageBox::StandardButton b = QMessageBox::Cancel;
+        if (m_answers.isEmpty()) ++m_unexpected;
+        else b = m_answers.takeFirst();
+        if (QAbstractButton *btn = box->button(b)) btn->click();
+        else box->reject();
+    }
+
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<MainWindow> m_win;
+    QTimer m_poll;
+    QList<QMessageBox::StandardButton> m_answers;
+    int m_asked = 0, m_unexpected = 0;
+};
+
+QTEST_MAIN(WindowTest)
+#include "test_window.moc"

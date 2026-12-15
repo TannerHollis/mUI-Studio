@@ -24,6 +24,7 @@ class QToolBar;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
+    friend class WindowTest;               // tests/window reads what the window holds
 public:
     MainWindow();
     bool openFile(const QString &path);

@@ -487,6 +487,10 @@ static void init_thunk(void *p)
     g_script->init();
 }
 
+#if MG_SCRIPT_ON
+static void on_reset(void);
+#endif
+
 void mgs_load(const mgs_script_t *script)
 {
     g_script = script;
@@ -495,6 +499,9 @@ void mgs_load(const mgs_script_t *script)
     g_line_len = 0;
 #if MG_SCRIPT_TIMERS
     memset(g_timers, 0, sizeof g_timers);
+#endif
+#if MG_SCRIPT_ON
+    on_reset();
 #endif
     if (script && script->init) run_guarded(init_thunk, NULL);
 }
@@ -505,6 +512,53 @@ void mgs_dispatch(const char *function, mgs_val element, mgs_val event)
     if (!e || e->params != 2 || !e->fn) { emit("handler: the function must exist, and take 2 parameters"); return; }
     call_entry(e, element, event);
 }
+
+/* ----------------------------------------------------------------------- on */
+
+#if MG_SCRIPT_ON
+/* An element has one callback, and the callback that ui.c set may handle the events that `on`
+ * leaves alone. Each record keeps that callback, and the script function for each event that `on`
+ * replaced. Another `on` for the same event replaces the function, as it does in the runtime. */
+typedef struct { mg_obj_t *obj; mg_event_cb_t prev; void *prev_user; const char *fn[3]; } on_rec_t;
+static on_rec_t g_on[MG_SCRIPT_ON];
+static int g_on_used;
+
+static void on_reset(void)
+{
+    memset(g_on, 0, sizeof g_on);
+    g_on_used = 0;
+}
+
+static void on_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)
+{
+    const on_rec_t *r = (const on_rec_t *)user;
+    if ((int)ev >= 0 && (int)ev < 3 && r->fn[(int)ev]) { mgs_dispatch(r->fn[(int)ev], (mgs_val)obj, (mgs_val)ev); return; }
+    if (r->prev) r->prev(obj, ev, r->prev_user);
+}
+
+mgs_val mgs_on(mgs_val element, int event, const char *function)
+{
+    mg_obj_t *o = obj_for(element);
+    on_rec_t *r = NULL;
+    if (!o) return hard("on: no such element");
+    if (event < 0 || event > 2) return hard("on: the event must be click, change, or submit");
+    if (o->cb == on_dispatch) {
+        r = (on_rec_t *)o->user;
+    } else {
+        if (g_on_used >= MG_SCRIPT_ON) return hard("on: no free handler");
+        r = &g_on[g_on_used++];
+        r->obj = o;
+        r->prev = o->cb;
+        r->prev_user = o->user;
+        r->fn[0] = r->fn[1] = r->fn[2] = NULL;
+        mg_obj_set_callback(o, on_dispatch, r);
+    }
+    r->fn[event] = function;
+    return 0;
+}
+#else
+mgs_val mgs_on(mgs_val element, int event, const char *function) { (void)element; (void)event; (void)function; return hard("on: handlers are turned off in config.h"); }
+#endif
 
 /* -------------------------------------------------------------- navigation */
 

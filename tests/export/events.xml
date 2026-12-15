@@ -1,0 +1,19 @@
+<?mgui-studio width="320" height="240" format="argb8888"?>
+<mgui>
+  <button id="b" x="10" y="10" w="80" h="28" onclick="attr_click" onsubmit="attr_submit"/>
+  <button id="c" x="100" y="10" w="80" h="28"/>
+  <button id="d" x="190" y="10" w="80" h="28"/>
+  <script type="tinyscript"><![CDATA[
+func attr_click(who, event) { call("seen", 1) }
+func attr_submit(who, event) { call("seen", 2) }
+
+on b.click { call("seen", 10 + event) }
+on b.click { call("seen", 20 + event) }
+on b.change { call("seen", 30 + event) }
+
+on c.submit { call("seen", 40) }
+
+var target = find("d")
+on target.click { call("seen", 50 + event) }
+]]></script>
+</mgui>

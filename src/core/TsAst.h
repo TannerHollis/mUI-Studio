@@ -50,7 +50,8 @@ struct Stmt {
     // Print:     `print values`. A String item prints its text, and any other item prints a number.
     // Return:    `return values[0]`
     // Func:      `func name(params) {body}`
-    enum class Kind { Var, Assign, ArrayDef, ArrayRef, Expr, MemberSet, If, While, Print, Return, Func };
+    // On:        `on target.name {body}`. `params` holds `who` and `event`, as for a function.
+    enum class Kind { Var, Assign, ArrayDef, ArrayRef, Expr, MemberSet, If, While, Print, Return, Func, On };
     Kind kind = Kind::Expr;
     int line = 0;
     QString name;

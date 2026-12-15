@@ -27,6 +27,10 @@
 #define MG_SCRIPT_NAV 0         /* 1 when scripts use navigate() and back(). */
 #endif
 
+#ifndef MG_SCRIPT_ON
+#define MG_SCRIPT_ON 0          /* The number of elements that scripts attach handlers to with `on`. 0 leaves `on` out. */
+#endif
+
 typedef intptr_t mgs_val;
 
 typedef void (*mgs_fn_t)(mgs_val a, mgs_val b);
@@ -59,6 +63,7 @@ mgs_val mgs_elem(const char *id);
 mgs_val mgs_mget(mgs_val element, const char *member);
 mgs_val mgs_mset(mgs_val element, const char *member, mgs_val value);
 mgs_val mgs_method(mgs_val element, const char *method, int count, const mgs_val *args);
+mgs_val mgs_on(mgs_val element, int event, const char *function);   /* `on element.event {...}` */
 
 /* The functions that scripts call */
 mgs_val mgs_get(mgs_val element, mgs_val property);

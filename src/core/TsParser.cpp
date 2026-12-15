@@ -276,7 +276,22 @@ private:
             if (isOp("=")) { ++m_p; valueList(*s); }
             return s;
         }
-        if (word == "bind" || word == "on")
+        if (word == "on") {
+            ++m_p;
+            s->kind = Stmt::Kind::On;
+            auto base = make(Expr::Kind::Name, cur().line);
+            base->text = name();
+            s->target = std::move(base);
+            expectP(".");
+            const int eventLine = cur().line;
+            s->name = name();
+            if (s->name != QLatin1String("click") && s->name != QLatin1String("change") && s->name != QLatin1String("submit"))
+                throw Failure{ eventLine, QObject::tr("“%1” isn't an event. Use click, change, or submit.").arg(s->name) };
+            s->params = { QStringLiteral("who"), QStringLiteral("event") };
+            s->body = body();
+            return s;
+        }
+        if (word == "bind")
             throw Failure{ cur().line, QObject::tr("“%1” isn't supported in exported C code yet.").arg(word), true };
         if (keywords().contains(word)) fail(QObject::tr("Unexpected “%1”.").arg(word));
 

@@ -91,7 +91,7 @@ private slots:
                 QVERIFY2(found, qPrintable(e.name + " is not in the export"));
             }
         }
-        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 6);        // the font (and the logo), and six screens, two with odd names
+        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 7);        // the font (and the logo), and seven screens, two with odd names
     }
 
 

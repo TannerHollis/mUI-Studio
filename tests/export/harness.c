@@ -11,6 +11,7 @@
 #include "ui_hooks.h"
 #include "mgs.h"
 #include "ui_port.h"
+#include "events.h"
 
 /* The screens main-menu and "my screen" are in the project as documents too, so assets.h has a macro for each. The names
  * have a hyphen and a space, and the macros only compile if the exporter made them safe. */
@@ -63,6 +64,14 @@ static void on_log(const char *text)
 void ui_on_on_ok(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; }
 int32_t ui_native_backlight(const char *argument) { return atoi(argument); }
 int32_t ui_native_picked(const char *argument) { g_choice = atoi(argument); return 0; }
+
+static char g_seen[128];
+int32_t ui_native_seen(const char *argument)
+{
+    strncat(g_seen, argument, sizeof g_seen - strlen(g_seen) - 2);
+    strcat(g_seen, ",");
+    return 0;
+}
 
 void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -163,6 +172,19 @@ int main(int argc, char **argv)
     if (!ui_show("main-menu") || !ui_show("my screen")) { fprintf(stderr, "ui_show of an odd name failed\n"); return 1; }
     mg_refresh();
     if (g_documents[0].addr == 0u || g_documents[1].addr == 0u || g_document_sizes[0] == 0u || g_document_sizes[1] == 0u) return 1;
+    /* The events screen attaches handlers with `on`. The same screen runs in the runtime in twin.c, and both
+     * must report what events.h says: a second `on` replaces the first, the other events keep the handler
+     * that an attribute names, and the target can be a variable or sit inside a function. */
+    g_seen[0] = 0;
+    if (!ui_show("events")) { fprintf(stderr, "ui_show events failed\n"); return 1; }
+    mg_emit(ui_events_b, MG_EV_CLICKED);
+    mg_emit(ui_events_b, MG_EV_CHANGED);
+    mg_emit(ui_events_b, MG_EV_SUBMIT);
+    mg_emit(ui_events_c, MG_EV_CLICKED);
+    mg_emit(ui_events_c, MG_EV_SUBMIT);
+    mg_emit(ui_events_d, MG_EV_CLICKED);
+    if (strcmp(g_seen, EVENTS_EXPECTED)) { fprintf(stderr, "the events screen reported [%s] and the test expects [%s]\n", g_seen, EVENTS_EXPECTED); return 1; }
+
     if (!ui_show("main")) return 1;
     return 0;
 }

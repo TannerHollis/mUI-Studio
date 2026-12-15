@@ -762,6 +762,9 @@ private:
             if (timers < 0) timers = m_script.features.contains(QStringLiteral("timers")) ? 4 : 0;
             const bool nav = m_script.features.contains(QStringLiteral("nav"));
             c += QStringLiteral("#define MG_SCRIPT_TIMERS %1\n#define MG_SCRIPT_NAV %2\n").arg(timers).arg(nav ? 1 : 0);
+            // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
+            const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
+            c += QStringLiteral("#define MG_SCRIPT_ON %1\n").arg(handlers);
         } else {
             c += QStringLiteral("/* The screens have no scripts. */\n");
         }

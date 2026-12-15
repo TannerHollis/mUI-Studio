@@ -88,7 +88,12 @@ public:
             m_src = &m_sources[i];
             m_definedHere.clear();
             for (const auto &st : m_programs[i]->statements)
-                if (st->kind == Ts::Stmt::Kind::Func) funcs += emitFunction(*st);
+                if (st->kind == Ts::Stmt::Kind::Func) funcs += emitFunction(st->name, st->params, st->body);
+        }
+        // The body of each `on` is a function of its own.
+        for (const OnItem &o : m_ons) {
+            m_src = &m_sources[o.source];
+            funcs += emitFunction(m_onNames.value(o.stmt), o.stmt->params, o.stmt->body);
         }
         QString init;
         for (size_t i = 0; i < m_programs.size(); ++i) {
@@ -145,9 +150,12 @@ public:
     QHash<QString, int> functions() const
     {
         QHash<QString, int> out;
-        for (const QString &n : m_fnOrder) out.insert(n, int(m_fns[n].params.size()));
+        for (const QString &n : m_fnOrder)
+            if (!n.startsWith(QLatin1String("_0on"))) out.insert(n, int(m_fns[n].params.size()));     // an `on` body isn't one a script names
         return out;
     }
+
+    int onCount() const { return int(m_ons.size()); }
 
 private:
     static QString prototype(int n)
@@ -195,8 +203,31 @@ private:
                     nestedFuncs(st->body);
                     nestedFuncs(st->other);
                 }
+                findOns(*st, i);
             }
         }
+    }
+
+    // Gives the body of each `on` a function name. The name starts with an underscore and a digit,
+    // which a script can't write, and nothing else in the script can call it.
+    void findOns(const Ts::Stmt &st, size_t source, bool nested = false)
+    {
+        if (st.kind == Ts::Stmt::Kind::On && nested) {
+            // The runtime reports an unknown symbol for an `on` inside a function, an if, or a while.
+            error(st.line, QObject::tr("“on” works only at the top level of a script, outside any function, if, or while. The runtime refuses it anywhere else."));
+        } else if (st.kind == Ts::Stmt::Kind::On) {
+            const QString fn = QStringLiteral("_0on%1").arg(m_ons.size() + 1);
+            m_onNames.insert(&st, fn);
+            m_ons.push_back({ &st, source });
+            Fn f;
+            f.name = fn;
+            f.params = st.params;
+            f.ast = &st;
+            m_fns.insert(fn, f);
+            m_fnOrder << fn;
+        }
+        for (const auto &c : st.body) findOns(*c, source, true);
+        for (const auto &c : st.other) findOns(*c, source, true);
     }
 
     void nestedFuncs(const Ts::Block &b)
@@ -484,6 +515,11 @@ private:
             Sym *l = declareLocal(s->name, false, 0);
             return QStringLiteral("%1mgs_val %2 = %3;\n").arg(ind(), l->expr, init);
         }
+        case K::On: {
+            m_r.features << QStringLiteral("on");
+            const int ev = s->name == QLatin1String("click") ? 0 : s->name == QLatin1String("change") ? 1 : 2;
+            return QStringLiteral("%1(void)mgs_on(%2, %3, %4);\n").arg(ind(), expr(s->target.get())).arg(ev).arg(cString(m_onNames.value(s)));
+        }
         case K::ArrayDef: return arrayDef(s);
         case K::ArrayRef: {
             Sym *l = local(s->name);
@@ -590,25 +626,25 @@ private:
         return {};
     }
 
-    QString emitFunction(const Ts::Stmt &f)
+    QString emitFunction(const QString &fname, const QStringList &fparams, const Ts::Block &fbody)
     {
-        m_ctx = f.name;
+        m_ctx = fname;
         m_scopes.clear();
         m_temps = 0;
         m_depth = 1;
         push();
         QStringList params;
-        for (const QString &p : f.params) {
+        for (const QString &p : fparams) {
             Sym *l = declareLocal(p, false, 0);
             params << QStringLiteral("mgs_val %1").arg(l->expr);
         }
         push();
         QString body;
-        for (const auto &st : f.body) body += statement(st.get());
+        for (const auto &st : fbody) body += statement(st.get());
         pop();
         pop();
         return QStringLiteral("static mgs_val f_%1_%2(%3)\n{\n%4%5    return 0;\n}\n\n")
-            .arg(m_sid, cIdent(f.name), params.isEmpty() ? QStringLiteral("void") : params.join(QStringLiteral(", ")), temps(), body);
+            .arg(m_sid, cIdent(fname), params.isEmpty() ? QStringLiteral("void") : params.join(QStringLiteral(", ")), temps(), body);
     }
 
     QString emitInit(const Ts::Program &p)
@@ -681,6 +717,9 @@ private:
 
     QHash<QString, Fn> m_fns;
     QStringList m_fnOrder;
+    struct OnItem { const Ts::Stmt *stmt; size_t source; };
+    std::vector<OnItem> m_ons;
+    QHash<const Ts::Stmt *, QString> m_onNames;
     QHash<QString, Sym> m_globals;
     QStringList m_globalDecls;
     QList<QHash<QString, Sym>> m_scopes;
@@ -739,7 +778,10 @@ Result generate(const QList<ScriptSource> &sources, const QStringList &screens, 
     sorted.sort();
     r.natives = sorted;
     r.header += QStringLiteral("\n#endif\n");
-    for (auto &s : list) r.functions.insert(s->name(), s->functions());
+    for (auto &s : list) {
+        r.functions.insert(s->name(), s->functions());
+        r.onHandlers = qMax(r.onHandlers, s->onCount());
+    }
     r.ok = true;
     return r;
 }

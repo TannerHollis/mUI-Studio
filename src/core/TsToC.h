@@ -36,7 +36,8 @@ struct Result {
     QString header;                         // ui_script.h
     QHash<QString, QHash<QString, int>> functions;   // by screen: function name -> number of parameters
     QStringList natives;                    // the C functions that the application defines, from call("name")
-    QSet<QString> features;                 // "timers", "anim", "nav", "natives"
+    QSet<QString> features;                 // "timers", "anim", "nav", "natives", "on"
+    int onHandlers = 0;                     // the most `on` statements in one screen
 };
 
 // `screens` lists every screen in order, so that each gets a script, even an

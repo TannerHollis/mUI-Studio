@@ -181,7 +181,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml")
+foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
@@ -190,7 +190,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
 add_library(export_mgui STATIC ${MGUI_CORE})
 target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -198,7 +198,7 @@ target_compile_definitions(export_mgui PUBLIC "MG_CONFIG_FILE=\"config.h\"")
 add_custom_target(export_c DEPENDS ${EXPORT_FILES})
 add_dependencies(export_mgui export_c)
 add_executable(export_test tests/export/harness.c ${EXPORT_FILES})
-target_include_directories(export_test PRIVATE ${EXPORT_C})
+target_include_directories(export_test PRIVATE ${EXPORT_C} ${CMAKE_CURRENT_SOURCE_DIR}/tests/export)
 target_compile_definitions(export_test PRIVATE "BIN_PATH=\"${EXPORT_DIR}/build/qspi.bin\"")
 target_link_libraries(export_test PRIVATE export_mgui)
 if(MSVC)
@@ -216,6 +216,17 @@ if(STUDIO_SANITIZE AND MSVC)
 endif()
 add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw ${EXPORT_DIR}/layout.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
+
+# Runs the events screen in the runtime, with its script engine. export_test runs the same screen as
+# exported C code, and each compares its report with tests/export/events.h.
+add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c)
+target_include_directories(export_twin PRIVATE tests/export ${ROOT}/rt/ts)
+target_compile_definitions(export_twin PRIVATE "EVENTS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.xml\"")
+target_link_libraries(export_twin PRIVATE studio_mgui)
+if(MSVC)
+    target_compile_definitions(export_twin PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME export_twin COMMAND export_twin)
 target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw" EXPORT_LAYOUT_RAW="${EXPORT_DIR}/layout.raw")
 
 # The same project for other display formats. The canvas simulates a format by reducing
@@ -225,7 +236,7 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml")
+    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml)
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
@@ -233,7 +244,7 @@ function(studio_export_variant tag format)
     set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
         VERBATIM)
     add_library(export_mgui_${tag} STATIC ${MGUI_CORE})
     target_include_directories(export_mgui_${tag} PUBLIC ${ROOT}/include ${c})
@@ -241,7 +252,7 @@ function(studio_export_variant tag format)
     add_custom_target(export_c_${tag} DEPENDS ${files})
     add_dependencies(export_mgui_${tag} export_c_${tag})
     add_executable(export_test_${tag} tests/export/harness.c ${files})
-    target_include_directories(export_test_${tag} PRIVATE ${c})
+    target_include_directories(export_test_${tag} PRIVATE ${c} ${CMAKE_CURRENT_SOURCE_DIR}/tests/export)
     target_compile_definitions(export_test_${tag} PRIVATE "BIN_PATH=\"${dir}/build/qspi.bin\"")
     target_link_libraries(export_test_${tag} PRIVATE export_mgui_${tag})
     if(MSVC)

@@ -227,8 +227,8 @@ private slots:
 
     void checkMarksWhatTheCExportRefuses()
     {
-        // The parser stops at `on` and `bind`, so each gets its own script.
-        const auto o = ScriptCheck::check("var n = 1\non bar.click { n = 2 }\n", { "bar" });
+        // The parser stops at `bind`, so it gets its own script.
+        const auto o = ScriptCheck::check("var n = 1\nbind bar.value = n\n", { "bar" });
         QCOMPARE(o.size(), 1);
         QCOMPARE(o[0].line, 2);
         QVERIFY(o[0].exportOnly);
@@ -238,10 +238,10 @@ private slots:
         QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
     }
 
-    void checkGoesOnAfterOnAndBind()
+    void checkGoesOnAfterBind()
     {
-        // The statements after an `on` or a `bind` are still checked.
-        const auto a = ScriptCheck::check("var n = 1\non bar.click { n = 2 }\nnothing()\nother()", { "bar" });
+        // The statements after a `bind` are still checked.
+        const auto a = ScriptCheck::check("var n = 1\nbind bar.value = n\nnothing()\nother()", { "bar" });
         QCOMPARE(a.size(), 3);
         QCOMPARE(a[0].line, 2);
         QVERIFY(a[0].exportOnly);
@@ -262,7 +262,7 @@ private slots:
         // The export still refuses them.
         TsToC::ScriptSource src;
         src.screen = "s";
-        src.text = "on bar.click { }";
+        src.text = "bind bar.value = 1";
         QVERIFY(!TsToC::generate({ src }, { "s" }, { { "s", { { "bar", "bar" } } } }).ok);
         // Two syntax errors in one script are both reported, and the check stops there.
         const auto two = ScriptCheck::check("var a = (\nvar b = 1\nvar c = (", {});

@@ -86,12 +86,18 @@ MainWindow::MainWindow() : m_session(&m_doc, &m_project)
     auto *sl = new QHBoxLayout(strip);
     sl->setContentsMargins(0, 0, 8, 0);
     sl->setSpacing(0);
-    m_tab = new QLabel;
-    m_tab->setObjectName("docTab");
+    m_tabs = new QTabBar;
+    m_tabs->setObjectName("docTabs");
+    m_tabs->setTabsClosable(true);
+    m_tabs->setMovable(true);
+    m_tabs->setExpanding(false);
+    m_tabs->setDrawBase(false);
+    m_tabs->setUsesScrollButtons(true);
     m_deviceLabel = new QLabel;
     m_deviceLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::colors().textDim.name()));
-    sl->addWidget(m_tab);
-    sl->addStretch(1);
+    sl->addWidget(m_tabs, 1);
+    connect(m_tabs, &QTabBar::currentChanged, this, &MainWindow::switchTo);
+    connect(m_tabs, &QTabBar::tabCloseRequested, this, &MainWindow::closeTab);
     sl->addWidget(m_deviceLabel);
 
     auto *center = new QWidget;
@@ -139,6 +145,7 @@ MainWindow::MainWindow() : m_session(&m_doc, &m_project)
 
     refreshIcons();
     m_zoomBox->setCurrentIndex(qMax(0, m_zoomBox->findData(m_canvas->zoom())));
+    resetTabs({});
     updateTitle();
     updateStatus();
 
@@ -344,6 +351,9 @@ void MainWindow::createDocks()
     connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
     connect(m_explorer, &ProjectExplorer::properties, this, [this] { projectProperties(0); });
     connect(m_explorer, &ProjectExplorer::removeScreen, this, [this](const QString &s) {
+        const int open = tabFor(s);
+        if (open >= 0) closeTab(open);
+        if (tabFor(s) >= 0) return;                   // you cancelled
         m_project.screens.removeAll(s);
         m_project.touch();
     });
@@ -417,7 +427,8 @@ void MainWindow::applyTheme(int mode)
 void MainWindow::updateTitle()
 {
     const QString name = m_doc.title() + (m_doc.isModified() ? QStringLiteral(" ●") : QString());
-    m_tab->setText(name);
+    const int shown = tabFor(m_screen);
+    if (shown >= 0) m_tabs->setTabText(shown, name);
     const DeviceSettings &d = m_doc.device();
     m_deviceLabel->setText(tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
     setWindowTitle(QStringLiteral("%1%2 — %3mgui Studio").arg(m_doc.title(), m_doc.isModified() ? "*" : "",
@@ -454,14 +465,163 @@ bool MainWindow::maybeSave()
     return r == QMessageBox::Discard || save();
 }
 
+// ---------------------------------------------------------------------- tabs
+
+int MainWindow::tabFor(const QString &key) const
+{
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (m_tabs->tabData(i).toString() == key) return i;
+    return -1;
+}
+
+void MainWindow::clearTabs()
+{
+    m_switching = true;
+    while (m_tabs->count()) m_tabs->removeTab(0);
+    m_cache.clear();
+    m_screen.clear();
+    m_switching = false;
+}
+
+// A file that isn't a screen of the project gets a tab of its own, with an empty key.
+void MainWindow::resetTabs(const QString &key)
+{
+    clearTabs();
+    m_switching = true;
+    m_screen = key;
+    m_tabs->addTab(m_doc.title());
+    m_tabs->setTabData(0, key);
+    m_switching = false;
+    updateTitle();
+}
+
+void MainWindow::stashShown()
+{
+    if (m_screen.isEmpty()) return;
+    Cached c;
+    c.dirty = m_doc.isModified();
+    if (c.dirty) c.xml = XmlIO::write(m_doc.root(), m_doc.device());
+    m_cache.insert(m_screen, c);
+}
+
+// Shows a screen. A screen that you left with unsaved edits comes back with them.
+bool MainWindow::loadShown(const QString &key)
+{
+    const QString path = m_project.resolve(key);
+    const Cached c = m_cache.value(key);
+    if (c.dirty) {
+        XmlResult r = XmlIO::parse(c.xml);
+        if (r.ok()) {
+            m_doc.reset(r.root.release(), r.device);
+            m_doc.setPath(path);
+            m_doc.undo()->push(new QUndoCommand(tr("Unsaved changes")));
+            m_session.select(m_doc.root());
+            syncDeviceFromProject();
+            QTimer::singleShot(150, this, [this] { fit(); });
+            m_cache.remove(key);
+            return true;
+        }
+    }
+    if (!QFileInfo::exists(path)) {
+        QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
+        return false;
+    }
+    m_cache.remove(key);
+    return openFile(path);
+}
+
+void MainWindow::switchTo(int index)
+{
+    if (m_switching || index < 0) return;
+    const QString key = m_tabs->tabData(index).toString();
+    if (key == m_screen) return;
+    const QString from = m_screen;
+    stashShown();
+    if (!loadShown(key)) {
+        m_cache.remove(from);
+        loadShown(from);
+        m_switching = true;
+        m_tabs->setCurrentIndex(tabFor(from));
+        m_switching = false;
+        return;
+    }
+    m_screen = key;
+    m_explorer->setCurrentScreen(key);
+    updateTitle();
+}
+
+void MainWindow::closeTab(int index)
+{
+    const QString key = m_tabs->tabData(index).toString();
+    const bool shown = key == m_screen;
+    if (shown && !maybeSave()) return;
+    const Cached c = m_cache.value(key);
+    if (!shown && c.dirty) {
+        const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to %1?").arg(QFileInfo(key).completeBaseName()),
+                                             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+        if (r == QMessageBox::Cancel) return;
+        if (r == QMessageBox::Save) {
+            QFile f(m_project.resolve(key));
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(c.xml.toUtf8()) < 0) {
+                QMessageBox::warning(this, tr("Save"), tr("Couldn't save %1.").arg(key));
+                return;
+            }
+        }
+    }
+    m_cache.remove(key);
+    m_switching = true;
+    m_tabs->removeTab(index);
+    m_switching = false;
+    if (!shown) return;
+    if (m_tabs->count() == 0) {
+        m_doc.reset(new Node("mgui"), DeviceSettings());
+        syncDeviceFromProject();
+        m_doc.setPath({});
+        m_doc.markSaved();
+        m_session.select(m_doc.root());
+        m_screen.clear();
+        updateTitle();
+        return;
+    }
+    const int next = qMin(index, m_tabs->count() - 1);
+    const QString nextKey = m_tabs->tabData(next).toString();
+    if (loadShown(nextKey)) m_screen = nextKey;
+    m_switching = true;
+    m_tabs->setCurrentIndex(next);
+    m_switching = false;
+    m_explorer->setCurrentScreen(m_screen);
+    updateTitle();
+}
+
+// Asks about the shown screen and about every screen that has edits in the cache.
+bool MainWindow::maybeSaveAll()
+{
+    if (!maybeSave()) return false;
+    for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
+        if (!it->dirty) continue;
+        const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to %1?").arg(QFileInfo(it.key()).completeBaseName()),
+                                             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+        if (r == QMessageBox::Cancel) return false;
+        if (r == QMessageBox::Save) {
+            QFile f(m_project.resolve(it.key()));
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(it->xml.toUtf8()) < 0) {
+                QMessageBox::warning(this, tr("Save"), tr("Couldn't save %1.").arg(it.key()));
+                return false;
+            }
+        }
+        it->dirty = false;
+    }
+    return true;
+}
+
 void MainWindow::newDocument()
 {
-    if (!maybeSave()) return;
+    if (!maybeSaveAll()) return;
     m_doc.reset(new Node("mgui"), DeviceSettings());
     syncDeviceFromProject();
-    m_screen.clear();
     m_doc.setPath({});
     m_doc.markSaved();
+    resetTabs({});
     m_session.select(m_doc.root());
     QTimer::singleShot(150, this, [this] { fit(); });
 }
@@ -481,11 +641,11 @@ bool MainWindow::openFile(const QString &path)
 
 void MainWindow::open()
 {
-    if (!maybeSave()) return;
+    if (!maybeSaveAll()) return;
     const QString path = QFileDialog::getOpenFileName(this, tr("Open"), QSettings().value("dir").toString(), tr(kFilter));
     if (path.isEmpty()) return;
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
-    openFile(path);
+    if (openFile(path)) resetTabs({});
 }
 
 bool MainWindow::save()
@@ -516,7 +676,7 @@ bool MainWindow::saveAs()
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (!maybeSave() || !maybeSaveProject()) { e->ignore(); return; }
+    if (!maybeSaveAll() || !maybeSaveProject()) { e->ignore(); return; }
     QSettings s;
     s.setValue("geometry", saveGeometry());
     s.setValue("state", saveState());
@@ -772,14 +932,14 @@ bool MainWindow::saveProject()
 
 void MainWindow::newProject()
 {
-    if (!maybeSave() || !maybeSaveProject()) return;
+    if (!maybeSaveAll() || !maybeSaveProject()) return;
     QString path = QFileDialog::getSaveFileName(this, tr("New Project"), QSettings().value("dir").toString(),
                                                 tr("mgui Studio projects (*.mguiproj)"));
     if (path.isEmpty()) return;
     if (QFileInfo(path).suffix().isEmpty()) path += ".mguiproj";
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
 
-    m_screen.clear();
+    clearTabs();
     m_project.create(path, QFileInfo(path).completeBaseName());
     // A first screen, so that there is something to design right away.
     const QString first = QStringLiteral("main.xml");
@@ -798,7 +958,7 @@ void MainWindow::newProject()
 
 void MainWindow::openProject()
 {
-    if (!maybeSave() || !maybeSaveProject()) return;
+    if (!maybeSaveAll() || !maybeSaveProject()) return;
     const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"), QSettings().value("dir").toString(),
                                                       tr("mgui Studio projects (*.mguiproj)"));
     if (!path.isEmpty()) openProjectFile(path);
@@ -812,7 +972,7 @@ bool MainWindow::openProjectFile(const QString &path)
         return false;
     }
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
-    m_screen.clear();
+    clearTabs();
     if (!m_project.screens.isEmpty()) openScreen(m_project.screens.first());
     else newDocument();
     return true;
@@ -826,17 +986,31 @@ void MainWindow::projectProperties(int page)
 
 void MainWindow::openScreen(const QString &relative)
 {
-    if (relative == m_screen && !m_doc.path().isEmpty()) return;
-    if (!maybeSave()) return;
-    const QString path = m_project.resolve(relative);
-    if (!QFileInfo::exists(path)) {
-        QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
+    const int existing = tabFor(relative);
+    if (existing >= 0) {
+        m_tabs->setCurrentIndex(existing);           // switchTo() does the rest
         return;
     }
-    if (openFile(path)) {
-        m_screen = relative;
-        m_explorer->setCurrentScreen(relative);
+    // A document that isn't a screen has a tab with an empty key. Close it first.
+    const int loose = tabFor(QString());
+    if (loose >= 0) {
+        if (!maybeSave()) return;
+        m_switching = true;
+        m_tabs->removeTab(loose);
+        m_switching = false;
+        m_screen.clear();
     }
+    stashShown();
+    if (!loadShown(relative)) return;
+    m_screen = relative;
+    m_switching = true;
+    const int i = m_tabs->addTab(QFileInfo(relative).completeBaseName());
+    m_tabs->setTabData(i, relative);
+    m_tabs->setTabToolTip(i, relative);
+    m_tabs->setCurrentIndex(i);
+    m_switching = false;
+    m_explorer->setCurrentScreen(relative);
+    updateTitle();
 }
 
 void MainWindow::newScreen()

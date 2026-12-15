@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QComboBox>
+#include <QHash>
 #include <QLabel>
 #include <QMainWindow>
+#include <QTabBar>
 
 #include "core/Document.h"
 #include "core/Project.h"
@@ -41,6 +43,14 @@ private:
     void applyTheme(int mode);
 
     bool maybeSave();
+    bool maybeSaveAll();                    // the shown screen, and every other screen with unsaved edits
+    void resetTabs(const QString &key);     // closes every tab, and opens one for `key` unless it is empty
+    int tabFor(const QString &key) const;
+    void clearTabs();
+    void stashShown();                      // remembers the shown screen's unsaved edits
+    bool loadShown(const QString &key);     // shows a screen, with its unsaved edits if it has some
+    void switchTo(int index);
+    void closeTab(int index);
     void newDocument();
     void open();
     bool save();
@@ -88,7 +98,11 @@ private:
     BuildPanel *m_buildPanel = nullptr;
     QDockWidget *m_buildDock = nullptr;
     QString m_screen;                       // the open screen, relative to the project
-    QLabel *m_tab = nullptr;
+    QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
+    // The screens that are open but not shown. A screen with unsaved edits keeps them here as XML.
+    struct Cached { QString xml; bool dirty = false; };
+    QHash<QString, Cached> m_cache;
+    bool m_switching = false;
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;
     QLabel *m_pointerLabel = nullptr;

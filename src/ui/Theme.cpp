@@ -114,7 +114,10 @@ QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::su
 QLabel#dockHint { color: %dim%; padding: 8px; }
 QLabel#propHelp { background: %window%; border-top: 1px solid %border%; padding: 6px 8px; color: %textdim%; }
 QLabel#propHelp b { color: %text%; }
-QLabel#docTab { background: %editor%; border-top: 2px solid %accent%; border-right: 1px solid %border%; padding: 5px 12px; }
+QTabBar#docTabs { background: %window%; }
+QTabBar#docTabs::tab { background: %window%; color: %textdim%; border-top: 2px solid transparent; border-right: 1px solid %border%; padding: 5px 12px; }
+QTabBar#docTabs::tab:selected { background: %editor%; color: %text%; border-top: 2px solid %accent%; }
+QTabBar#docTabs::tab:hover:!selected { background: %editor%; }
 QWidget#tabStrip { background: %window%; border-bottom: 1px solid %border%; }
 QFrame#palette { background: %editor%; border: 1px solid %border%; }
 QFrame#palette QLineEdit { border: 0; border-bottom: 1px solid %border%; padding: 6px 8px; }

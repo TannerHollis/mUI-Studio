@@ -55,7 +55,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Exporter.cpp)
+    src/core/Project.cpp src/core/Exporter.cpp src/core/ElkParser.cpp src/core/ElkToC.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -97,3 +97,23 @@ if(WIN32)
         COMMAND ${_qtbin}/windeployqt.exe --no-translations --no-compiler-runtime --no-system-d3d-compiler --no-opengl-sw
                 $<TARGET_FILE:mgui-studio> VERBATIM)
 endif()
+
+# ------------------------------------------------- scripts that become C code
+
+add_executable(studio_elkc tools/elkc.cpp)
+target_link_libraries(studio_elkc PRIVATE studio_core)
+
+# Turns tests/script/basic.js into C, builds it with the support layer and the
+# library, and runs it. The harness checks what the script logs.
+set(SCRIPT_OUT ${CMAKE_CURRENT_BINARY_DIR}/script_test)
+add_custom_command(OUTPUT ${SCRIPT_OUT}/ui_script.c ${SCRIPT_OUT}/ui_script.h
+    COMMAND ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR};$ENV{PATH}"
+            $<TARGET_FILE:studio_elkc> ${SCRIPT_OUT} --float main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.js
+    DEPENDS studio_elkc tests/script/basic.js VERBATIM)
+add_executable(script_runtime_test tests/script/harness.c templates/mgs.c ${SCRIPT_OUT}/ui_script.c)
+target_include_directories(script_runtime_test PRIVATE templates tests/script ${SCRIPT_OUT})
+target_link_libraries(script_runtime_test PRIVATE studio_mgui)
+if(MSVC)
+    target_compile_definitions(script_runtime_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME script_runtime COMMAND script_runtime_test)

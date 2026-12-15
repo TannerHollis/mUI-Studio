@@ -130,10 +130,10 @@ mgs_val mgs_find(mgs_val id)
  * sees the same members in the exported code as it does in the runtime.
  *
  * It covers these rows of rt/src/mg_rt_schema.c, the runtime's table of members:
- *   every tag:  x, y, w, h, hidden, enabled, opacity (write-only)
- *   label:      text          textfield:  text         button: text (write-only)
+ *   every tag:  x, y, w, h, hidden, enabled, opacity
+ *   label:      text          textfield:  text         button: text
  *   checkbox:   checked       toggle:     checked      slider: value
- *   progress:   value (write-only)
+ *   progress:   value
  *   tabview:    selected      dialog:     choice (read-only)
  * Add a row here when the table gains a member that the widgets support, and a
  * test in studio/tests/test_core.cpp compares Studio's attributes with the table. */
@@ -148,6 +148,9 @@ static prop_kind_t prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
     if (!strcmp(n, "h")) { *num = o->rect.h; return P_NUM; }
     if (!strcmp(n, "hidden")) { *num = (o->flags & MG_F_HIDDEN) != 0; return P_NUM; }
     if (!strcmp(n, "enabled")) { *num = !(o->flags & MG_F_DISABLED); return P_NUM; }
+#if MG_CFG_OPACITY
+    if (!strcmp(n, "opacity")) { *num = mg_obj_opacity(o); return P_NUM; }
+#endif
     if (!strcmp(n, "text")) {
         const char *t = NULL;
 #if MG_USE_LABEL
@@ -155,6 +158,9 @@ static prop_kind_t prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #endif
 #if MG_USE_TEXTFIELD
         if (mg_is_textfield(o)) t = mg_textfield_text(o);
+#endif
+#if MG_USE_BUTTON
+        if (mg_is_button(o)) t = mg_button_text(o);
 #endif
         if (!t) return P_NONE;
         *str = t;
@@ -174,6 +180,9 @@ static prop_kind_t prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #endif
 #if MG_USE_SLIDER
     if (!strcmp(n, "value") && mg_is_slider(o)) { *num = mg_slider_value(o); return P_NUM; }
+#endif
+#if MG_USE_PROGRESS
+    if (!strcmp(n, "value") && mg_is_progress(o)) { *num = mg_progress_value(o); return P_NUM; }
 #endif
     return P_NONE;
 }

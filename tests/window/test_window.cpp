@@ -14,14 +14,19 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QMainWindow>
+#include <QMimeData>
+#include <QDropEvent>
+#include <functional>
 
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Project.h"
 #include "core/Session.h"
+#include "core/StaticExporter.h"
 #include "core/XmlIO.h"
 
 
+#include "ui/DesignCanvas.h"
 #include "ui/MainWindow.h"
 #include "ui/ProjectExplorer.h"
 
@@ -243,6 +248,95 @@ private slots:
         QCOMPARE(m_win->m_project.screens.contains("b.xml"), !removed);
         QCOMPARE(m_win->tabFor("b.xml") < 0, removed);
         QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
+    }
+
+    // ---- drag each new tag onto the canvas, edit it, save, reopen, and export
+
+    void newTagsSurviveDroppingEditingSavingAndExporting()
+    {
+        select("a.xml");
+        Document *doc = m_win->m_doc;
+        m_win->m_canvas->renderNow();
+
+        // The device point (x, y) as a point in the canvas widget.
+        auto widgetPoint = [&](int x, int y) {
+            DesignCanvas *c = m_win->m_canvas;
+            for (int wy = 0; wy < c->height(); ++wy)
+                for (int wx = 0; wx < c->width(); ++wx)
+                    if (c->toDevice(QPoint(wx, wy)) == QPoint(x, y)) return QPoint(wx, wy);
+            return QPoint(-1, -1);
+        };
+        auto drop = [&](const char *tag, int x, int y) {
+            const QPoint p = widgetPoint(x, y);
+            QVERIFY2(p.x() >= 0, "the point isn't on the canvas");
+            QMimeData mime;
+            mime.setData("application/x-mgui-tag", tag);
+            QDropEvent ev(QPointF(p), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            m_win->m_canvas->dropEvent(&ev);
+            m_win->m_canvas->renderNow();
+        };
+
+        drop("tabview", 8, 8);
+        Node *tabs = m_win->m_session.selected();
+        QVERIFY(tabs && tabs->tag == "tabview");
+        QCOMPARE(tabs->children.size(), 2);
+
+        // A drop inside the tab view lands in the page that shows.
+        drop("label", 40, 60);
+        Node *label = m_win->m_session.selected();
+        QVERIFY(label && label->tag == "label");
+        QCOMPARE(label->parent, tabs->children[0]);
+
+        // Once the second tab is selected, a drop lands in the second page.
+        Edit::setAttr(doc, tabs, "selected", QString("1"));
+        m_win->m_canvas->renderNow();
+        drop("toggle", 40, 60);
+        Node *toggle = m_win->m_session.selected();
+        QVERIFY(toggle && toggle->tag == "toggle");
+        QCOMPARE(toggle->parent, tabs->children[1]);
+
+        drop("keyboard", 8, 150);
+        Node *keys = m_win->m_session.selected();
+        QVERIFY(keys && keys->tag == "keyboard");
+        drop("dialog", 100, 100);
+        Node *dialog = m_win->m_session.selected();
+        QVERIFY(dialog && dialog->tag == "dialog" && !dialog->has("x"));
+
+        // Edit one property of each.
+        Edit::setAttr(doc, tabs->children[1], "title", QString("Settings"));
+        Edit::setAttr(doc, keys, "w", QString("300"));
+        Edit::setAttr(doc, dialog, "title", QString("Save?"));
+        Edit::setAttr(doc, dialog, "buttons", QString("Cancel,Save"));
+        m_win->m_canvas->renderNow();
+        QVERIFY(m_win->m_canvas->m_render.problems.isEmpty());
+        QVERIFY(m_win->m_canvas->m_render.rects.contains(dialog->uid));     // the open dialog is on the canvas
+
+        // Save, and read the file again.
+        QVERIFY(m_win->save());
+        Document again;
+        QString err;
+        QVERIFY2(XmlIO::load(again, path("a.xml"), &err), qPrintable(err));
+        std::function<QStringList(const Node *)> shape = [&](const Node *n) {
+            QStringList out;
+            for (const Node *c : n->children)
+                if (c->isElement()) out << c->tag + "[" + c->attr("title") + c->attr("selected") + c->attr("buttons") + "](" + shape(c).join(",") + ")";
+            return out;
+        };
+        QCOMPARE(shape(again.root()), shape(doc->root()));
+        QVERIFY(shape(again.root()).join(",").contains("tab[Settings]"));
+
+        // Export once. Without a project font the export may say so, but not about these tags.
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport rep = StaticExporter::run(m_win->m_project, options);
+        for (const QString &e : rep.errors) QVERIFY2(!e.contains("isn't supported"), qPrintable(e));
+        QVERIFY2(rep.ok, qPrintable(rep.errors.join("\n")));
+        QFile ui(rep.outputDir + "/ui.c");
+        QVERIFY(ui.open(QIODevice::ReadOnly));
+        const QString code = QString::fromUtf8(ui.readAll());
+        QVERIFY(code.contains("mg_tabview_create") && code.contains("mg_tabview_add"));
+        QVERIFY(code.contains("mg_keyboard_create") && code.contains("mg_dialog_create"));
+        QVERIFY(code.contains("mg_tabview_select"));
     }
 
     // ---- close the window

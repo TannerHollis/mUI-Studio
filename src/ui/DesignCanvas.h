@@ -11,6 +11,7 @@
 #include "core/Session.h"
 
 class DesignCanvas : public QWidget {
+    friend class WindowTest;               // tests/window drops tags onto it
     Q_OBJECT
 public:
     explicit DesignCanvas(Session *session, QWidget *parent = nullptr);

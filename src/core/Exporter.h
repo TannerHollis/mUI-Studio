@@ -57,6 +57,10 @@ namespace Exporter {
 // Finds mg_bake next to the program, or in `MGUI_BAKE` if that is set.
 QString bakerPath();
 
+// The arguments that bake one resource, the same for the export and for the size in the memory map.
+QStringList bakerArguments(const Resource &resource, const QString &sourcePath, const QString &bakerFormat,
+                           const QString &outC, const QString &outBin);
+
 ExportReport run(const Project &project);
 
 }  // namespace Exporter

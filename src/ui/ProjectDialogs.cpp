@@ -16,6 +16,8 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QTreeWidget>
+#include <QLocale>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -53,6 +55,8 @@ struct ProjectPropertiesDialog::Ui {
     QComboBox *format;
     QCheckBox *swap, *pack;
     QComboBox *docMemory;
+    QTreeWidget *map;
+    QLabel *mapNote;
     QTableWidget *memories;
 };
 
@@ -157,7 +161,30 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     dh->setObjectName("dockHint");
     dh->setWordWrap(true);
     of->addRow(QString(), dh);
+    // Where everything lands, with the sizes the baker gives. It follows the fields of this dialog.
+    auto *mh = new QLabel(tr("Memory map"));
+    of->addRow(mh);
+    u->map = new QTreeWidget;
+    u->map->setHeaderLabels({ tr("Name"), tr("Address"), tr("Size") });
+    u->map->setRootIsDecorated(true);
+    u->map->setMinimumHeight(150);
+    u->map->header()->setStretchLastSection(false);
+    u->map->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    of->addRow(u->map);
+    u->mapNote = new QLabel;
+    u->mapNote->setObjectName("dockHint");
+    u->mapNote->setWordWrap(true);
+    of->addRow(u->mapNote);
     tabs->addTab(out, tr("Output"));
+    connect(u->memories, &QTableWidget::itemChanged, this, [this] { refreshMap(); });
+    connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
+    connect(u->pack, &QCheckBox::toggled, this, [this] { refreshMap(); });
+    connect(u->format, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
+    connect(u->swap, &QCheckBox::toggled, this, [this] { refreshMap(); });
+    connect(add, &QPushButton::clicked, this, [this] { refreshMap(); });
+    connect(rem, &QPushButton::clicked, this, [this] { refreshMap(); });
+    connect(&MemoryMap::instance(), &MemoryMap::sizesChanged, this, [this] { refreshMap(); });
+    refreshMap();
     tabs->setCurrentIndex(qBound(0, page, 2));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -350,4 +377,72 @@ void ResourceDialog::accept()
                 problem = tr("Another resource already has this name.");
     if (!problem.isEmpty()) { QMessageBox::warning(this, windowTitle(), problem); return; }
     QDialog::accept();
+}
+
+// -------------------------------------------------------------------- memory map
+
+namespace {
+QString bytes(quint32 n) { return QLocale().toString(n) + QStringLiteral(" B"); }
+}
+
+void ProjectPropertiesDialog::refreshMap()
+{
+    MapInput in = MapInput::of(*m_project);
+    in.memories.clear();
+    for (int r = 0; r < u->memories->rowCount(); ++r) {
+        if (!u->memories->item(r, 0) || !u->memories->item(r, 2) || !u->memories->item(r, 3) || !u->memories->item(r, 4)) return;
+        MemoryRegion m;
+        m.name = u->memories->item(r, 0)->text().trimmed();
+        bool a, b, c;
+        m.base = ProjectUi::parseSize(u->memories->item(r, 2)->text(), &a);
+        m.size = ProjectUi::parseSize(u->memories->item(r, 3)->text(), &b);
+        m.align = ProjectUi::parseSize(u->memories->item(r, 4)->text(), &c);
+        if (!a || !b || !c) continue;                       // a number is still being typed
+        in.memories << m;
+    }
+    in.documentMemory = u->docMemory->currentData().toString();
+    in.packDocuments = u->pack->isChecked() && !in.documentMemory.isEmpty();
+    const QString fmt = u->format->currentData().toString();
+    in.bakerFormat = fmt == QLatin1String("rgb565") && u->swap->isChecked() ? QStringLiteral("rgb565swap") : fmt;
+
+    const QList<MapMemory> map = MemoryMap::instance().plan(in);
+    u->map->clear();
+    bool pending = false, overflow = false;
+    for (const MapMemory &m : map) {
+        auto *top = new QTreeWidgetItem(u->map);
+        QString head = tr("%1: %2 of %3 used, %4 free").arg(m.name, bytes(m.used), bytes(m.capacity), bytes(m.free()));
+        if (m.pending) head += tr(" (so far)");
+        top->setText(0, head);
+        top->setText(1, QStringLiteral("0x%1").arg(m.base, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x"));
+        top->setText(2, bytes(m.capacity));
+        QFont f = top->font(0);
+        f.setBold(true);
+        top->setFont(0, f);
+        if (m.overflow()) {
+            overflow = true;
+            for (int c = 0; c < 3; ++c) top->setForeground(c, QColor(0xD0, 0x50, 0x50));
+            top->setText(0, head + tr(" — %1 too many").arg(bytes(m.used - m.capacity)));
+        }
+        for (const MapEntry &e : m.entries) {
+            auto *row = new QTreeWidgetItem(top);
+            const QString kind = e.kind == MapEntry::Document ? tr("screen") : e.kind == MapEntry::Font ? tr("font") : tr("image");
+            row->setText(0, QStringLiteral("%1  (%2)").arg(e.name, kind));
+            row->setText(1, QStringLiteral("0x%1").arg(e.address, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x"));
+            if (!e.error.isEmpty()) {
+                row->setText(2, tr("can't tell"));
+                row->setToolTip(2, e.error);
+                row->setToolTip(0, e.error);
+                row->setForeground(2, QColor(0xD0, 0x50, 0x50));
+            } else if (e.pending) {
+                row->setText(2, tr("baking…"));
+                pending = true;
+            } else {
+                row->setText(2, bytes(e.size));
+            }
+        }
+        top->setExpanded(true);
+    }
+    u->mapNote->setText(pending ? tr("Sizes come from the baker, and they arrive as it finishes.")
+                                : overflow ? tr("A memory is too small for what it holds.")
+                                           : tr("Each size is what the build writes. No need to build to see it."));
 }

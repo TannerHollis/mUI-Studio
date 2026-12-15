@@ -113,6 +113,19 @@ quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QSt
     return pos;
 }
 
+QStringList bakerArguments(const Resource &r, const QString &sourcePath, const QString &bakerFormat, const QString &c, const QString &bin)
+{
+    QStringList args;
+    if (r.kind == Resource::Kind::Font) {
+        args << "font" << sourcePath << QString::number(r.fontSize) << QString::number(r.bpp) << r.name << c << bin << "--ranges" << r.ranges;
+        if (r.kerning) args << "--kern";
+    } else {
+        args << "image" << sourcePath << r.imageType << bakerFormat << r.name << c << bin;
+        if (r.rle) args << "--rle";
+    }
+    return args;
+}
+
 ExportReport run(const Project &project)
 {
     ExportReport rep;
@@ -132,16 +145,7 @@ ExportReport run(const Project &project)
     for (const Resource &r : project.resources) {
         const QString bin = QDir(objDir).filePath(r.name + QStringLiteral(".bin"));
         const QString c = QDir(objDir).filePath(r.name + QStringLiteral(".c"));
-        QStringList args;
-        if (r.kind == Resource::Kind::Font) {
-            args << "font" << project.resolve(r.source) << QString::number(r.fontSize) << QString::number(r.bpp)
-                 << r.name << c << bin << "--ranges" << r.ranges;
-            if (r.kerning) args << "--kern";
-        } else {
-            args << "image" << project.resolve(r.source) << r.imageType << project.display.bakerFormat() << r.name << c << bin;
-            if (r.rle) args << "--rle";
-        }
-        const Run run = runBaker(baker, args);
+        const Run run = runBaker(baker, bakerArguments(r, project.resolve(r.source), project.display.bakerFormat(), c, bin));
         if (!run.ok) {
             rep.errors << QObject::tr("Baking “%1” failed: %2").arg(r.name, run.out);
             continue;

@@ -7,6 +7,8 @@
 
 
 #include "core/Document.h"
+#include "core/Exporter.h"
+#include "core/MemoryMap.h"
 #include "core/Project.h"
 #include "core/XmlIO.h"
 #include "render/Renderer.h"
@@ -21,6 +23,74 @@ private slots:
 
     // A screen with an image: the canvas draws the project's own picture, as the export does.
     void imageScreenMatches() { compare("settings.xml", EXPORT_SETTINGS_RAW); }
+    // The memory map says what the build writes: the same address and size for every resource and screen,
+    // and the same fullness for each memory, with plain and with packed documents and with two memories.
+    void memoryMapMatchesTheExport_data()
+    {
+        QTest::addColumn<bool>("pack");
+        QTest::addColumn<bool>("twoMemories");
+        QTest::newRow("plain, one memory") << false << false;
+        QTest::newRow("packed, one memory") << true << false;
+        QTest::newRow("packed, two memories") << true << true;
+    }
+
+    void memoryMapMatchesTheExport()
+    {
+        QFETCH(bool, pack);
+        QFETCH(bool, twoMemories);
+        Project project;
+        QString err;
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        QTemporaryDir out;
+        project.outputDir = out.path();
+        project.documentMemory = "qspi";
+        project.packDocuments = pack;
+        if (twoMemories) {
+            project.memories << MemoryRegion{ "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 };
+            for (Resource &r : project.resources)
+                if (r.name == "logo") r.memory = "flash";
+        }
+
+        // The map asks the baker for the sizes, and it has them when the bakes finish.
+        MemoryMap &map = MemoryMap::instance();
+        const MapInput in = MapInput::of(project);
+        QList<MapMemory> before = map.plan(in);
+        bool anyPending = false;
+        for (const MapMemory &m : before) anyPending = anyPending || m.pending;
+        QVERIFY(map.waitUntilSettled(60000));
+        const QList<MapMemory> plan = map.plan(in);
+        for (const MapMemory &m : plan) QVERIFY2(!m.pending, qPrintable(m.name + " is still pending"));
+
+        const ExportReport rep = Exporter::run(project);
+        QVERIFY2(rep.errors.isEmpty(), qPrintable(rep.errors.join("; ")));
+        QCOMPARE(plan.size(), rep.memories.size());
+        for (int i = 0; i < plan.size(); ++i) {
+            QCOMPARE(plan[i].name, rep.memories[i].name);
+            QCOMPARE(plan[i].used, rep.memories[i].used);
+            QCOMPARE(plan[i].capacity, rep.memories[i].capacity);
+            for (const MapEntry &e : plan[i].entries) {
+                bool found = false;
+                if (e.kind == MapEntry::Document) {
+                    for (const PlacedDocument &d : rep.documents)
+                        if (d.name == e.name && d.memory == plan[i].name) {
+                            found = true;
+                            QCOMPARE(e.address, d.address);
+                            QCOMPARE(e.size, d.storedSize);
+                        }
+                } else {
+                    for (const PlacedAsset &a : rep.assets)
+                        if (a.name == e.name && a.memory == plan[i].name) {
+                            found = true;
+                            QCOMPARE(e.address, a.address);
+                            QCOMPARE(e.size, a.size);
+                        }
+                }
+                QVERIFY2(found, qPrintable(e.name + " is not in the export"));
+            }
+        }
+        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 3);        // the font (and the logo), and three screens
+    }
+
 
 
     // ---- the same screens on a 16-bit and a 1-bit display

@@ -5,6 +5,9 @@
 // no other way to say what it holds.
 #include <QtTest>
 #include <QScreen>
+#include <QTreeWidget>
+#include <QTableWidget>
+#include <QComboBox>
 #include <QStandardPaths>
 #include <QApplication>
 #include <QAbstractButton>
@@ -44,6 +47,7 @@
 
 
 #include "ui/DesignCanvas.h"
+#include "ui/ProjectDialogs.h"
 #include "ui/MainWindow.h"
 #include "ui/ScriptAssist.h"
 #include "ui/ScriptEdit.h"
@@ -738,6 +742,44 @@ private slots:
         QVERIFY(badgeFor("c"));
         qunsetenv("MGUI_BAKE");
         Renderer::instance().forgetAssets();
+    }
+
+    // ---- the memory map in the project properties
+
+    void memoryMapFollowsTheDialogsFields()
+    {
+        Project &p = m_win->m_project;
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        ProjectPropertiesDialog dialog(&p, 2);
+        auto *tree = dialog.findChild<QTreeWidget *>();
+        auto *table = dialog.findChild<QTableWidget *>();
+        QVERIFY(tree && table);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("flash: 0 B of 1,048,576 B used"), qPrintable(tree->topLevelItem(0)->text(0)));
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 0);
+
+        // Choosing where the screens go lists them, with sizes, without a build.
+        QComboBox *where = nullptr;
+        for (QComboBox *c : dialog.findChildren<QComboBox *>())
+            if (c->findData("flash") >= 0 && c->findText("flash") >= 0 && c->count() == 2) where = c;
+        QVERIFY(where);
+        where->setCurrentIndex(where->findData("flash"));
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 3);
+        QVERIFY(tree->topLevelItem(0)->child(0)->text(2).endsWith(" B"));
+        QVERIFY(tree->topLevelItem(0)->child(0)->text(1).startsWith("0x0804"));
+
+        // A memory that is too small says by how much.
+        table->item(0, 3)->setText("100");
+        QVERIFY2(tree->topLevelItem(0)->text(0).contains("too many"), qPrintable(tree->topLevelItem(0)->text(0)));
+        table->item(0, 3)->setText("1M");
+        QVERIFY(!tree->topLevelItem(0)->text(0).contains("too many"));
+
+        // A number that is still being typed doesn't break it.
+        table->item(0, 3)->setText("1x");
+        QCOMPARE(tree->topLevelItemCount(), 0);
+        table->item(0, 3)->setText("1M");
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        p.memories.clear();
     }
 
     void hoverHelp()

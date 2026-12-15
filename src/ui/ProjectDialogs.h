@@ -3,6 +3,7 @@
 
 #include <QDialog>
 
+#include "core/MemoryMap.h"
 #include "core/Project.h"
 
 // Edits the display, the memories and the output folder.
@@ -14,6 +15,7 @@ public:
 
 private:
     void apply();
+    void refreshMap();
     struct Ui;
     Ui *u;
     Project *m_project;

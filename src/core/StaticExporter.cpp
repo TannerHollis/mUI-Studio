@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/Document.h"
+#include "core/StyleRules.h"
 #include "core/TsToC.h"
 #include "core/Exporter.h"
 #include "core/XmlIO.h"
@@ -200,6 +201,8 @@ private:
             s->name = QFileInfo(s->file).completeBaseName();
             QString err;
             if (!XmlIO::load(s->doc, s->file, &err)) { m_r.errors << QStringLiteral("%1: %2").arg(rel, err); continue; }
+            // The device has no rules, so the classes and the style element become attributes, as the runtime merges them.
+            StyleRules::fold(s->doc.root());
             if (names.contains(ident(s->name))) { m_r.errors << QObject::tr("Two screens are named “%1”.").arg(s->name); continue; }
             names.insert(ident(s->name));
             m_screens.push_back(std::move(s));

@@ -5,6 +5,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Schema.h"
+#include "core/StyleRules.h"
 #include "core/XmlIO.h"
 #include "core/ScriptIntel.h"
 #include "core/Project.h"
@@ -705,6 +706,62 @@ private slots:
         QVERIFY(rect("r").top() >= rect("b").bottom());
         QCOMPARE(rect("e").left(), rect("d").right() + 1 + 10);                    // the gap of the row
         QVERIFY2(rect("e").width() > 40, "grow=1 takes the space that is left");
+    }
+
+    // ---- style rules
+
+    void styleRulesFollowTheRuntimesOrder()
+    {
+        const auto rules = StyleRules::parse("button { radius: 4; border: 1 }\n.primary, .danger { radius: 9 }\n.danger { bg: red }\n.danger { radius: 11 }");
+        QCOMPARE(rules.size(), 5);                              // a rule with two selectors is two rules
+        QCOMPARE(rules[1].selector, QString(".primary"));
+        QCOMPARE(rules[2].selector, QString(".danger"));
+        QCOMPARE(rules[2].line, 2);
+        // A class beats a tag, and a later class rule beats an earlier one.
+        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "radius"), QString("11"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "primary", "radius"), QString("9"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "", "radius"), QString("4"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "border"), QString("1"));      // from the tag rule
+        QCOMPARE(StyleRules::valueFor(rules, "label", "danger", "bg"), QString("red"));
+        QCOMPARE(StyleRules::valueFor(rules, "label", "", "bg"), QString());
+        // Several classes: the later rule wins, whatever the order in the attribute.
+        QCOMPARE(StyleRules::valueFor(rules, "label", "danger primary", "radius"), QString("11"));
+        // Only eight declarations of a rule count, as in the runtime.
+        const auto many = StyleRules::parse("a { radius:1; border:1; shadow:1; bg:1; color:1; border-color:1; radius:2; radius:3; shadow:9 }");
+        QCOMPARE(many[0].decls.size(), 8);
+    }
+
+    void styleChecksNameWhatTheRuntimeSkips()
+    {
+        auto texts = [](const QList<StyleRules::Problem> &p) { QStringList t; for (const auto &x : p) t << QString::number(x.line) + ": " + x.text; return t.join("\n"); };
+        const QStringList tags = { "button", "label", "panel" };
+        QVERIFY2(StyleRules::check("button { radius: 4 }\n.a, .b { bg: red; color: blue }", tags).isEmpty(), "a good sheet has problems");
+        const auto bad = StyleRules::check("buton { radius: 4 }\n.a { size: 3 }\n.b { radius 4 }\n. { bg: red }\n.c { bg: red", tags);
+        const QString t = texts(bad);
+        QVERIFY2(t.contains("1: “buton” isn't a tag"), qPrintable(t));
+        QVERIFY2(t.contains("2: A rule can't set “size”"), qPrintable(t));
+        QVERIFY2(t.contains("3: “radius 4” needs a colon"), qPrintable(t));
+        QVERIFY2(t.contains("4: “.” isn't a class name"), qPrintable(t));
+        QVERIFY2(t.contains("5: This rule is missing its }"), qPrintable(t));
+        QVERIFY(StyleRules::properties().contains("bg") && StyleRules::properties().contains("border-color") && !StyleRules::properties().contains("w"));
+    }
+
+    void foldingMakesATreeThatNeedsNoRules()
+    {
+        XmlResult r = XmlIO::parse("<mgui><style>.hot { bg: red; radius: 8 } button { radius: 2 }</style>"
+                                   "<button id='a' class='hot'>A</button><button id='b' class='hot' radius='5'>B</button><label id='c'>C</label></mgui>");
+        QVERIFY(r.ok());
+        Node *root = r.root.get();
+        StyleRules::fold(root);
+        QStringList tags;
+        for (Node *c : root->children) if (c->isElement()) tags << c->tag;
+        QCOMPARE(tags, QStringList({ "button", "button", "label" }));          // the style element is gone
+        Node *a = root->children[0], *b = root->children[1], *c = root->children[2];
+        QCOMPARE(a->attr("bg"), QString("red"));
+        QCOMPARE(a->attr("radius"), QString("8"));          // the class beats the tag
+        QCOMPARE(b->attr("radius"), QString("5"));          // the element beats both
+        QVERIFY(!a->has("class") && !b->has("class"));
+        QVERIFY(!c->has("bg") && !c->has("radius"));
     }
 
     void aTabViewStartsWithTabsAndADialogHasNoPosition()

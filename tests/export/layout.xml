@@ -1,26 +1,32 @@
 <?mgui-studio width="320" height="240" format="argb8888"?>
 <mgui>
+  <style>
+    button { radius: 6 }
+    .accent { bg: #D04A02; color: #FFFFFF }
+    .quiet, .note { radius: 2; border: 1 }
+    .accent { radius: 12 }
+  </style>
   <column id="page" w="320" h="240" padding="8" gap="6">
     <label id="title" text="Layout"/>
     <row id="bar" w="304" h="34" gap="10" align="center">
       <button id="back" text="Back"/>
       <label id="mid" grow="1" text="Takes what is left"/>
-      <button id="next" text="Next"/>
+      <button id="next" class="accent" text="Next"/>
     </row>
     <row id="spread" w="304" h="30" justify="between">
-      <button w="60" h="26" text="One"/>
+      <button w="60" h="26" class="quiet" text="One"/>
       <button w="60" h="26" text="Two" margin="2" self="end"/>
-      <button w="60" h="26" text="Three"/>
+      <button w="60" h="26" class="accent quiet" radius="1" text="Three"/>
     </row>
     <grid id="form" w="304" h="80" rows="28,1fr" cols="100,1fr,60" gap="6">
       <label row="0" col="0" text="Name"/>
       <textfield row="0" col="1" col-span="2" text="Ada"/>
-      <panel row="1" col="0" col-span="2" bg="#2D6CDF"/>
+      <panel row="1" col="0" col-span="2" class="note" bg="#2D6CDF"/>
       <button row="1" col="2" cell="right" text="OK"/>
     </grid>
     <column id="note" gap="2">
       <label text="One under"/>
-      <label text="another" margin="3"/>
+      <label class="note" text="another" margin="3"/>
     </column>
   </column>
 </mgui>

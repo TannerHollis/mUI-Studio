@@ -14,6 +14,15 @@ extern "C" {
 #include <QTextStream>
 
 namespace {
+// The part of a macro name that a screen gives: letters, digits and underscores, in capitals. A screen file may be
+// called "main-menu" or "my screen", which a macro name can't hold.
+QString macroPart(const QString &screenName)
+{
+    QString out;
+    for (QChar c : screenName.toUpper()) out += (c.unicode() < 128 && (c.isLetterOrNumber() || c == QLatin1Char('_'))) ? c : QLatin1Char('_');
+    return out.isEmpty() ? QStringLiteral("SCREEN") : out;
+}
+
 
 struct Run {
     bool ok = false;
@@ -62,7 +71,14 @@ quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QSt
     }
     quint32 pos = end;
     qint64 savedTotal = 0, originalTotal = 0;
+    QHash<QString, QString> macros;                 // MG_DOC_<name> to the screen that owns it
     for (const QString &screen : project.screens) {
+        const QString part = macroPart(QFileInfo(screen).completeBaseName());
+        if (macros.contains(part)) {
+            rep.errors << QObject::tr("The screens “%1” and “%2” would both be MG_DOC_%3. Rename one of them, using different letters or digits.").arg(macros.value(part), screen, part);
+            continue;
+        }
+        macros.insert(part, screen);
         QFile f(project.resolve(screen));
         if (!f.open(QIODevice::ReadOnly)) {
             rep.errors << QObject::tr("Could not read the screen %1.").arg(screen);
@@ -237,8 +253,8 @@ ExportReport run(const Project &project)
     }
     for (const PlacedDocument &d : rep.documents) {
         const MemoryRegion *m = project.memory(d.memory);
-        const QString N = d.name.toUpper();
-        h << "/* The screen \"" << d.name << "\" as a " << (d.packed ? "packed document. Load it with mg_rt_load_packed(), and pass MG_DOC_" + N + "_SIZE as the size." : QString("plain document, for mg_rt_load().")) << " */\n"
+        const QString N = macroPart(d.name);
+        h << "/* The screen \"" << QString(d.name).replace("*/", "* /") << "\" as a " << (d.packed ? "packed document. Load it with mg_rt_load_packed(), and pass MG_DOC_" + N + "_SIZE as the size." : QString("plain document, for mg_rt_load().")) << " */\n"
           << "#define MG_DOC_" << N << "_ADDR " << hex32(d.address) << "\n"
           << "#define MG_DOC_" << N << "_SIZE " << d.storedSize << "u\n"
           << "#define MG_DOC_" << N << "_ORIGINAL_SIZE " << d.originalSize << "u\n";

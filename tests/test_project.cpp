@@ -3,6 +3,7 @@
 
 #include "core/Exporter.h"
 #include "core/Project.h"
+#include "core/StaticExporter.h"
 #include "core/Document.h"
 #include "core/XmlIO.h"
 #include "render/Renderer.h"
@@ -83,6 +84,84 @@ private slots:
         QVERIFY(!rep.ok);
         QVERIFY2(rep.errors.join("\n").contains("my-font"), qPrintable(rep.errors.join("\n")));
         QVERIFY(rep.log.isEmpty() || !rep.log.join("\n").contains("Baked"));
+    }
+
+    // A screen file can be called "main-menu" or "my screen". The runtime-document header turns the name into a macro,
+    // so the name can't reach it as it is, and two names that become the same macro are an error.
+    static void writeScreens(const QTemporaryDir &dir, const QStringList &names)
+    {
+        for (const QString &n : names) {
+            QFile f(dir.filePath(n));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("<?mgui-studio width=\"320\" height=\"240\" format=\"argb8888\"?>\n<mgui><label id=\"t\" x=\"4\" y=\"4\">Hi</label></mgui>\n");
+        }
+    }
+
+    void screenNamesBecomeSafeMacros_data()
+    {
+        QTest::addColumn<bool>("pack");
+        QTest::newRow("plain") << false;
+        QTest::newRow("packed") << true;
+    }
+    void screenNamesBecomeSafeMacros()
+    {
+        QFETCH(bool, pack);
+        QTemporaryDir dir;
+        const QStringList names = { "main-menu.xml", "my screen.xml", "1st.xml" };
+        writeScreens(dir, names);
+        Project p;
+        const ExportReport rep = exportDocuments(p, dir, pack, names);
+        QVERIFY2(rep.ok, qPrintable(rep.errors.join("\n")));
+        QFile h(rep.headerPath);
+        QVERIFY(h.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(h.readAll());
+        for (const char *macro : { "MG_DOC_MAIN_MENU_ADDR", "MG_DOC_MY_SCREEN_ADDR", "MG_DOC_1ST_ADDR", "MG_DOC_MY_SCREEN_SIZE" })
+            QVERIFY2(text.contains(macro), macro);
+        // No macro name holds a hyphen or a space.
+        static const QRegularExpression bad("#define\\s+MG_DOC_\\w*[^\\w\\s]");
+        QVERIFY2(!text.contains(bad), qPrintable(text));
+        QVERIFY(!text.contains("MG_DOC_MAIN-MENU"));
+        QVERIFY(!text.contains("MG_DOC_MY SCREEN"));
+    }
+
+    void twoScreensThatBecomeTheSameMacroAreAnError()
+    {
+        QTemporaryDir dir;
+        const QStringList names = { "my screen.xml", "my-screen.xml" };
+        writeScreens(dir, names);
+        Project p;
+        const ExportReport rep = exportDocuments(p, dir, false, names);
+        QVERIFY(!rep.ok);
+        const QString all = rep.errors.join("\n");
+        QVERIFY2(all.contains("my screen.xml") && all.contains("my-screen.xml") && all.contains("MG_DOC_MY_SCREEN"), qPrintable(all));
+    }
+
+    // The C export names the symbols of a screen from its file name too: they are made safe, and a clash is reported.
+    void theCExportMakesScreenNamesSafe()
+    {
+        QTemporaryDir dir;
+        const QStringList names = { "main-menu.xml", "my screen.xml" };
+        writeScreens(dir, names);
+        Project p;
+        p.create(dir.filePath("c.mguiproj"), "c");
+        p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
+        p.screens = names;
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport rep = StaticExporter::run(p, options);
+        QVERIFY2(rep.ok, qPrintable(rep.errors.join("\n")));
+        QFile ui(dir.filePath("build/c/ui.c"));
+        QVERIFY(ui.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(ui.readAll());
+        QVERIFY(text.contains("main_menu") && text.contains("my_screen"));
+        QVERIFY(text.contains("\"main-menu\"") || text.contains("\"my screen\""));     // ui_show() still takes the real name
+        QVERIFY(!text.contains("ui_main-menu"));
+
+        writeScreens(dir, { "other-one.xml", "other one.xml" });
+        p.screens = { "other-one.xml", "other one.xml" };
+        const StaticExportReport clash = StaticExporter::run(p, options);
+        QVERIFY(!clash.ok);
+        QVERIFY2(clash.errors.join("\n").contains("Two screens"), qPrintable(clash.errors.join("\n")));
     }
 
     void fileRoundTrip()

@@ -57,6 +57,7 @@ Studio reports anything else with the file and line. These aren't supported in
 C yet, because they build or watch elements at run time: `append`, `remove`,
 `bind`, `on`, `store`, and the element methods `add`, `remove`, and `clear`.
 
+Keep these rules in mind:
 
 - **Each screen has its own names.** A screen starts with a clean script, as it
   does in the runtime.

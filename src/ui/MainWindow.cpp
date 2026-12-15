@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 
+#include <functional>
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -1089,4 +1090,15 @@ void MainWindow::exportCCode()
     m_buildPanel->showStaticReport(rep);
     m_buildDock->show();
     statusBar()->showMessage(rep.ok ? tr("C code exported") : tr("Export failed"), 6000);
+}
+
+void MainWindow::selectElement(const QString &id)
+{
+    std::function<Node *(Node *)> walk = [&](Node *n) -> Node * {
+        if (n->isElement() && n->attr(QStringLiteral("id")) == id) return n;
+        for (Node *c : n->children)
+            if (Node *hit = walk(c)) return hit;
+        return nullptr;
+    };
+    if (Node *n = walk(m_doc->root())) m_session.select(n);
 }

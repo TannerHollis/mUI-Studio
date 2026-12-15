@@ -29,6 +29,8 @@ public:
     MainWindow();
     bool openFile(const QString &path);
     bool openProjectFile(const QString &path);
+    void openScreen(const QString &relative);        // opens a screen of the project in its own tab
+    void selectElement(const QString &id);           // selects the element with this id in the shown screen
     void buildResources();
     void exportCCode();
 
@@ -79,7 +81,7 @@ private:
     void projectProperties(int page = 0);
     void newScreen();
     void addExistingScreen();
-    void openScreen(const QString &relative);
+
     void addResource();
     void editResource(const QString &name);
 

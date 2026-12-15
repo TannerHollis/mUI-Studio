@@ -19,7 +19,11 @@ int main(int argc, char **argv)
     QCommandLineOption theme("theme", "Use the dark or light theme for this run.", "dark|light");
     QCommandLineOption project("project", "Open a project.", "file");
     QCommandLineOption build("build", "Build the project resources after opening it.");
+    QCommandLineOption screen("screen", "Open a screen of the project in a tab. Repeat it for more. The last one shows.", "file");
+    QCommandLineOption select("select", "Select the element with this id.", "id");
     parser.addOption(project);
+    parser.addOption(screen);
+    parser.addOption(select);
     parser.addOption(build);
     parser.addOption(grab);
     parser.addOption(theme);
@@ -34,6 +38,8 @@ int main(int argc, char **argv)
     w.show();
     if (!parser.positionalArguments().isEmpty()) w.openFile(parser.positionalArguments().first());
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));
+    for (const QString &s : parser.values(screen)) w.openScreen(s);
+    if (parser.isSet(select)) w.selectElement(parser.value(select));
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {
         const QString path = parser.value(grab);

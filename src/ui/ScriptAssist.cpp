@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
+#include <QScreen>
 #include <QScrollBar>
 #include <QTextCursor>
 #include <QVBoxLayout>
@@ -43,7 +44,9 @@ QString frameStyle()
 
 ScriptAssist::ScriptAssist(ScriptEdit *editor) : QObject(editor), m_edit(editor)
 {
-    m_list = new QFrame(editor);
+    // Popups of their own, so that a short editor, such as the Script dock, doesn't clip them.
+    m_list = new QFrame(editor, Qt::ToolTip | Qt::FramelessWindowHint);
+    m_list->setAttribute(Qt::WA_ShowWithoutActivating);
     m_list->setObjectName("assist");
     m_list->setFocusPolicy(Qt::NoFocus);
     auto *layout = new QVBoxLayout(m_list);
@@ -60,7 +63,8 @@ ScriptAssist::ScriptAssist(ScriptEdit *editor) : QObject(editor), m_edit(editor)
     layout->addWidget(m_doc);
     m_list->hide();
 
-    m_hint = new QLabel(editor);
+    m_hint = new QLabel(editor, Qt::ToolTip | Qt::FramelessWindowHint);
+    m_hint->setAttribute(Qt::WA_ShowWithoutActivating);
     m_hint->setObjectName("assist");
     m_hint->setTextFormat(Qt::RichText);
     m_hint->setContentsMargins(8, 3, 8, 3);
@@ -206,14 +210,22 @@ void ScriptAssist::updateHint()
     m_hint->raise();
 }
 
-// Puts a widget next to the cursor: under the line, or above it if there isn't room below.
+// Puts a popup next to the cursor: under the line, or above it if there isn't room below. It stays on the screen.
 void ScriptAssist::place(QWidget *w, bool above)
 {
     const QRect r = m_edit->cursorRect();
-    QPoint p = m_edit->viewport()->mapTo(m_edit, r.bottomLeft()) + QPoint(0, 2);
-    if (above || p.y() + w->height() > m_edit->height())
-        p = m_edit->viewport()->mapTo(m_edit, r.topLeft()) - QPoint(0, w->height() + 2);
-    p.setX(qBound(0, p.x(), qMax(0, m_edit->width() - w->width())));
-    p.setY(qMax(0, p.y()));
+    const QRect screen = m_edit->screen()->availableGeometry();
+    const QPoint below = m_edit->viewport()->mapToGlobal(r.bottomLeft()) + QPoint(0, 2);
+    const QPoint over = m_edit->viewport()->mapToGlobal(r.topLeft()) - QPoint(0, w->height() + 2);
+    QPoint p = (above || below.y() + w->height() > screen.bottom()) ? over : below;
+    p.setX(qBound(screen.left(), p.x(), qMax(screen.left(), screen.right() - w->width())));
+    p.setY(qBound(screen.top(), p.y(), qMax(screen.top(), screen.bottom() - w->height())));
     w->move(p);
 }
+
+QRect ScriptAssist::listGeometry() const { return m_list->geometry(); }          // in screen coordinates
+int ScriptAssist::firstVisibleRow() const { return m_rows->indexAt(QPoint(4, 2)).row(); }
+QWidget *ScriptAssist::rowsViewport() const { return m_rows->viewport(); }
+QPoint ScriptAssist::rowCenter(int row) const { return m_rows->visualItemRect(m_rows->item(row)).center(); }
+QString ScriptAssist::listStyle() const { return m_list->styleSheet(); }
+void ScriptAssist::hideAll() { m_list->hide(); m_hint->hide(); }

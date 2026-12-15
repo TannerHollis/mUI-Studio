@@ -4,6 +4,7 @@
 // The test is a friend of the window, because the window has
 // no other way to say what it holds.
 #include <QtTest>
+#include <QScreen>
 #include <QApplication>
 #include <QAbstractButton>
 #include <QMessageBox>
@@ -575,6 +576,80 @@ private slots:
         edit.clear();
         QTest::keyClicks(&edit, "# se");
         QVERIFY(!assist->listVisible());
+    }
+
+    // The completion list used with a mouse, in an editor as short as the Script dock.
+    void completionListWorksWithTheMouse()
+    {
+        ScriptEdit edit;
+        edit.resize(500, 130);
+        edit.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&edit));
+        ScriptAssist *assist = edit.assist();
+        edit.setFocus();
+
+        // Ctrl+Space lists everything. The list is a popup that is taller than this editor, and it is whole on the screen,
+        // so that a click can reach every row.
+        QTest::keyClick(&edit, Qt::Key_Space, Qt::ControlModifier);
+        QVERIFY(assist->listVisible());
+        const QRect box = assist->listGeometry();
+        QVERIFY(box.height() > edit.height());
+        QVERIFY2(edit.screen()->availableGeometry().contains(box), qPrintable(QString("the list is at %1,%2 %3x%4").arg(box.x()).arg(box.y()).arg(box.width()).arg(box.height())));
+
+        // The wheel over the list scrolls the list and not the text.
+        const int top = assist->firstVisibleRow();
+        QWheelEvent wheel(QPointF(40, 20), QPointF(), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(assist->rowsViewport(), &wheel);
+        QVERIFY(assist->firstVisibleRow() > top);
+        QVERIFY(assist->listVisible());
+
+        // A click on a row takes that row, and the editor keeps the focus.
+        const QString want = assist->listedLabels().value(3);
+        QTest::mouseClick(assist->rowsViewport(), Qt::LeftButton, Qt::NoModifier, assist->rowCenter(3));
+        QVERIFY(!assist->listVisible());
+        QVERIFY2(edit.toPlainText().startsWith(want), qPrintable(edit.toPlainText() + " is not " + want));
+        QVERIFY(edit.hasFocus());
+
+        // Typing goes on in the text after a click.
+        QTest::keyClicks(&edit, "x");
+        QVERIFY(edit.toPlainText().contains("x"));
+
+        // The wheel over the text, with the list open, closes the list so that it doesn't float where the text was.
+        edit.clear();
+        QTest::keyClicks(&edit, "se");
+        QVERIFY(assist->listVisible());
+        QWheelEvent text(QPointF(300, 60), QPointF(), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(edit.viewport(), &text);
+        QVERIFY(!assist->listVisible());
+
+        // A click in the text closes it as well.
+        QTest::keyClicks(&edit, "t");
+        QVERIFY(assist->listVisible());
+        QTest::mouseClick(edit.viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+        QVERIFY(!assist->listVisible());
+    }
+
+    void changingTheThemeWithTheEditorOpenRestylesTheListAndTheHint()
+    {
+        ThemeManager::instance().setMode(Theme::Mode::Dark, false);
+        ScriptEdit edit;
+        edit.resize(500, 200);
+        edit.show();
+        QTest::keyClicks(&edit, "set(");
+        QTest::keyClick(&edit, Qt::Key_Home);
+        QTest::keyClicks(&edit, "se");
+        ScriptAssist *assist = edit.assist();
+        QVERIFY(assist->listVisible());
+        const QString dark = assist->listStyle();
+        ThemeManager::instance().setMode(Theme::Mode::Light, false);
+        QVERIFY(assist->listVisible());
+        QVERIFY2(assist->listStyle() != dark, "the list kept the dark colors");
+        QVERIFY(assist->listStyle().contains(ThemeManager::instance().colors().window.name()));
+        // The text changed too, and the list still works.
+        QCOMPARE(edit.palette().color(QPalette::Base), ThemeManager::instance().colors().editor);
+        QTest::keyClick(&edit, Qt::Key_Escape);
+        QVERIFY(!assist->listVisible());
+        ThemeManager::instance().setMode(Theme::Mode::Dark, false);
     }
 
     void hoverHelp()

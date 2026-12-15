@@ -481,3 +481,22 @@ bool ScriptEdit::event(QEvent *e)
     }
     return QPlainTextEdit::event(e);
 }
+
+// The popups are in screen coordinates, so anything that moves the text under them closes them.
+void ScriptEdit::wheelEvent(QWheelEvent *e)
+{
+    m_assist->hideAll();
+    QPlainTextEdit::wheelEvent(e);
+}
+
+void ScriptEdit::mousePressEvent(QMouseEvent *e)
+{
+    m_assist->hideAll();
+    QPlainTextEdit::mousePressEvent(e);
+}
+
+void ScriptEdit::hideEvent(QHideEvent *e)
+{
+    m_assist->hideAll();
+    QPlainTextEdit::hideEvent(e);
+}

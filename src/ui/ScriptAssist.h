@@ -28,11 +28,20 @@ public:
     // has been typed yet, as for Ctrl+Space.
     void showCompletion(bool force);
     void hideList();
+    // Hides the list and the hint.
+    void hideAll();
     // Puts the selected item in the text.
     bool accept();
     void move(int rows);
     void updateHint();
     QString hintText() const;
+
+    // For tests: where the list is, which row is at its top, its viewport, the middle of a row in it, and its style.
+    QRect listGeometry() const;
+    int firstVisibleRow() const;
+    QWidget *rowsViewport() const;
+    QPoint rowCenter(int row) const;
+    QString listStyle() const;
 
     // Passes a key to the list. Returns true if the list used it.
     bool handleKey(QKeyEvent *event);

@@ -4,12 +4,15 @@
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QHelpEvent>
 #include <QPainter>
+#include <QToolTip>
 #include <QWheelEvent>
 #include <algorithm>
 
 #include "core/Commands.h"
 #include "core/Schema.h"
+#include "render/Renderer.h"
 #include "ui/Theme.h"
 
 namespace {
@@ -230,6 +233,23 @@ void DesignCanvas::paintEvent(QPaintEvent *)
             p.drawRoundedRect(chip, 2, 2);
             p.setPen(c.accentText);
             p.drawText(chip, Qt::AlignCenter, m_chip);
+        }
+    }
+
+    // A badge on each element whose image or font isn't ready, with the reason as its tooltip.
+    m_badges.clear();
+    collectBadges(doc->root(), &m_badges);
+    {
+        QFont f = font();
+        f.setPointSizeF(8);
+        f.setBold(true);
+        p.setFont(f);
+        for (const Badge &b : m_badges) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(b.failed ? QColor(0xC4, 0x3E, 0x3E) : c.accent);
+            p.drawEllipse(b.rect);
+            p.setPen(b.failed ? QColor(Qt::white) : c.accentText);
+            p.drawText(b.rect, Qt::AlignCenter, b.mark);
         }
     }
 
@@ -480,4 +500,47 @@ void DesignCanvas::dropEvent(QDropEvent *e)
     e->acceptProposedAction();
     if (n) m_session->select(n);
     setFocus();
+}
+
+// -------------------------------------------------------------------- badges
+
+void DesignCanvas::collectBadges(const Node *node, QList<Badge> *out) const
+{
+    if (!node->isElement()) return;
+    auto note = [&](const QString &resource, bool isImage) {
+        if (resource.isEmpty()) return;
+        const Renderer::ResourceStatus st = Renderer::instance().status(resource);
+        if (st.state == Renderer::ResourceStatus::Ready) return;
+        // A font name that isn't a resource is not ours to judge.
+        if (!isImage && st.state == Renderer::ResourceStatus::Unknown) return;
+        Badge b;
+        const QRect r = toWidget(rectOf(node));
+        b.rect = QRect(r.right() - 14, r.top() + 2, 14, 14);
+        b.failed = st.state != Renderer::ResourceStatus::Baking;
+        b.mark = b.failed ? QStringLiteral("!") : QStringLiteral("…");
+        b.tip = st.state == Renderer::ResourceStatus::Baking
+                    ? tr("“%1” is baking, so the canvas draws a stand-in. It redraws when the baker finishes.").arg(resource)
+                    : st.reason;
+        // Two badges on one element sit side by side.
+        for (const Badge &o : *out)
+            if (o.rect == b.rect) b.rect.translate(-16, 0);
+        out->append(b);
+    };
+    if (node->tag == QLatin1String("image")) note(node->attr(QStringLiteral("src")), true);
+    note(node->attr(QStringLiteral("font")), false);
+    for (const Node *c : node->children) collectBadges(c, out);
+}
+
+bool DesignCanvas::event(QEvent *e)
+{
+    if (e->type() == QEvent::ToolTip) {
+        const auto *h = static_cast<QHelpEvent *>(e);
+        for (const Badge &b : m_badges)
+            if (b.rect.contains(h->pos())) {
+                QToolTip::showText(h->globalPos(), b.tip, this, b.rect);
+                return true;
+            }
+        QToolTip::hideText();
+    }
+    return QWidget::event(e);
 }

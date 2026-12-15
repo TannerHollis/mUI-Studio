@@ -396,3 +396,22 @@ RenderResult Renderer::renderPacked(const QByteArray &packed, const DeviceSettin
     if (loaded) mg_rt_unload(loaded);
     return out;
 }
+
+Renderer::ResourceStatus Renderer::status(const QString &name) const
+{
+    ResourceStatus s;
+    if (!m_project || !m_project->isOpen()) return s;
+    for (const Resource &r : m_project->resources) {
+        if (r.name.compare(name, Qt::CaseInsensitive) != 0) continue;
+        const QString key = resourceKey(r);
+        if (m_cache.contains(key)) s.state = ResourceStatus::Ready;
+        else if (m_failed.contains(key)) { s.state = ResourceStatus::Failed; s.reason = m_failed.value(key); }
+        else if (!QFileInfo::exists(Exporter::bakerPath())) {
+            s.state = ResourceStatus::Failed;
+            s.reason = QObject::tr("The baker isn't there, so the canvas draws a stand-in: %1").arg(Exporter::bakerPath());
+        } else s.state = ResourceStatus::Baking;
+        return s;
+    }
+    s.reason = QObject::tr("The project has no resource called “%1”, so the canvas draws a stand-in.").arg(name);
+    return s;
+}

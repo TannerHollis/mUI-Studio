@@ -32,6 +32,7 @@ signals:
     void contextMenuWanted(const QPoint &globalPos);
 
 protected:
+    bool event(QEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
@@ -46,6 +47,16 @@ protected:
     void contextMenuEvent(QContextMenuEvent *) override;
 
 private:
+    // A mark on an element whose image or font is baking, failed, or isn't in the project.
+    struct Badge {
+        QRect rect;             // in widget coordinates
+        QString mark;           // "…" or "!"
+        QString tip;
+        bool failed = false;
+    };
+    QList<Badge> m_badges;
+    void collectBadges(const Node *node, QList<Badge> *out) const;
+
     enum Handle { None = -1, TL, T, TR, R, BR, B, BL, L };
 
     static constexpr int kMargin = 56;

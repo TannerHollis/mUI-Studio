@@ -5,6 +5,7 @@
 // no other way to say what it holds.
 #include <QtTest>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QApplication>
 #include <QAbstractButton>
 #include <QMessageBox>
@@ -33,6 +34,8 @@
 #include <QUndoStack>
 
 #include "core/Commands.h"
+#include "core/Exporter.h"
+#include "render/Renderer.h"
 #include "core/Document.h"
 #include "core/Project.h"
 #include "core/Session.h"
@@ -650,6 +653,91 @@ private slots:
         QTest::keyClick(&edit, Qt::Key_Escape);
         QVERIFY(!assist->listVisible());
         ThemeManager::instance().setMode(Theme::Mode::Dark, false);
+    }
+
+    // ---- a badge on an element whose picture isn't ready
+
+    void aBadgeMarksAnImageThatIsBakingOrFailed()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/bake").removeRecursively();
+        const QString realBaker = Exporter::bakerPath();
+        QVERIFY(QFileInfo::exists(realBaker));
+#ifdef Q_OS_WIN
+        const QString slow = m_dir->filePath("slow_bake.cmd");
+        QFile w(slow);
+        QVERIFY(w.open(QIODevice::WriteOnly));
+        w.write(QString("@echo off\r\nping -n 3 127.0.0.1 >nul\r\n\"%1\" %*\r\n").arg(QDir::toNativeSeparators(realBaker)).toLocal8Bit());
+#else
+        const QString slow = m_dir->filePath("slow_bake.sh");
+        QFile w(slow);
+        QVERIFY(w.open(QIODevice::WriteOnly));
+        w.write(QString("#!/bin/sh\nsleep 2\nexec \"%1\" \"$@\"\n").arg(realBaker).toLocal8Bit());
+        w.setPermissions(QFile::permissions(slow) | QFile::ExeUser);
+#endif
+        w.close();
+        qputenv("MGUI_BAKE", slow.toLocal8Bit());
+
+        QImage pic(40, 20, QImage::Format_ARGB32);
+        pic.fill(QColor(30, 120, 200));
+        QVERIFY(pic.save(m_dir->filePath("good.png")));
+        Project &p = m_win->m_project;
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        Resource good, gone;
+        good.name = "good"; good.source = "good.png"; good.memory = "flash";
+        gone.name = "gone"; gone.source = "missing.png"; gone.memory = "flash";
+        p.resources = { good, gone };
+        Renderer::instance().forgetAssets();
+
+        XmlResult parsed = XmlIO::parse("<mgui><image id='a' x='5' y='5' src='good'/><image id='b' x='80' y='5' src='gone'/>"
+                                        "<image id='c' x='160' y='5' src='nope'/><label id='d' x='5' y='100' text='x'/></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        DesignCanvas *canvas = m_win->m_canvas;
+        canvas->renderNow();
+        canvas->grab();
+
+        // Right away: the good one is baking, and the one that names no resource is told so. The label has no badge.
+        QCOMPARE(canvas->m_badges.size(), 3);
+        auto badgeFor = [&](const QString &id) -> const DesignCanvas::Badge * {
+            Node *n = nullptr;
+            std::function<void(Node *)> find = [&](Node *x) {
+                if (x->attr("id") == id) n = x;
+                for (Node *c : x->children) if (c->isElement()) find(c);
+            };
+            find(m_win->m_doc->root());
+            if (!n) return nullptr;
+            const QRect r = canvas->toWidget(canvas->rectOf(n));
+            for (const auto &b : canvas->m_badges)
+                if (b.rect.center().x() > r.left() && b.rect.center().x() < r.right() + 1 && b.rect.center().y() >= r.top() && b.rect.center().y() < r.bottom()) return &b;
+            return nullptr;
+        };
+        const auto *a = badgeFor("a");
+        QVERIFY(a && a->mark == "…" && !a->failed);
+        QVERIFY2(a->tip.contains("baking"), qPrintable(a->tip));
+        const auto *c = badgeFor("c");
+        QVERIFY(c && c->failed);
+        QVERIFY2(c->tip.contains("no resource called “nope”"), qPrintable(c->tip));
+        QVERIFY(!badgeFor("d"));
+
+        // The tooltip shows when the pointer is over the mark.
+        QHelpEvent help(QEvent::ToolTip, c->rect.center(), canvas->mapToGlobal(c->rect.center()));
+        QVERIFY(QApplication::sendEvent(canvas, &help));
+        QVERIFY(help.isAccepted());
+
+        // When the baker finishes, the good one loses its mark and the missing file is marked with the reason.
+        QSignalSpy changed(&Renderer::instance(), &Renderer::assetsChanged);
+        QTRY_VERIFY_WITH_TIMEOUT(changed.count() >= 1, 20000);
+        QVERIFY(Renderer::instance().waitForAssets(20000));
+        canvas->renderNow();
+        canvas->grab();
+        QVERIFY2(!badgeFor("a"), "the good picture still has a badge");
+        const auto *b = badgeFor("b");
+        QVERIFY2(b && b->failed && b->mark == "!", "the missing file has no failed badge");
+        QVERIFY2(b->tip.contains("gone"), qPrintable(b->tip));
+        QVERIFY(badgeFor("c"));
+        qunsetenv("MGUI_BAKE");
+        Renderer::instance().forgetAssets();
     }
 
     void hoverHelp()

@@ -39,6 +39,13 @@ public:
     // `problems` tells you if the decoder refused it. There are no element rectangles.
     RenderResult renderPacked(const QByteArray &packed, const DeviceSettings &device);
 
+    // How a resource of the project is doing, for the badge on an element that uses it.
+    struct ResourceStatus {
+        enum State { Ready, Baking, Failed, Unknown } state = Unknown;      // Unknown: the project has no such resource
+        QString reason;                                                      // for Failed and Unknown
+    };
+    ResourceStatus status(const QString &resourceName) const;
+
     // A baked image (`kind` is 'i') or font ('f') of the project, or null if there is none by that name.
     const void *asset(char kind, const char *name) const;
 

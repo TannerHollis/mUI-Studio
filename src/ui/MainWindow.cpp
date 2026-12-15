@@ -452,7 +452,10 @@ void MainWindow::updateTitle()
         if (t) m_tabs->setTabText(i, t->title() + (t->isModified() ? QStringLiteral(" ●") : QString()));
     }
     const DeviceSettings &d = m_doc->device();
-    m_deviceLabel->setText(tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
+    const bool reduced = d.format != QLatin1String("argb8888") && d.format != QLatin1String("rgb888");
+    m_deviceLabel->setText(reduced ? tr("%1 × %2   %3   ·   preview").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format))
+                                   : tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
+    m_deviceLabel->setToolTip(reduced ? tr("The canvas draws in full color and then reduces the colors to this format. Where a pixel blends two colors, such as the edge of a letter, the device can differ by one step. Export the code to see the exact result.") : QString());
     setWindowTitle(QStringLiteral("%1%2 — %3mgui Studio").arg(m_doc->title(), m_doc->isModified() ? "*" : "",
                                                              m_project.isOpen() ? m_project.name() + " — " : QString()));
 }

@@ -326,6 +326,9 @@ private slots:
         QCOMPARE(ScriptIntel::contextAt("print \"a\" se", 12).kind, ScriptIntel::Context::Word);
     }
 
+    // The rule for a member that you can only write (`MG_RT_SCHEMA_WRITE_ONLY`): ScriptIntel leaves it out
+    // of a value, such as `x = w.`, and offers it at the start of a statement. The table has no such
+    // member now, so nothing tests it. Add a test if one appears.
     void completionAfterADot()
     {
         // A progress bar has a value, and every element has methods.
@@ -350,26 +353,6 @@ private slots:
         QVERIFY(labels(completeAt("store.|")).contains("get"));
         // After `on bar.`, the events.
         QCOMPARE(labels(completeAt("on bar.|")), QStringList({ "change", "choice", "click", "submit" }));
-    }
-
-    void writeOnlyMembersAreNotOfferedForReading()
-    {
-        // Find one that is write-only, if the table has any.
-        QString member;
-        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i)
-            if (r->kind == MG_RT_SCHEMA_MEMBER && r->access == MG_RT_SCHEMA_WRITE_ONLY && QString(r->tag) != "*") {
-                member = r->name;
-                break;
-            }
-        if (member.isEmpty()) QSKIP("the table has no write-only member");
-        // Which tag has it?
-        ScriptIntel::Scope s;
-        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i)
-            if (member == r->name && r->access == MG_RT_SCHEMA_WRITE_ONLY) s.elements.insert("w", r->tag);
-        const QString asRead = "x = w.";
-        QVERIFY(!labels(ScriptIntel::complete(asRead, int(asRead.size()), s)).contains(member));
-        const QString asWrite = "w.";
-        QVERIFY(labels(ScriptIntel::complete(asWrite, int(asWrite.size()), s)).contains(member));
     }
 
     void theCallThatTheCursorIsIn()

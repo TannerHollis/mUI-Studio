@@ -707,6 +707,21 @@ private slots:
         Q_UNUSED(screenName);
     }
 
+    void statusBarCallsAReducedDisplayAPreview()
+    {
+        QLabel *label = m_win->m_deviceLabel;
+        m_win->m_doc->setDevice({ 320, 240, "argb8888" });
+        m_win->updateStatus();
+        QVERIFY(!label->text().contains("preview"));
+        m_win->m_doc->setDevice({ 320, 240, "rgb565" });
+        m_win->updateStatus();
+        QVERIFY2(label->text().contains("preview"), qPrintable(label->text()));
+        QVERIFY(!label->toolTip().isEmpty());
+        m_win->m_doc->setDevice({ 320, 240, "mono1" });
+        m_win->updateStatus();
+        QVERIFY(label->text().contains("preview"));
+    }
+
     void editorGoesToALine()
     {
         ScriptEdit edit;

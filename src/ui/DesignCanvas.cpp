@@ -198,6 +198,9 @@ void DesignCanvas::paintEvent(QPaintEvent *)
         }
     }
 
+    // Where a moved or dropped element would go in a row, column or grid.
+    if (!m_marker.isNull()) p.fillRect(toWidget(m_marker), c.accent);
+
     // The element under the pointer.
     if (m_hoverUid && (!sel || sel->uid != m_hoverUid) && !m_drag.active) {
         if (Node *n = doc->find(m_hoverUid)) {
@@ -287,6 +290,41 @@ bool DesignCanvas::numericRel(const Node *n, int &x, int &y) const
     return r.isValid();
 }
 
+int DesignCanvas::insertionIndex(const Node *container, const QPoint &dp, const Node *skip, QRect *marker) const
+{
+    const QRect cr = rectOf(container);
+    const bool row = container->tag == QLatin1String("row");
+    const bool column = container->tag == QLatin1String("column");
+    struct Slot { int index; QRect rect; };
+    QList<Slot> kids;
+    for (int i = 0; i < container->children.size(); ++i) {
+        const Node *c = container->children[i];
+        if (c->isElement() && c != skip && rectOf(c).isValid()) kids.append({ i, rectOf(c) });
+    }
+    int before = -1;                    // position in `kids` of the child that the new one goes before
+    for (int k = 0; k < kids.size(); ++k) {
+        const QRect r = kids[k].rect;
+        const bool past = row ? dp.x() < r.center().x() : column ? dp.y() < r.center().y()
+                                                                   : (dp.y() < r.top() || (dp.y() <= r.bottom() && dp.x() < r.center().x()));
+        if (past) { before = k; break; }
+    }
+    int index = int(container->children.size());
+    if (before >= 0) index = kids[before].index;
+    if (marker) {
+        if (kids.isEmpty()) *marker = row ? QRect(cr.left() + 2, cr.top(), 2, cr.height()) : QRect(cr.left(), cr.top() + 2, cr.width(), 2);
+        else if (before >= 0) {
+            const QRect r = kids[before].rect;
+            *marker = row ? QRect(r.left() - 3, cr.top(), 2, cr.height()) : column ? QRect(cr.left(), r.top() - 3, cr.width(), 2)
+                                                                                    : QRect(r.left() - 3, r.top(), 2, r.height());
+        } else {
+            const QRect r = kids.last().rect;
+            *marker = row ? QRect(r.right() + 2, cr.top(), 2, cr.height()) : column ? QRect(cr.left(), r.bottom() + 2, cr.width(), 2)
+                                                                                    : QRect(r.right() + 2, r.top(), 2, r.height());
+        }
+    }
+    return index;
+}
+
 void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
 {
     int rx, ry;
@@ -296,6 +334,7 @@ void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
     m_drag.uid = node->uid;
     m_drag.handle = handle;
     m_drag.pressWidget = press;
+    m_drag.reorder = handle == None && node->parent && Schema::placesChildren(node->parent->tag);
     const QRect r = rectOf(node);
     m_drag.startRel = QRect(rx, ry, r.width(), r.height());
     for (const char *k : { "x", "y", "w", "h" }) {
@@ -312,6 +351,15 @@ void DesignCanvas::updateDrag(const QPoint &wp)
     const QPoint delta = QPoint(int(std::lround(double(wp.x() - m_drag.pressWidget.x()) / m_zoom)),
                                 int(std::lround(double(wp.y() - m_drag.pressWidget.y()) / m_zoom)));
     if (!m_drag.moved && delta.isNull()) return;
+    if (m_drag.reorder) {
+        // The layout decides the position, so the drag changes the order and nothing else.
+        if (!m_drag.moved && delta.manhattanLength() < 4) return;
+        m_drag.moved = true;
+        m_drag.index = insertionIndex(node->parent, toDevice(wp), node, &m_marker);
+        m_chip = tr("Place %1 here").arg(node->tag);
+        update();
+        return;
+    }
     m_drag.moved = true;
 
     QRect r = m_drag.startRel;
@@ -325,8 +373,8 @@ void DesignCanvas::updateDrag(const QPoint &wp)
         if (h == BL || h == B || h == BR) r.setBottom(std::max(r.bottom() + delta.y(), r.top()));
     }
     auto put = [&](const char *k, int v) { doc->setAttr(node, k, QString::number(v)); };
-    put("x", r.x());
-    put("y", r.y());
+    const bool placed = node->parent && Schema::placesChildren(node->parent->tag);
+    if (!placed) { put("x", r.x()); put("y", r.y()); }
     if (h != None) { put("w", r.width()); put("h", r.height()); }
     m_chip = h == None ? tr("x %1   y %2").arg(r.x()).arg(r.y())
                        : tr("%1 × %2").arg(r.width()).arg(r.height());
@@ -339,6 +387,20 @@ void DesignCanvas::endDrag(bool commit)
     Document *doc = m_session->doc();
     Node *node = doc->find(m_drag.uid);
     const bool moved = m_drag.moved;
+    if (m_drag.reorder) {
+        const int newIndex = m_drag.index;
+        Node *parent = node ? node->parent : nullptr;
+        const int old = node ? node->indexInParent() : -1;
+        m_drag = Drag();
+        m_chip.clear();
+        m_marker = QRect();
+        if (node && parent && moved && commit && newIndex >= 0) {
+            const int target = newIndex > old ? newIndex - 1 : newIndex;
+            if (target != old) Edit::move(doc, node, parent, target);
+        }
+        update();
+        return;
+    }
     const int handle = m_drag.handle;
     QList<std::pair<QString, std::optional<QString>>> finals;
     if (node && moved) {
@@ -363,6 +425,7 @@ void DesignCanvas::nudge(int dx, int dy)
 {
     Node *n = m_session->selected();
     if (!n || n == m_session->doc()->root()) return;
+    if (n->parent && Schema::placesChildren(n->parent->tag)) return;       // the layout places it
     int x, y;
     if (!numericRel(n, x, y)) return;
     Edit::setAttrs(m_session->doc(), n,
@@ -435,6 +498,7 @@ void DesignCanvas::keyPressEvent(QKeyEvent *e)
     case Qt::Key_Escape:
         if (m_drag.active) {
             // Cancel: put everything back as it was.
+            m_marker = QRect();
             Node *n = m_session->doc()->find(m_drag.uid);
             if (n) for (const char *k : { "x", "y", "w", "h" }) m_session->doc()->setAttr(n, k, m_drag.original[k]);
             m_drag = Drag();
@@ -477,18 +541,24 @@ void DesignCanvas::dragMoveEvent(QDragMoveEvent *e)
     if (!e->mimeData()->hasFormat(kMime)) return;
     e->acceptProposedAction();
     Node *c = containerAt(toDevice(e->position().toPoint()));
+    const QPoint dp = toDevice(e->position().toPoint());
     const quint64 uid = c ? c->uid : 0;
-    if (uid != m_dropUid) { m_dropUid = uid; update(); }
+    m_marker = QRect();
+    if (c && Schema::placesChildren(c->tag)) insertionIndex(c, dp, nullptr, &m_marker);
+    if (uid != m_dropUid) m_dropUid = uid;
+    update();
 }
 
 void DesignCanvas::dragLeaveEvent(QDragLeaveEvent *)
 {
     m_dropUid = 0;
+    m_marker = QRect();
     update();
 }
 
 void DesignCanvas::dropEvent(QDropEvent *e)
 {
+    m_marker = QRect();
     m_dropUid = 0;
     if (!e->mimeData()->hasFormat(kMime)) return;
     const QString tag = QString::fromUtf8(e->mimeData()->data(kMime));
@@ -496,7 +566,8 @@ void DesignCanvas::dropEvent(QDropEvent *e)
     Node *container = containerAt(dp);
     const QRect cr = rectOf(container);
     const QPoint pos(std::max(0, dp.x() - cr.x()), std::max(0, dp.y() - cr.y()));
-    Node *n = Edit::add(m_session->doc(), container, tag, pos);
+    const int at = Schema::placesChildren(container->tag) ? insertionIndex(container, dp, nullptr, nullptr) : -1;
+    Node *n = Edit::add(m_session->doc(), container, tag, pos, at);
     e->acceptProposedAction();
     if (n) m_session->select(n);
     setFocus();

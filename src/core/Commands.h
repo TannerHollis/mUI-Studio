@@ -100,7 +100,9 @@ void setAttr(Document *doc, Node *node, const QString &name, const std::optional
 // Sets several attributes as one undo step, such as x and y while dragging.
 void setAttrs(Document *doc, Node *node, const QList<std::pair<QString, std::optional<QString>>> &changes,
               const QString &text);
-Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos);
+// Adds an element at `pos`, or at the end of the parent if `pos` doesn't matter. In a row, column or grid, the layout
+// places it, so it gets no x and y. `index` is its place among the children, or -1 for the end.
+Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos, int index = -1);
 void remove(Document *doc, const QList<Node *> &nodes);
 Node *duplicate(Document *doc, Node *node);
 void move(Document *doc, Node *node, Node *newParent, int newIndex);

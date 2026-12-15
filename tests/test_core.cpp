@@ -1,5 +1,6 @@
 // Tests for the document model, the XML round trip, undo, and the renderer.
 #include <QtTest>
+#include <functional>
 
 #include "core/Commands.h"
 #include "core/Document.h"
@@ -621,6 +622,89 @@ private slots:
                 QVERIFY2(inTable(t.tag, p.name), qPrintable(t.tag + "." + p.name));
             }
         }
+    }
+
+    // Every property that Studio offers for a layout is in the runtime's table, with the same choices, and a
+    // per-child property names the same parents as the table does.
+    void layoutPropertiesAreInTheRuntimeTable()
+    {
+        auto rowFor = [](const QString &tag, const QString &name, int kind) -> const mg_rt_schema_row_t * {
+            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
+                const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+                if (QLatin1String(r->name) == name && r->kind == kind && QLatin1String(r->tag) == tag) return r;
+            }
+            return nullptr;
+        };
+        auto sameChoices = [](const mg_rt_schema_row_t *r, const PropDef &p) {
+            if (p.type != PropType::Choice) return true;
+            return QString::fromLatin1(r->choices).split(',') == p.choices;
+        };
+        for (const QString &tag : { "row", "column", "grid" }) {
+            const TagDef *t = Schema::find(tag);
+            QVERIFY2(t && t->layout && t->container, qPrintable(tag));
+            for (const PropDef &p : t->props) {
+                const auto *r = rowFor(tag, p.name, MG_RT_SCHEMA_ATTR);
+                QVERIFY2(r, qPrintable(tag + "." + p.name));
+                QVERIFY2(sameChoices(r, p), qPrintable(tag + "." + p.name + " has other choices"));
+            }
+        }
+        QVERIFY(!Schema::childProperties().isEmpty());
+        for (const PropDef &p : Schema::childProperties()) {
+            const mg_rt_schema_row_t *r = nullptr;
+            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
+                const mg_rt_schema_row_t *c = mg_rt_schema_at(i);
+                if (QLatin1String(c->name) == p.name && c->parent) r = c;
+            }
+            QVERIFY2(r, qPrintable(p.name + " has no per-child row in the table"));
+            QCOMPARE(QString::fromLatin1(r->parent).split(','), p.parents);
+            QVERIFY2(sameChoices(r, p), qPrintable(p.name + " has other choices"));
+        }
+        // And the other way round: every per-child row of the table is offered.
+        for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
+            const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+            if (!r->parent || r->kind != MG_RT_SCHEMA_ATTR) continue;
+            bool offered = false;
+            for (const PropDef &p : Schema::childProperties()) offered = offered || p.name == QLatin1String(r->name);
+            QVERIFY2(offered, r->name);
+        }
+        // A child of a layout has no position of its own, and gets the properties that the layout reads.
+        auto names = [](const QList<PropDef> &l) { QStringList n; for (const PropDef &p : l) n << p.name; return n; };
+        const QStringList inRow = names(Schema::propertiesFor("button", "row"));
+        QVERIFY(!inRow.contains("x") && !inRow.contains("y") && inRow.contains("w") && inRow.contains("grow") && !inRow.contains("col"));
+        const QStringList inGrid = names(Schema::propertiesFor("button", "grid"));
+        QVERIFY(inGrid.contains("col") && inGrid.contains("cell") && !inGrid.contains("grow"));
+        const QStringList inPanel = names(Schema::propertiesFor("button", "panel"));
+        QVERIFY(inPanel.contains("x") && !inPanel.contains("grow"));
+    }
+
+    // What the runtime does with the layout: the rectangle that it computes is the one on the canvas, and a child
+    // of a row or column ignores its own x and y.
+    void layoutChildrenSitWhereTheRuntimePutsThem()
+    {
+        Document doc;
+        doc.setDevice({ 320, 240, "argb8888" });
+        XmlResult r = XmlIO::parse("<mgui>"
+            "<column id='c' x='10' y='10' w='200' h='200' padding='6' gap='4'>"
+            "<button id='a' x='99' y='99' w='80' h='20'>A</button>"
+            "<button id='b' w='80' h='20'>B</button>"
+            "<row id='r' w='200' h='30' gap='10'><button id='d' w='40' h='20'>D</button><button id='e' w='40' h='20' grow='1'>E</button></row>"
+            "</column></mgui>");
+        QVERIFY(r.ok());
+        doc.reset(r.root.release(), r.device);
+        const RenderResult out = Renderer::instance().render(doc);
+        auto rect = [&](const char *id) {
+            Node *found = nullptr;
+            std::function<void(Node *)> walk = [&](Node *n) { if (n->attr("id") == id) found = n; for (Node *c : n->children) if (c->isElement()) walk(c); };
+            walk(doc.root());
+            return found ? out.rects.value(found->uid) : QRect();
+        };
+        QVERIFY(rect("c").isValid());
+        QCOMPARE(rect("a").topLeft(), QPoint(10 + 6, 10 + 6));                      // x=99 and y=99 are ignored
+        QCOMPARE(rect("a").size(), QSize(80, 20));
+        QCOMPARE(rect("b").topLeft(), QPoint(10 + 6, 10 + 6 + 20 + 4));              // under it, after the gap
+        QVERIFY(rect("r").top() >= rect("b").bottom());
+        QCOMPARE(rect("e").left(), rect("d").right() + 1 + 10);                    // the gap of the row
+        QVERIFY2(rect("e").width() > 40, "grow=1 takes the space that is left");
     }
 
     void aTabViewStartsWithTabsAndADialogHasNoPosition()

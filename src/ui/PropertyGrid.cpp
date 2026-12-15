@@ -31,6 +31,7 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     layout->addWidget(m_title);
 
     m_tree = new QTreeWidget(this);
+    m_tree->setObjectName("propertyTree");
     m_tree->setColumnCount(2);
     m_tree->setHeaderHidden(true);
     m_tree->setIndentation(0);
@@ -251,7 +252,7 @@ void PropertyGrid::rebuild()
     m_title->setText(QStringLiteral("<b>%1</b>  <span>%2</span>")
                          .arg(id.isEmpty() ? n->tag : id.toHtmlEscaped(), tag ? tag->title : n->tag));
 
-    QList<PropDef> props = Schema::propertiesFor(n->tag);
+    QList<PropDef> props = Schema::propertiesFor(n->tag, n->parent ? n->parent->tag : QString());
     if (tag && tag->hasText) {
         PropDef t;
         t.name = kTextRow;

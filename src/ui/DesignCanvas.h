@@ -96,6 +96,12 @@ private:
         QPoint pressWidget;
         QRect startRel;                 // x, y relative to the parent; w, h
         QHash<QString, std::optional<QString>> original;
+        bool reorder = false;           // a child of a row, column or grid moves in the order of its siblings
+        int index = -1;                 // where it would go, as an index in the parent's children
     } m_drag;
+    // Where an element would go among the children of a row, column or grid: an index in `container->children`.
+    // `skip` is the element being moved. `marker` gets the line to draw, in device pixels.
+    int insertionIndex(const Node *container, const QPoint &device, const Node *skip, QRect *marker) const;
+    QRect m_marker;                     // the line that shows where a drop would land, in device pixels
     QString m_chip;
 };

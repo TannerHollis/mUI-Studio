@@ -132,6 +132,35 @@ QList<TagDef> makeTags()
     dialog.defaults = { { "title", "Title" }, { "message", "Message" }, { "buttons", "OK" }, { "open", "true" } };
     t << dialog;
 
+    // The layout tags. A row and a column are the two flex containers.
+    const QString layoutCat = QStringLiteral("Layout");
+    const QStringList justify = { "start", "center", "end", "between", "around" }, across = { "start", "center", "end", "stretch" };
+    auto flex = [&](const char *tag, const char *title, const char *help, QSize size) {
+        TagDef d{ tag, title, "Layout", help, size, true };
+        d.layout = true;
+        d.props = {
+            Int("gap", "Gap", layoutCat, 0, 0, 255, "Pixels between the children."),
+            Int("padding", "Padding", layoutCat, 0, 0, 255, "Pixels inside the edge."),
+            Choice("justify", "Justify", layoutCat, justify, "start", "Where the children sit along the container."),
+            Choice("align", "Align", layoutCat, across, "start", "Where the children sit across the container."),
+            P("wrap", "Wrap", PropType::Boolean, layoutCat, "false", "Starts a new line when a child doesn't fit."),
+            P("autosize", "Fit content", PropType::Boolean, layoutCat, {}, "Sizes the container to fit its children."),
+        };
+        d.defaults = { { "gap", "8" } };
+        return d;
+    };
+    t << flex("row", "Row", "Places its children side by side, in the order of the document.", QSize(200, 40));
+    t << flex("column", "Column", "Places its children one under another, in the order of the document.", QSize(140, 120));
+    TagDef grid{ "grid", "Grid", "Layout", "Places its children in rows and columns.", QSize(220, 70), true };
+    grid.layout = true;
+    grid.props = {
+        P("rows", "Rows", PropType::Text, layoutCat, {}, "The height of each row, such as 28,28 or 40,1fr. 2fr is two shares of the space that is left."),
+        P("cols", "Columns", PropType::Text, layoutCat, {}, "The width of each column, such as 100,1fr."),
+        Int("gap", "Gap", layoutCat, 0, 0, 255, "Pixels between the cells."),
+    };
+    grid.defaults = { { "rows", "28,28" }, { "cols", "1fr,1fr" }, { "gap", "8" } };
+    t << grid;
+
     TagDef keyboard{ "keyboard", "Keyboard", "Common", "An on-screen keyboard that types into the focused element.", QSize(160, 0) };
     t << keyboard;
 
@@ -155,9 +184,16 @@ const TagDef *find(const QString &tag)
     return nullptr;
 }
 
-QList<PropDef> propertiesFor(const QString &tag)
+QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag)
 {
     QList<PropDef> out = commonProps();
+    const bool placed = placesChildren(parentTag);
+    if (placed) {
+        // The layout decides where a child goes, so it has no position of its own.
+        out.removeIf([](const PropDef &p) { return p.name == "x" || p.name == "y"; });
+        for (const PropDef &p : childProperties())
+            if (p.parents.contains(parentTag)) out.append(p);
+    }
     const TagDef *t = find(tag);
     if (t && t->popup) {
         static const QStringList layout = { "x", "y", "w", "h" };
@@ -165,6 +201,32 @@ QList<PropDef> propertiesFor(const QString &tag)
     }
     if (t) out += t->props;
     return out;
+}
+
+bool placesChildren(const QString &tag)
+{
+    const TagDef *t = find(tag);
+    return t && t->layout;
+}
+
+const QList<PropDef> &childProperties()
+{
+    static const QList<PropDef> all = [] {
+        const QString cat = QStringLiteral("Layout");
+        const QStringList flex = { "row", "column" }, grid = { "grid" };
+        auto in = [](PropDef p, const QStringList &parents) { p.parents = parents; return p; };
+        return QList<PropDef>{
+            in(Int("grow", "Grow", cat, 0, 0, 255, "A share of the space that is left."), flex),
+            in(Int("margin", "Margin", cat, 0, 0, 255, "Pixels on every side."), flex),
+            in(Choice("self", "Align self", cat, { "start", "center", "end", "stretch" }, {}, "Overrides the container's align for this child."), flex),
+            in(Int("row", "Row", cat, 0, 0, 255, "The row of the grid, starting at 0."), grid),
+            in(Int("col", "Column", cat, 0, 0, 255, "The column of the grid, starting at 0."), grid),
+            in(Int("row-span", "Row span", cat, 1, 1, 255), grid),
+            in(Int("col-span", "Column span", cat, 1, 1, 255), grid),
+            in(Choice("cell", "Cell", cat, { "fill", "center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right" }, {}, "How it sits in its cells."), grid),
+        };
+    }();
+    return all;
 }
 
 const PropDef *property(const QString &tag, const QString &name)

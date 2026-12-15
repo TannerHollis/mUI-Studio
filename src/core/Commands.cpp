@@ -131,15 +131,17 @@ void setAttrs(Document *doc, Node *node, const QList<std::pair<QString, std::opt
     doc->undo()->endMacro();
 }
 
-Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos)
+Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos, int index)
 {
     const TagDef *def = Schema::find(tag);
     if (!def) return nullptr;
     Node *n = new Node(tag);
     n->attrs.append({ "id", doc->uniqueId(tag), false });
     if (!def->popup) {
-        n->attrs.append({ "x", QString::number(pos.x()), false });
-        n->attrs.append({ "y", QString::number(pos.y()), false });
+        if (!Schema::placesChildren(parent->tag)) {
+            n->attrs.append({ "x", QString::number(pos.x()), false });
+            n->attrs.append({ "y", QString::number(pos.y()), false });
+        }
         if (def->defaultSize.width() > 0) n->attrs.append({ "w", QString::number(def->defaultSize.width()), false });
         if (def->defaultSize.height() > 0) n->attrs.append({ "h", QString::number(def->defaultSize.height()), false });
     }
@@ -154,7 +156,7 @@ Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos)
         child->parent = n;
         n->children.append(child);
     }
-    doc->undo()->push(new InsertCommand(doc, parent, int(parent->children.size()), n,
+    doc->undo()->push(new InsertCommand(doc, parent, index < 0 ? int(parent->children.size()) : qMin(index, int(parent->children.size())), n,
                                         QObject::tr("Add %1").arg(def->title)));
     return n;
 }

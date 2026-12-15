@@ -782,6 +782,151 @@ private slots:
         p.memories.clear();
     }
 
+    // ---- designing inside a row, a column or a grid
+
+    QStringList ids(Node *parent)
+    {
+        QStringList out;
+        for (Node *c : parent->children) if (c->isElement()) out << c->attr("id");
+        return out;
+    }
+
+    Node *byId(const QString &id)
+    {
+        Node *found = nullptr;
+        std::function<void(Node *)> walk = [&](Node *n) { if (n->attr("id") == id) found = n; for (Node *c : n->children) if (c->isElement()) walk(c); };
+        walk(m_win->m_doc->root());
+        return found;
+    }
+
+    void loadLayoutScreen()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui>"
+            "<row id='row' x='10' y='10' w='300' h='40' gap='10'>"
+            "<button id='a' w='60' h='30'>A</button><button id='b' w='60' h='30'>B</button><button id='c' w='60' h='30'>C</button></row>"
+            "<panel id='free' x='10' y='100' w='200' h='100'><button id='f' x='20' y='20' w='60' h='30'>F</button></panel></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        m_win->m_canvas->renderNow();
+    }
+
+    void aChildOfARowMovesInTheOrderAndNotByPosition()
+    {
+        loadLayoutScreen();
+        DesignCanvas *cv = m_win->m_canvas;
+        Node *row = byId("row");
+        QCOMPARE(ids(row), QStringList({ "a", "b", "c" }));
+        const QRect a = cv->rectOf(byId("a")), b = cv->rectOf(byId("b")), c = cv->rectOf(byId("c"));
+        QVERIFY(a.right() < b.left() && b.right() < c.left());
+
+        // Drag A past the middle of C: it goes last. Nothing writes x or y.
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(a).center());
+        QTest::mouseMove(cv, cv->toWidget(c).center() + QPoint(30, 0));
+        QVERIFY(!cv->m_marker.isNull());                          // a line shows where it will land
+        QVERIFY(cv->m_marker.left() > c.right());
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(c).center() + QPoint(30, 0));
+        QCOMPARE(ids(row), QStringList({ "b", "c", "a" }));
+        QVERIFY(!byId("a")->has("x") && !byId("a")->has("y"));
+        cv->renderNow();
+        QVERIFY(cv->rectOf(byId("a")).left() > cv->rectOf(byId("c")).right());       // the runtime laid it out again
+
+        // One undo puts it back.
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(ids(row), QStringList({ "a", "b", "c" }));
+
+        // Dropping it where it already is changes nothing, and Esc cancels a drag.
+        cv->renderNow();
+        const QRect b2 = cv->rectOf(byId("b"));
+        const int steps = m_win->m_doc->undo()->index();
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(b2).center());
+        QTest::mouseMove(cv, cv->toWidget(b2).center() + QPoint(5, 0));
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(b2).center() + QPoint(5, 0));
+        QCOMPARE(m_win->m_doc->undo()->index(), steps);
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(b2).center());
+        QTest::mouseMove(cv, cv->toWidget(cv->rectOf(byId("c"))).center() + QPoint(30, 0));
+        QTest::keyClick(cv, Qt::Key_Escape);
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(b2).center());
+        QCOMPARE(ids(row), QStringList({ "a", "b", "c" }));
+
+        // The arrow keys don't move it, because the layout places it. A child of a panel still moves.
+        m_win->m_session.select(byId("a"));
+        const QRect before = cv->rectOf(byId("a"));
+        QTest::keyClick(cv, Qt::Key_Right);
+        QVERIFY(!byId("a")->has("x"));
+        cv->renderNow();
+        QCOMPARE(cv->rectOf(byId("a")), before);
+        m_win->m_session.select(byId("f"));
+        QTest::keyClick(cv, Qt::Key_Right);
+        QCOMPARE(byId("f")->attr("x"), QString("21"));
+    }
+
+    void resizingAChildOfARowChangesOnlyItsSize()
+    {
+        loadLayoutScreen();
+        DesignCanvas *cv = m_win->m_canvas;
+        m_win->m_session.select(byId("b"));
+        const QRect b = cv->rectOf(byId("b"));
+        const QRect w = cv->toWidget(b);
+        const QPoint grip = QPoint(w.right(), w.center().y());        // the middle of the right edge
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, grip);
+        QTest::mouseMove(cv, grip + QPoint(20, 0));
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, grip + QPoint(20, 0));
+        const int grown = 60 + int(std::lround(20.0 / cv->m_zoom));        // the pointer moved 20 widget pixels
+        QCOMPARE(byId("b")->attr("w"), QString::number(grown));
+        QVERIFY(!byId("b")->has("x") && !byId("b")->has("y"));
+        cv->renderNow();
+        QCOMPARE(cv->rectOf(byId("b")).width(), grown);
+        QVERIFY(cv->rectOf(byId("c")).left() > cv->rectOf(byId("b")).right());      // the next one made room
+    }
+
+    void aDropIntoAColumnGoesWhereThePointerIs()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><column id='col' x='10' y='10' w='200' h='200' gap='4'>"
+            "<button id='a' w='80' h='30'>A</button><button id='b' w='80' h='30'>B</button></column></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->renderNow();
+        const QRect a = cv->rectOf(byId("a")), b = cv->rectOf(byId("b"));
+        QRect marker;
+        Node *col = byId("col");
+        // Above the middle of B, it goes before B. Below the last one, it goes at the end.
+        QCOMPARE(cv->insertionIndex(col, QPoint(a.center().x(), b.top() + 2), nullptr, &marker), 1);
+        QCOMPARE(marker.width(), col->tag == "column" ? cv->rectOf(col).width() : 0);
+        QCOMPARE(cv->insertionIndex(col, QPoint(a.center().x(), b.bottom() + 20), nullptr, nullptr), 2);
+        QCOMPARE(cv->insertionIndex(col, QPoint(a.center().x(), a.top() + 1), nullptr, nullptr), 0);
+
+        // The element that Studio adds there has no x and y, and is in that place.
+        Node *n = Edit::add(m_win->m_doc, col, "label", QPoint(5, 5), 1);
+        QVERIFY(n);
+        QCOMPARE(ids(col), QStringList({ "a", n->attr("id"), "b" }));
+        QVERIFY(!n->has("x") && !n->has("y"));
+        Node *free = Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        QVERIFY(free->has("x") && free->has("y"));
+    }
+
+    void thePropertyGridOffersTheLayoutOfAChild()
+    {
+        loadLayoutScreen();
+        auto labels = [&](Node *n) {
+            m_win->m_session.select(n);
+            QStringList out;
+            QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+            if (!tree) { out << "no tree"; return out; }
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *i) { out << i->text(0); for (int k = 0; k < i->childCount(); ++k) walk(i->child(k)); };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            return out;
+        };
+        const QStringList inRow = labels(byId("a"));
+        QVERIFY2(!inRow.contains("no tree"), "the property grid has no tree named propertyTree");
+        QVERIFY(inRow.contains("Grow") && inRow.contains("Margin") && inRow.contains("Align self"));
+        QVERIFY(!inRow.contains("Left") && !inRow.contains("Top") && inRow.contains("Width"));
+        const QStringList row = labels(byId("row"));
+        QVERIFY(row.contains("Gap") && row.contains("Justify") && row.contains("Fit content"));
+        const QStringList free = labels(byId("f"));
+        QVERIFY(free.contains("Left") && !free.contains("Grow"));
+    }
+
     void hoverHelp()
     {
         ScriptEdit edit;

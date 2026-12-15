@@ -30,6 +30,7 @@ struct PropDef {
     QString fallback;           // the value when the attribute is absent
     QStringList choices;
     int min = 0, max = 100000;
+    QStringList parents;        // if set, it applies only to a child of one of these tags, such as "row,column"
     QString help;
 };
 
@@ -47,6 +48,7 @@ struct TagDef {
     bool popup = false;         // the runtime centers it, so it has no position or size
     QList<std::pair<QString, QString>> defaults;   // attributes that a new element gets; "%1" is the child number
     QStringList children;       // tags of the children that a new element gets
+    bool layout = false;        // it places its children (row, column, grid), so they have no x and y of their own
 };
 
 namespace Schema {
@@ -55,8 +57,13 @@ const QList<TagDef> &tags();
 const TagDef *find(const QString &tag);
 
 // The common properties first, then the tag's own.
-QList<PropDef> propertiesFor(const QString &tag);
+// `parentTag` is the tag of the element's parent. A child of a row, column or grid has no position of its own, and
+// has the properties that the layout reads.
+QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag = {});
+bool placesChildren(const QString &tag);
 const PropDef *property(const QString &tag, const QString &name);
+// The per-child properties, with the parents that they apply to.
+const QList<PropDef> &childProperties();
 
 QStringList categories();           // in display order
 

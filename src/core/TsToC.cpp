@@ -54,7 +54,10 @@ public:
     Screen(const QString &name, const QList<ElementId> &ids, Result &r, QSet<QString> &natives)
         : m_name(name), m_sid(cIdent(name)), m_r(r), m_natives(natives)
     {
-        for (const ElementId &e : ids) m_ids.insert(e.id);
+        for (const ElementId &e : ids) {
+            m_ids.insert(e.id);
+            m_tags.insert(e.id, e.tag);
+        }
         m_idList = ids;
     }
 
@@ -294,6 +297,21 @@ private:
         return QStringLiteral("    mgs_val %1;\n").arg(n.join(QStringLiteral(", ")));
     }
 
+    // True for the name `store`, when no variable, element, or function of the script has that name.
+    bool isStore(const Ts::Expr *e)
+    {
+        return e && e->kind == Ts::Expr::Kind::Name && e->text == QLatin1String("store") && !local(e->text) &&
+               !m_globals.contains(e->text) && !m_ids.contains(e->text) && !m_fns.contains(e->text);
+    }
+
+    // The runtime reads a name of at most 23 characters after `store.`.
+    bool storeKey(const QString &key, int line)
+    {
+        if (key.size() <= 23) return true;
+        error(line, QObject::tr("A store key has at most 23 characters, and “%1” has %2.").arg(key).arg(key.size()));
+        return false;
+    }
+
     QString poolRef(const QString &s)
     {
         auto it = m_pool.find(s);
@@ -338,7 +356,7 @@ private:
         if (n == QLatin1String("SUBMIT")) return QStringLiteral("2");
         if (m_ids.contains(n)) { noteFree(n); return QStringLiteral("mgs_elem(%1)").arg(cString(n)); }
         if (m_fns.contains(n)) { error(e->line, QObject::tr("“%1” is a function. Call it with parentheses.").arg(n)); return QStringLiteral("0"); }
-        if (n == QLatin1String("store")) { error(e->line, QObject::tr("“store” isn't supported in exported C code yet.")); return QStringLiteral("0"); }
+        if (n == QLatin1String("store")) { error(e->line, QObject::tr("“store” needs a key. Write store.name, or store.get(\"key\", default).")); return QStringLiteral("0"); }
         // Maybe it belongs to a caller. Decide when every function is known.
         m_unresolved.append({ n, e->line, m_ctx, m_src });
         return QStringLiteral("0");
@@ -382,7 +400,13 @@ private:
             Sym *s = arraySym(e->text, e->line);
             return QStringLiteral("mgs_aget((mgs_val *)%1, %2)").arg(s ? s->expr : QStringLiteral("0"), expr(e->a.get()));
         }
-        case K::Member: return QStringLiteral("mgs_mget(%1, %2)").arg(expr(e->a.get()), cString(e->text));
+        case K::Member:
+            if (isStore(e->a.get())) {
+                if (!storeKey(e->text, e->line)) return QStringLiteral("0");
+                m_r.features << QStringLiteral("store");
+                return QStringLiteral("mgs_store_get(%1)").arg(cString(e->text));
+            }
+            return QStringLiteral("mgs_mget(%1, %2)").arg(expr(e->a.get()), cString(e->text));
         case K::Method: return method(e);
         case K::Call: return call(e);
         }
@@ -426,9 +450,14 @@ private:
     QString method(const Ts::Expr *e)
     {
         static const QSet<QString> ok = { "show", "hide", "enable", "disable", "animate" };
-        if (e->a->kind == Ts::Expr::Kind::Name && e->a->text == QLatin1String("store")) {
-            error(e->line, QObject::tr("“store” isn't supported in exported C code yet."));
-            return QStringLiteral("0");
+        if (isStore(e->a.get())) {
+            if (e->text != QLatin1String("get") || e->args.size() != 2) {
+                error(e->line, QObject::tr("The store has one method: store.get(\"key\", default)."));
+                return QStringLiteral("0");
+            }
+            m_r.features << QStringLiteral("store");
+            auto a = args(e->args);
+            return wrap(a.first, QStringLiteral("mgs_store_get_or(%1, %2)").arg(a.second[0], a.second[1]));
         }
         if (!ok.contains(e->text)) {
             error(e->line, QObject::tr("The method “%1” isn't supported in exported C code yet. It needs the XML runtime.").arg(e->text));
@@ -516,6 +545,13 @@ private:
             return QStringLiteral("%1mgs_val %2 = %3;\n").arg(ind(), l->expr, init);
         }
         case K::On: {
+            // The runtime can't attach a handler to a dialog: `on` gives a member error. The dialog's own
+            // handler is the attribute onchoice.
+            if (s->target->kind == Ts::Expr::Kind::Name && !local(s->target->text) && !m_globals.contains(s->target->text) &&
+                m_tags.value(s->target->text) == QLatin1String("dialog")) {
+                error(s->line, QObject::tr("“on” can't attach to the dialog “%1”. The runtime refuses it. Name a function in the attribute onchoice instead.").arg(s->target->text));
+                return {};
+            }
             m_r.features << QStringLiteral("on");
             const int ev = s->name == QLatin1String("click") ? 0 : s->name == QLatin1String("change") ? 1 : 2;
             return QStringLiteral("%1(void)mgs_on(%2, %3, %4);\n").arg(ind(), expr(s->target.get())).arg(ev).arg(cString(m_onNames.value(s)));
@@ -529,6 +565,11 @@ private:
         }
         case K::Assign: return assign(s);
         case K::MemberSet: {
+            if (isStore(s->target.get())) {
+                if (!storeKey(s->name, s->line)) return {};
+                m_r.features << QStringLiteral("store");
+                return QStringLiteral("%1(void)mgs_store_set(%2, %3);\n").arg(ind(), cString(s->name), expr(s->values[0].get()));
+            }
             const QString base = expr(s->target.get());
             return QStringLiteral("%1(void)mgs_mset(%2, %3, %4);\n").arg(ind(), base, cString(s->name), expr(s->values[0].get()));
         }
@@ -709,6 +750,7 @@ private:
     Result &m_r;
     QSet<QString> &m_natives;
     QSet<QString> m_ids;
+    QHash<QString, QString> m_tags;
     QList<ElementId> m_idList;
     std::vector<ScriptSource> m_sources;
     bool m_fatal = false;

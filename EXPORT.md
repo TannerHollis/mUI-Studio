@@ -57,11 +57,15 @@ Studio supports the stable core of the language:
   `show()`, `hide()`, `enable()`, `disable()`, and `animate()`.
 - The functions `get`, `set`, `find`, `begin`, `text`, `log`, `call`, `navigate`,
   `back`, `animate`, `after`, `every`, and `cancel`.
+- Handlers that a script attaches, with `on element.event { ... }`. See [Attach a
+  handler with `on`](#attach-a-handler-with-on).
+- Numbers that outlive a screen, with `store`. See [Keep numbers with
+  `store`](#keep-numbers-with-store).
 - The `goto` and `back` attributes, which need no script.
 
 Studio reports anything else with the file and line. These aren't supported in
-C yet, because they build or watch elements at run time: `append`, `remove`,
-`bind`, `on`, `store`, and the element methods `add`, `remove`, and `clear`.
+C yet, because they build or watch elements at run time: `append`, `remove`, and
+`bind`, and the element methods `add`, `remove`, and `clear`.
 
 Keep these rules in mind:
 
@@ -82,6 +86,63 @@ Keep these rules in mind:
 - Text that `begin()` and `print` build, and text that a script reads from an
   element, live in buffers of `MG_SCRIPT_TEXT` bytes (96 by default), as in the
   runtime.
+
+### Attach a handler with `on`
+
+`on element.event { ... }` runs its body when the event happens. The events are
+`click`, `change`, and `submit`. The body is a function with the parameters `who`
+and `event`, and the element is an id or a variable that holds an element.
+
+```
+on toggle.change { panel.hidden = 1 - toggle.checked }
+```
+
+Studio turns the body into a function and attaches it when the screen opens. In
+the generated code, it keeps these rules, which are the runtime's rules:
+
+- A second `on` for the same event of the same element replaces the first.
+- `on` replaces the handler that an attribute such as `onclick` names for that
+  event. The other events of the element keep their handlers.
+- Write `on` at the top level of the script. The runtime reports an error for an
+  `on` inside a function, an `if`, or a `while`, so Studio does too.
+- You can't use `on` for a `dialog`. Name a function in its `onchoice` attribute.
+- A script's own change to an element sends no event, so
+  `slider.value = 5` doesn't run an `on slider.change` handler. Only the user does.
+
+The generated code keeps one small record for each element that has an `on`, and
+it is 24 bytes on a 32-bit chip. `config.h` sets `MG_SCRIPT_ON` to the number of
+records, and it is 0 when no screen uses `on`, so a program that doesn't use it
+doesn't pay for it. On a Cortex-M0+ with GCC 13 at `-Os`, the support code for `on` is
+221 bytes of flash and 4 bytes of RAM, and each record adds 24 bytes of RAM. Each
+handler adds a function of its own and one call when the screen opens.
+
+### Keep numbers with `store`
+
+`store.volume = 30` keeps a number, and `store.volume` reads it. The store keeps
+numbers. If a script writes text to it, the generated code stops the script and
+logs the reason. `store.get("key", 7)` gives the default when
+the key isn't there, and `store.volume` gives 0 for a missing key.
+
+The store lives in your code. When a script uses `store`, Studio declares two
+functions in `ui_hooks.h` for you to write over flash, EEPROM, or a file:
+
+```c
+bool ui_store_get(const char *key, int32_t *value);   /* false when the key isn't there */
+bool ui_store_set(const char *key, int32_t value);    /* false when it can't write */
+```
+
+Keep these rules in mind:
+
+- A key has at most 23 characters, as in the runtime.
+- A write reaches `ui_store_set()` at once, and every read calls
+  `ui_store_get()`. The generated code keeps no copy.
+- If `ui_store_set()` returns false, the script stops and the log says why.
+- Changing screens doesn't change the store.
+- A variable named `store` in your script takes the place of the store.
+
+A program with no script that uses `store` doesn't need these functions, and its
+`config.h` sets `MG_SCRIPT_STORE` to 0. The support code is 125 bytes of flash
+on a Cortex-M0+ with GCC 13 at `-Os`, and it uses no RAM.
 
 ## Layout and styles
 

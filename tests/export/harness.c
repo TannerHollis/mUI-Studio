@@ -65,6 +65,9 @@ void ui_on_on_ok(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; }
 int32_t ui_native_backlight(const char *argument) { return atoi(argument); }
 int32_t ui_native_picked(const char *argument) { g_choice = atoi(argument); return 0; }
 
+bool ui_store_get(const char *key, int32_t *value) { return ev_store_get(key, value); }
+bool ui_store_set(const char *key, int32_t value) { return ev_store_set(key, value); }
+
 static char g_seen[128];
 int32_t ui_native_seen(const char *argument)
 {
@@ -176,6 +179,7 @@ int main(int argc, char **argv)
      * must report what events.h says: a second `on` replaces the first, the other events keep the handler
      * that an attribute names, and the target can be a variable or sit inside a function. */
     g_seen[0] = 0;
+    ev_used = ev_writes = 0;
     if (!ui_show("events")) { fprintf(stderr, "ui_show events failed\n"); return 1; }
     mg_emit(ui_events_b, MG_EV_CLICKED);
     mg_emit(ui_events_b, MG_EV_CHANGED);
@@ -183,7 +187,21 @@ int main(int argc, char **argv)
     mg_emit(ui_events_c, MG_EV_CLICKED);
     mg_emit(ui_events_c, MG_EV_SUBMIT);
     mg_emit(ui_events_d, MG_EV_CLICKED);
+    if (!ui_events_ask || !mg_obj_valid(ui_events_ask)) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
+    mg_input_key(MG_KEY_ESC);
+    ui_tick(1);
+    ui_tick(1);
+    mg_refresh();
+    if (ui_events_ask) { fprintf(stderr, "the pointer to the closed events dialog is still set\n"); return 1; }
+    mgs_dispatch("probe", 0, 0);
     if (strcmp(g_seen, EVENTS_EXPECTED)) { fprintf(stderr, "the events screen reported [%s] and the test expects [%s]\n", g_seen, EVENTS_EXPECTED); return 1; }
+    {
+        int32_t stored = 0;
+        if (!ev_store_get("vol", &stored) || stored != EVENTS_STORED || ev_writes != EVENTS_WRITES) {
+            fprintf(stderr, "the store holds %d after %d writes, and the test expects %d after %d\n", (int)stored, ev_writes, EVENTS_STORED, EVENTS_WRITES);
+            return 1;
+        }
+    }
 
     if (!ui_show("main")) return 1;
     return 0;

@@ -3,9 +3,12 @@
   <button id="b" x="10" y="10" w="80" h="28" onclick="attr_click" onsubmit="attr_submit"/>
   <button id="c" x="100" y="10" w="80" h="28"/>
   <button id="d" x="190" y="10" w="80" h="28"/>
+  <dialog id="ask" title="Save?" message="Keep your changes?" buttons="No,Yes" open="true" onchoice="attr_choice"/>
   <script type="tinyscript"><![CDATA[
 func attr_click(who, event) { call("seen", 1) }
 func attr_submit(who, event) { call("seen", 2) }
+func attr_choice(who, event) { call("seen", 70 + who.choice) }
+func probe(who, event) { call("seen", find("ask") <> 0) }
 
 on b.click { call("seen", 10 + event) }
 on b.click { call("seen", 20 + event) }
@@ -13,7 +16,17 @@ on b.change { call("seen", 30 + event) }
 
 on c.submit { call("seen", 40) }
 
+store.vol = 30
+store.vol = store.vol + 5
+call("seen", store.vol)
+call("seen", store.missing)
+call("seen", store.get("nokey", 7))
+call("seen", store.get("vol", 7))
+
 var target = find("d")
 on target.click { call("seen", 50 + event) }
+
+# A store holds numbers. This stops the script, and the store keeps 35.
+store.vol = "text"
 ]]></script>
 </mgui>

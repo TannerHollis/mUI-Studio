@@ -513,6 +513,37 @@ void mgs_dispatch(const char *function, mgs_val element, mgs_val event)
     call_entry(e, element, event);
 }
 
+/* ---------------------------------------------------------------------- store */
+
+#if MG_SCRIPT_STORE
+/* The numbers live in your storage, so nothing is cached here. A write reaches ui_store_set() at once,
+ * and every read calls ui_store_get(), as in the runtime. A missing key reads 0. */
+mgs_val mgs_store_get(const char *key)
+{
+    int32_t v = 0;
+    return ui_store_get(key, &v) ? (mgs_val)v : 0;
+}
+
+mgs_val mgs_store_set(const char *key, mgs_val value)
+{
+    if (str_of(value)) return hard("store: a store holds numbers, not text");
+    if (!ui_store_set(key, (int32_t)value)) return hard("store: can't write the key");
+    return 0;
+}
+
+mgs_val mgs_store_get_or(mgs_val key, mgs_val fallback)
+{
+    const char *k = str_of(key);
+    int32_t v = 0;
+    if (!k) return hard("store: the key must be text");
+    return ui_store_get(k, &v) ? (mgs_val)v : fallback;
+}
+#else
+mgs_val mgs_store_get(const char *key) { (void)key; return hard("store: the store is turned off in config.h"); }
+mgs_val mgs_store_set(const char *key, mgs_val value) { (void)key; (void)value; return hard("store: the store is turned off in config.h"); }
+mgs_val mgs_store_get_or(mgs_val key, mgs_val fallback) { (void)key; (void)fallback; return hard("store: the store is turned off in config.h"); }
+#endif
+
 /* ----------------------------------------------------------------------- on */
 
 #if MG_SCRIPT_ON

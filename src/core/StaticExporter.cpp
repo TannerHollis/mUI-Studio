@@ -250,7 +250,7 @@ private:
                     const QString id = c->attr(QStringLiteral("id"));
                     if (!id.isEmpty() && !seen.contains(id)) {
                         seen.insert(id);
-                        ids[s->name].append({ id, QStringLiteral("ui_%1_%2").arg(ident(s->name), ident(id)) });
+                        ids[s->name].append({ id, QStringLiteral("ui_%1_%2").arg(ident(s->name), ident(id)), c->tag });
                     }
                     walk(c);
                 }
@@ -765,6 +765,7 @@ private:
             // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
             const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
             c += QStringLiteral("#define MG_SCRIPT_ON %1\n").arg(handlers);
+            c += QStringLiteral("#define MG_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
         } else {
             c += QStringLiteral("/* The screens have no scripts. */\n");
         }
@@ -801,6 +802,11 @@ private:
         h += QStringLiteral("\n/* Functions that scripts call with call(\"name\", argument). The argument is text, and\n * the return value goes back to the script as a number. */\n");
         for (const QString &n : m_script.natives) h += QStringLiteral("int32_t %1(const char *argument);\n").arg(TsToC::nativeName(n));
         if (m_script.natives.isEmpty()) h += QStringLiteral("/* No script calls your code. */\n");
+        if (m_script.features.contains(QStringLiteral("store")))
+            h += QStringLiteral("\n/* Where `store` keeps its numbers in the scripts. Write both over flash, EEPROM, or a file.\n"
+                                " * ui_store_get() returns false when the key isn\x27t there, and ui_store_set() returns false\n"
+                                " * when it can\x27t write. A key has at most 23 characters. */\n"
+                                "bool ui_store_get(const char *key, int32_t *value);\nbool ui_store_set(const char *key, int32_t value);\n");
         h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
         return h;
     }

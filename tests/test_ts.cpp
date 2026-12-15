@@ -50,7 +50,7 @@ private slots:
 
     void refusesWhatNeedsTheRuntime()
     {
-        for (const char *line : { "append(\"box\", \"<label/>\")", "var s = 1\nbind s = 2", "store.volume = 3" }) {
+        for (const char *line : { "append(\"box\", \"<label/>\")", "var s = 1\nbind s = 2", "bar.add(\"<label/>\")" }) {
             const Result r = compile(QString::fromLatin1(line));
             QVERIFY2(!r.ok, line);
             QVERIFY2(r.errors.join('\n').contains(QStringLiteral("supported")), qPrintable(r.errors.join('\n')));
@@ -79,6 +79,16 @@ private slots:
         QVERIFY2(n.errors.join('\n').contains(QStringLiteral("nothing")), qPrintable(n.errors.join('\n')));
     }
 
+    void onCannotAttachToADialog()
+    {
+        // Run in the runtime: `on ask.click {...}` for a dialog logs "no such element or member" and stops the
+        // script, because the runtime keeps no handler record for a dialog. The export says so too.
+        const QList<ElementId> ids = { { QStringLiteral("ask"), QStringLiteral("ui_main_ask"), QStringLiteral("dialog") } };
+        const Result r = compile(QStringLiteral("on ask.click { }\n"), ids);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.errors.join('\n').contains(QStringLiteral("onchoice")), qPrintable(r.errors.join('\n')));
+    }
+
     void onInsideABlockIsRefused()
     {
         // The runtime reports an unknown symbol for an `on` inside a function, an if, or a while, so the export says so.
@@ -95,6 +105,35 @@ private slots:
         // The body is a function of its own, so it may declare a variable and read a global.
         const Result r = compile(QStringLiteral("var n = 0\non b.click { var q = n\n    q = q + 1 }\n"), { { QStringLiteral("b"), QStringLiteral("ui_main_b") } });
         QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+    }
+
+    void compilesStore()
+    {
+        const Result r = compile(QStringLiteral("store.vol = 30\nvar x = store.vol + store.get(\"other\", 4)\n"));
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+        QVERIFY(r.features.contains(QStringLiteral("store")));
+        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_set(\"vol\", 30)")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_get(\"vol\")")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_get_or(")), qPrintable(r.code));
+    }
+
+    void storeKeysAndMethodsAreChecked()
+    {
+        // The runtime reads a key of at most 23 characters after `store.`, and the store has one method.
+        const Result k = compile(QStringLiteral("store.abcdefghijklmnopqrstuvwx = 1\n"));
+        QVERIFY(!k.ok);
+        QVERIFY2(k.errors.join('\n').contains(QStringLiteral("23")), qPrintable(k.errors.join('\n')));
+        QVERIFY(compile(QStringLiteral("store.abcdefghijklmnopqrstuvw = 1\n")).ok);
+        QVERIFY(!compile(QStringLiteral("var x = store.put(\"a\", 1)\n")).ok);
+        QVERIFY(!compile(QStringLiteral("var x = store\n")).ok);
+    }
+
+    void aScriptNamedStoreKeepsItsMeaning()
+    {
+        // A variable called `store` wins over the store, as in the runtime.
+        const Result r = compile(QStringLiteral("var store = 3\nvar y = store + 1\n"));
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+        QVERIFY(!r.features.contains(QStringLiteral("store")));
     }
 
     void namesTheLine()

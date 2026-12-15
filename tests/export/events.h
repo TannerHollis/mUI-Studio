@@ -2,8 +2,41 @@
  * twin.c runs the same screen in the runtime. Both compare their report with this text, so the
  * two have to agree.
  *
- * The events are, in order: b clicked, b changed, b submitted, c clicked, c submitted, d clicked.
+ * The events are, in order: b clicked, b changed, b submitted, c clicked, c submitted, d clicked, Esc.
  * A second `on b.click` replaces the first, so b's click reports 20 and not 10. The `on` for the
  * change event adds a handler, and the submit event keeps the attribute's handler (2). The
- * button c has no click handler, so it reports nothing. */
-#define EVENTS_EXPECTED "20,31,2,40,50,"
+ * button c has no click handler, so it reports nothing. Last, Esc answers the dialog with -1, and its
+ * onchoice handler reports 70 - 1 = 69. The dialog is gone afterward, and the script's find("ask")
+ * gives 0, which probe() reports. The runtime refuses an `on` for a dialog, so the screen has none. */
+#define EVENTS_EXPECTED "35,0,7,35,20,31,2,40,50,69,0,"
+
+/* The script writes two numbers to the store, and then tries to write text, which the store refuses. */
+#define EVENTS_WRITES 2
+#define EVENTS_STORED 35
+
+/* The store that both harnesses give the screen: four numbers in a table. Each write counts, so that a
+ * test can see that a write the runtime refuses never reaches the store. */
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+static struct { char key[24]; int32_t value; } ev_keys[4];
+static int ev_used, ev_writes;
+
+static bool ev_store_get(const char *key, int32_t *value)
+{
+    for (int i = 0; i < ev_used; i++)
+        if (!strcmp(ev_keys[i].key, key)) { *value = ev_keys[i].value; return true; }
+    return false;
+}
+
+static bool ev_store_set(const char *key, int32_t value)
+{
+    int i;
+    for (i = 0; i < ev_used && strcmp(ev_keys[i].key, key); i++) {}
+    if (i == 4 || strlen(key) > 23) return false;
+    if (i == ev_used) { strcpy(ev_keys[i].key, key); ev_used++; }
+    ev_keys[i].value = value;
+    ev_writes++;
+    return true;
+}

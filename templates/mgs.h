@@ -27,6 +27,9 @@
 #define MG_SCRIPT_NAV 0         /* 1 when scripts use navigate() and back(). */
 #endif
 
+#ifndef MG_SCRIPT_STORE
+#define MG_SCRIPT_STORE 0       /* 1 when scripts use `store`. You then write ui_store_get() and ui_store_set(). */
+#endif
 #ifndef MG_SCRIPT_ON
 #define MG_SCRIPT_ON 0          /* The number of elements that scripts attach handlers to with `on`. 0 leaves `on` out. */
 #endif
@@ -64,6 +67,9 @@ mgs_val mgs_mget(mgs_val element, const char *member);
 mgs_val mgs_mset(mgs_val element, const char *member, mgs_val value);
 mgs_val mgs_method(mgs_val element, const char *method, int count, const mgs_val *args);
 mgs_val mgs_on(mgs_val element, int event, const char *function);   /* `on element.event {...}` */
+mgs_val mgs_store_get(const char *key);                          /* store.key */
+mgs_val mgs_store_set(const char *key, mgs_val value);              /* store.key = value */
+mgs_val mgs_store_get_or(mgs_val key, mgs_val fallback);            /* store.get("key", fallback) */
 
 /* The functions that scripts call */
 mgs_val mgs_get(mgs_val element, mgs_val property);
@@ -99,6 +105,14 @@ void mgs_tick(uint32_t ms);
 
 /* Asks ui.c to open a screen, or go back when the name is empty. ui.c defines it. */
 void ui_navigate_request(const char *name);
+
+#if MG_SCRIPT_STORE
+/* Where `store` keeps its numbers. You write both, over flash, EEPROM, or a file.
+ * ui_store_get() returns false when the key isn't there, and ui_store_set() returns
+ * false when it can't write. A key has at most 23 characters. */
+bool ui_store_get(const char *key, int32_t *value);
+bool ui_store_set(const char *key, int32_t value);
+#endif
 
 /* Optional. Where log() and script errors go. */
 void mgs_set_log(void (*log)(const char *text));

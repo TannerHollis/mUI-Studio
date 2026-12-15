@@ -25,6 +25,7 @@ struct ScriptSource {
 struct ElementId {
     QString id;
     QString symbol;
+    QString tag;                // the element's tag, when the caller knows it
 };
 
 // What `generate()` made. If `errors` isn't empty, `code` and `header` aren't complete.

@@ -219,7 +219,7 @@ set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 
 # Runs the events screen in the runtime, with its script engine. export_test runs the same screen as
 # exported C code, and each compares its report with tests/export/events.h.
-add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c)
+add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin PRIVATE tests/export ${ROOT}/rt/ts)
 target_compile_definitions(export_twin PRIVATE "EVENTS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.xml\"")
 target_link_libraries(export_twin PRIVATE studio_mgui)

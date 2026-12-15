@@ -88,7 +88,8 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp
+    src/core/FrameDiff.cpp src/core/Toolchain.cpp src/core/DeviceCheck.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -170,6 +171,7 @@ add_executable(studio_export_c tools/export_c.cpp)
 target_link_libraries(studio_export_c PRIVATE studio_core)
 studio_deploy(studio_export_c)
 target_compile_definitions(studio_core PRIVATE STUDIO_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/templates")
+target_compile_definitions(studio_core PRIVATE STUDIO_LIBRARY_ROOT="${ROOT}")
 if(WIN32)
     add_custom_command(TARGET mgui-studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/templates $<TARGET_FILE_DIR:mgui-studio>/templates VERBATIM)
@@ -261,6 +263,9 @@ get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
 get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
 target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VARIANT_FIXTURES}")
+# The device check builds the fixture again, in the program, and its frames must equal the ones that the export tests leave.
+target_compile_definitions(test_devicecheck PRIVATE DEVCHECK_ARGB_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_test" DEVCHECK_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" DEVCHECK_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
+set_tests_properties(test_devicecheck PROPERTIES FIXTURES_REQUIRED "export_frame;${VARIANT_FIXTURES}" TIMEOUT 900)
 
 # ----------------------------------------------- the main window, driven by a test
 

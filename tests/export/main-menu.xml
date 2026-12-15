@@ -1,0 +1,5 @@
+<?mgui-studio width="320" height="240" format="argb8888"?>
+<mgui>
+  <label id="title" x="14" y="12" color="#f5f7fa">main-menu</label>
+  <button id="go" x="14" y="40" w="84" h="30" radius="6">Go</button>
+</mgui>

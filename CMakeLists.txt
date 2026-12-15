@@ -181,7 +181,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml widgets.xml layout.xml)
+foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml")
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
@@ -190,7 +190,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
 add_library(export_mgui STATIC ${MGUI_CORE})
 target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -225,7 +225,7 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml layout.xml)
+    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml")
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
@@ -233,7 +233,7 @@ function(studio_export_variant tag format)
     set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
         VERBATIM)
     add_library(export_mgui_${tag} STATIC ${MGUI_CORE})
     target_include_directories(export_mgui_${tag} PUBLIC ${ROOT}/include ${c})

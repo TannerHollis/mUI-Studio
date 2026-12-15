@@ -1143,4 +1143,5 @@ void MainWindow::showScript()
 {
     m_scriptDock->show();
     m_scriptDock->raise();
+    resizeDocks({ m_buildDock, m_scriptDock }, { 1, 1 }, Qt::Horizontal);       // share the width, if both are side by side
 }

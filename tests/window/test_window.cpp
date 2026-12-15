@@ -1088,6 +1088,22 @@ private slots:
 #endif
     }
 
+    // The shortcuts table in docs/GUIDE.md. If a key changes, this test says so, and the guide needs the same change.
+    void theGuideListsTheShortcutsOfTheWindow()
+    {
+        const QList<QPair<QAction *, QString>> keys = {
+            { m_win->aNew, "Ctrl+N" }, { m_win->aOpen, "Ctrl+O" }, { m_win->aSave, "Ctrl+S" }, { m_win->aSaveAs, "Ctrl+Shift+S" },
+            { m_win->aNewProject, "Ctrl+Shift+N" }, { m_win->aOpenProject, "Ctrl+Shift+O" },
+            { m_win->aUndo, "Ctrl+Z" }, { m_win->aRedo, "Ctrl+Y" },
+            { m_win->aCut, "Ctrl+X" }, { m_win->aCopy, "Ctrl+C" }, { m_win->aPaste, "Ctrl+V" }, { m_win->aDuplicate, "Ctrl+D" },
+            { m_win->aDelete, "Del" }, { m_win->aFront, "Ctrl+Shift+]" }, { m_win->aBack, "Ctrl+Shift+[" },
+            { m_win->aZoomIn, "Ctrl+=" }, { m_win->aZoomOut, "Ctrl+-" }, { m_win->aZoom100, "Ctrl+0" }, { m_win->aFit, "Ctrl+Shift+0" },
+            { m_win->aPalette, "Ctrl+Shift+P" }, { m_win->aBuild, "F7" }, { m_win->aExportC, "F8" },
+        };
+        for (const auto &k : keys)
+            QCOMPARE(k.first->shortcut().toString(QKeySequence::PortableText), k.second);
+    }
+
     void hoverHelp()
     {
         ScriptEdit edit;

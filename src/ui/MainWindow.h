@@ -24,17 +24,25 @@ class QScrollArea;
 class QMenu;
 class QToolBar;
 
+// The main window of Studio: the menus, the docks, and one tab for each open screen.
+//
+// Create it in the GUI thread after the `QApplication`. The `open...` and `show...` functions below are what the
+// command line calls, and the others are what the menus call. Each one acts on the screen that is shown.
 class MainWindow : public QMainWindow {
     Q_OBJECT
     friend class WindowTest;               // tests/window reads what the window holds
 public:
     MainWindow();
+    // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
     bool openFile(const QString &path);
+    // Opens a `.mguiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
     void selectElement(const QString &id);           // selects the element with this id in the shown screen
     void showScript();                                // shows the script dock
+    // Builds the fonts and images of the project into `.bin` files, and writes `assets.h` (F7).
     void buildResources();
+    // Writes the C code of the project to the `c` folder of its output folder (F8).
     void exportCCode();
 
 protected:

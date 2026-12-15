@@ -25,10 +25,12 @@ int main(int argc, char **argv)
     QCommandLineOption screen("screen", "Open a screen of the project in a tab. Repeat it for more. The last one shows.", "file");
     QCommandLineOption select("select", "Select the element with this id.", "id");
     QCommandLineOption script("script", "Show the script editor.");
+    QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
     parser.addOption(select);
     parser.addOption(script);
+    parser.addOption(size);
     parser.addOption(build);
     parser.addOption(grab);
     parser.addOption(theme);
@@ -40,6 +42,8 @@ int main(int argc, char **argv)
     ThemeManager::instance().setMode(mode, false);      // a --theme choice is for this run only
 
     MainWindow w;
+    const QStringList wh = parser.value(size).split('x');
+    if (wh.size() == 2 && wh[0].toInt() > 0 && wh[1].toInt() > 0) w.resize(wh[0].toInt(), wh[1].toInt());
     w.show();
     if (!parser.positionalArguments().isEmpty()) w.openFile(parser.positionalArguments().first());
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));

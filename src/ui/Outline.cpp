@@ -83,8 +83,8 @@ void Outline::rebuild()
 
 void Outline::dropEvent(QDropEvent *e)
 {
-    // The tree widget would move the item itself. We turn the drop into an
-    // undoable edit, and let the document rebuild the tree.
+    // The tree widget would move the item itself. Studio turns the drop into an
+    // undoable edit, and lets the document rebuild the tree.
     QTreeWidgetItem *dragged = currentItem();
     QTreeWidgetItem *target = itemAt(e->position().toPoint());
     if (!dragged || !target || dragged == target) { e->ignore(); return; }

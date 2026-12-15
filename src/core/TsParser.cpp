@@ -6,7 +6,7 @@
 namespace Ts {
 namespace {
 
-struct Failure { int line; QString message; };
+struct Failure { int line; QString message; bool exportOnly = false; };
 
 struct Token {
     enum Type { End, Newline, Number, String, Ident, Op, Punct } type = End;
@@ -134,14 +134,29 @@ class Parser {
 public:
     Parser(std::vector<Token> t) : m_t(std::move(t)) {}
 
+    // Collects what goes wrong instead of stopping at the first mistake. The parser skips the
+    // rest of a bad statement and goes on, so one run reports every statement that fails.
+    void collectInto(QList<Failure> *sink) { m_sink = sink; }
+
     Block block()
     {
         Block out;
         for (;;) {
             while (cur().type == Token::Newline) ++m_p;
             if (cur().type == Token::End) return out;
-            out.push_back(statement());
-            if (cur().type != Token::Newline && cur().type != Token::End) fail(QObject::tr("A statement ends at a new line or a “;”."));
+            if (!m_sink) {
+                out.push_back(statement());
+                if (cur().type != Token::Newline && cur().type != Token::End) fail(QObject::tr("A statement ends at a new line or a “;”."));
+                continue;
+            }
+            try {
+                StmtPtr s = statement();
+                if (cur().type != Token::Newline && cur().type != Token::End) fail(QObject::tr("A statement ends at a new line or a “;”."));
+                out.push_back(std::move(s));
+            } catch (const Failure &f) {
+                m_sink->append(f);
+                while (cur().type != Token::Newline && cur().type != Token::End) ++m_p;
+            }
         }
     }
 
@@ -174,6 +189,7 @@ private:
         if (cur().type != Token::String || !cur().braces) fail(QObject::tr("Expected a body in braces."));
         const Token t = m_t[m_p++];
         Parser inner(Lexer(t.text, t.line).run());
+        inner.m_sink = m_sink;
         return inner.block();
     }
 
@@ -261,7 +277,7 @@ private:
             return s;
         }
         if (word == "bind" || word == "on")
-            fail(QObject::tr("“%1” isn't supported in exported C code yet.").arg(word));
+            throw Failure{ cur().line, QObject::tr("“%1” isn't supported in exported C code yet.").arg(word), true };
         if (keywords().contains(word)) fail(QObject::tr("Unexpected “%1”.").arg(word));
 
         // A name: an assignment, an array element, a member, or a call.
@@ -462,20 +478,31 @@ private:
 
     std::vector<Token> m_t;
     int m_p = 0;
+    QList<Failure> *m_sink = nullptr;
 };
 
 }  // namespace
 
 bool parse(const QString &source, Program *program, Error *error)
 {
+    QList<Error> all;
+    const bool ok = parse(source, program, &all);
+    if (!ok && error) *error = all.first();
+    return ok;
+}
+
+bool parse(const QString &source, Program *program, QList<Error> *errors)
+{
+    QList<Failure> found;
     try {
         Parser p(Lexer(source, 1).run());
+        p.collectInto(&found);
         program->statements = p.block();
-        return true;
-    } catch (const Failure &f) {
-        if (error) { error->line = f.line; error->message = f.message; }
-        return false;
+    } catch (const Failure &f) {       // the text can't be split into tokens at all
+        found.append(f);
     }
+    for (const Failure &f : found) errors->append({ f.line, f.message, f.exportOnly });
+    return found.isEmpty();
 }
 
 }  // namespace Ts

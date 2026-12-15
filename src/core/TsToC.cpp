@@ -61,10 +61,17 @@ public:
     void addSource(const ScriptSource &s)
     {
         auto p = std::make_unique<Ts::Program>();
-        Ts::Error err;
-        if (!Ts::parse(s.text, p.get(), &err)) {
-            m_r.errors << QStringLiteral("%1:%2: %3").arg(s.file).arg(err.line + s.firstLine - 1).arg(err.message);
-            return;
+        QList<Ts::Error> found;
+        if (!Ts::parse(s.text, p.get(), &found)) {
+            bool onlyExport = true;
+            for (const Ts::Error &err : found) {
+                m_r.errors << QStringLiteral("%1:%2: %3").arg(s.file).arg(err.line + s.firstLine - 1).arg(err.message);
+                onlyExport = onlyExport && err.exportOnly;
+            }
+            // A statement that is only refused by the C export leaves the rest of the script whole, so
+            // the check goes on and reports what else is wrong. Any other mistake could make the
+            // rest meaningless (a function that didn't parse, for one), so it stops here.
+            if (!onlyExport) { m_fatal = true; return; }
         }
         m_sources.push_back(s);
         m_programs.push_back(std::move(p));
@@ -72,9 +79,10 @@ public:
 
     void compile()
     {
-        if (!m_r.errors.isEmpty()) return;
+        if (m_fatal) return;
+        const auto before = m_r.errors.size();
         collect();
-        if (!m_r.errors.isEmpty()) return;
+        if (m_r.errors.size() != before) return;
         QString funcs;
         for (size_t i = 0; i < m_programs.size(); ++i) {
             m_src = &m_sources[i];
@@ -667,6 +675,7 @@ private:
     QSet<QString> m_ids;
     QList<ElementId> m_idList;
     std::vector<ScriptSource> m_sources;
+    bool m_fatal = false;
     std::vector<std::unique_ptr<Ts::Program>> m_programs;
     const ScriptSource *m_src = nullptr;
 

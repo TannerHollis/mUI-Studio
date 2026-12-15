@@ -5,6 +5,7 @@
 // quirks of the runtime's reader, so that the C does what the runtime does.
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <memory>
@@ -65,9 +66,14 @@ struct Program {
 struct Error {
     int line = 0;
     QString message;
+    bool exportOnly = false;    // valid script that the static C export refuses, such as `on`
 };
 
 // Reads a script. On failure, returns false and fills `error`.
 bool parse(const QString &source, Program *program, Error *error);
+
+// The same, but reports every statement that fails, and fills `program` with the ones that
+// parsed. Returns true if there were no errors.
+bool parse(const QString &source, Program *program, QList<Error> *errors);
 
 }  // namespace Ts

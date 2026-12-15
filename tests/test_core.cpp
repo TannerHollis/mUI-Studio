@@ -7,6 +7,7 @@
 #include "core/XmlIO.h"
 #include "core/ScriptIntel.h"
 #include "core/ScriptCheck.h"
+#include "core/TsToC.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -227,6 +228,38 @@ private slots:
         QVERIFY(!p.isEmpty());
         for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
         QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
+    }
+
+    void checkGoesOnAfterOnAndBind()
+    {
+        // The statements after an `on` or a `bind` are still checked.
+        const auto a = ScriptCheck::check("var n = 1\non bar.click { n = 2 }\nnothing()\nother()", { "bar" });
+        QCOMPARE(a.size(), 3);
+        QCOMPARE(a[0].line, 2);
+        QVERIFY(a[0].exportOnly);
+        QCOMPARE(a[1].line, 3);
+        QVERIFY(!a[1].exportOnly);
+        QCOMPARE(a[2].line, 4);
+        const auto b = ScriptCheck::check("bind bar.value = n\nvar m = (\nnothing()", { "bar" });
+        QVERIFY(b.size() >= 2);
+        QCOMPARE(b[0].line, 1);
+        QVERIFY(b[0].exportOnly);
+        QCOMPARE(b[1].line, 2);                       // a syntax error after a bind
+        QVERIFY(!b[1].exportOnly);
+        // `store` is checked in the code, and so it also goes on.
+        const auto s = ScriptCheck::check("store.volume = 3\nnothing()", {});
+        QCOMPARE(s.size(), 2);
+        QVERIFY(s[0].exportOnly);
+        QVERIFY(!s[1].exportOnly);
+        // The export still refuses them.
+        TsToC::ScriptSource src;
+        src.screen = "s";
+        src.text = "on bar.click { }";
+        QVERIFY(!TsToC::generate({ src }, { "s" }, { { "s", { { "bar", "bar" } } } }).ok);
+        // Two syntax errors in one script are both reported, and the check stops there.
+        const auto two = ScriptCheck::check("var a = (\nvar b = 1\nvar c = (", {});
+        QCOMPARE(two.size(), 2);
+        QCOMPARE(two[1].line, 3);
     }
 
     void checkKnowsTheElementsOfTheScreen()

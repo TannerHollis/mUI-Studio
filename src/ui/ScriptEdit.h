@@ -8,10 +8,12 @@
 #pragma once
 
 #include "core/ScriptCheck.h"
+#include "core/ScriptIntel.h"
 
 #include <QPlainTextEdit>
 #include <QSet>
 
+class ScriptAssist;
 class ScriptHighlighter;
 
 class ScriptEdit : public QPlainTextEdit {
@@ -30,6 +32,9 @@ public:
 
     // The ids of the elements on the open screen, so they get a color.
     void setIds(const QSet<QString> &ids);
+    // What the completion and the help know about the screen.
+    void setScope(const ScriptIntel::Scope &scope);
+    ScriptAssist *assist() const { return m_assist; }
     int gutterWidth() const;
     void paintGutter(QPaintEvent *event);
     void gutterPressed(QMouseEvent *event);
@@ -40,6 +45,7 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
     bool event(QEvent *event) override;
 
 private slots:
@@ -49,6 +55,7 @@ private slots:
     void applyTheme();
 
 private:
+    void editKey(QKeyEvent *event);
     void handleReturn();
     void handleTab();
     void handleBacktab();
@@ -60,6 +67,7 @@ private:
 
     QWidget *m_gutter;
     ScriptHighlighter *m_highlighter;
+    ScriptAssist *m_assist;
 
     QList<ScriptCheck::Problem> m_problems;
 };

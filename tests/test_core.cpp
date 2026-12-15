@@ -5,6 +5,7 @@
 #include "core/Document.h"
 #include "core/Schema.h"
 #include "core/XmlIO.h"
+#include "core/ScriptIntel.h"
 #include "core/ScriptCheck.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
@@ -232,6 +233,158 @@ private slots:
     {
         QVERIFY(ScriptCheck::check("bar.value = 5", { "bar" }).isEmpty());
         QVERIFY(!ScriptCheck::check("baz.value = 5", { "bar" }).isEmpty());
+    }
+
+    // ---- script intellisense
+
+    static QStringList labels(const QList<ScriptIntel::Item> &items)
+    {
+        QStringList out;
+        for (const auto &i : items) out << i.label;
+        return out;
+    }
+
+    static ScriptIntel::Scope screen()
+    {
+        ScriptIntel::Scope s;
+        s.elements = { { "bar", "progress" }, { "ok", "button" }, { "ask", "dialog" } };
+        return s;
+    }
+
+    // Completes at the `|` in `marked`.
+    static QList<ScriptIntel::Item> completeAt(const QString &marked)
+    {
+        const int at = int(marked.indexOf('|'));
+        QString text = marked;
+        text.remove(at, 1);
+        return ScriptIntel::complete(text, at, screen());
+    }
+
+    void completionOfAPlainWord()
+    {
+        const QStringList l = labels(completeAt("var count = 0\nfunc go(a) { }\nc|"));
+        QVERIFY(l.contains("count"));                 // a variable of the script
+        QVERIFY(l.contains("call"));                  // a builtin
+        QCOMPARE(labels(completeAt("f|")).contains("func"), true);
+        QVERIFY(labels(completeAt("b|")).contains("bar"));          // an element id
+        QVERIFY(labels(completeAt("g|")).contains("get"));
+        QVERIFY(labels(completeAt("var count = 0\nfunc go(a) { }\ng|")).contains("go"));
+        // A function inserts its parentheses and puts the cursor inside when it takes arguments.
+        const auto set = completeAt("se|");
+        QCOMPARE(set[0].label, QString("set"));
+        QCOMPARE(set[0].insert, QString("set()"));
+        QCOMPARE(set[0].caretBack, 1);
+        const auto back = completeAt("ba|");
+        QVERIFY(labels(back).contains("back"));
+        for (const auto &i : back) if (i.label == "back") QCOMPARE(i.caretBack, 0);
+    }
+
+    void nothingIsOfferedInAStringOrAComment()
+    {
+        QVERIFY(completeAt("print \"se|\"").isEmpty());
+        QVERIFY(completeAt("x = 1 # se|").isEmpty());
+        QVERIFY(completeAt("x = 12|").isEmpty());
+        QCOMPARE(ScriptIntel::contextAt("print \"a\" se", 12).kind, ScriptIntel::Context::Word);
+    }
+
+    void completionAfterADot()
+    {
+        // A progress bar has a value, and every element has methods.
+        const QStringList l = labels(completeAt("bar.|"));
+        QVERIFY(l.contains("value"));
+        QVERIFY(l.contains("show"));
+        QVERIFY(l.contains("hidden"));                // a member of every element
+        QVERIFY(!l.contains("checked"));              // a member of a checkbox only
+        QVERIFY(labels(completeAt("ok.|")).contains("text"));
+        QVERIFY(labels(completeAt("bar.va|")).contains("value"));
+        QVERIFY(!labels(completeAt("bar.va|")).contains("show"));
+        // A dialog's choice is read-only: offered at the start of a statement, but marked and last.
+        const auto d = completeAt("ask.|");
+        int choice = -1, show = -1;
+        for (int i = 0; i < d.size(); ++i) { if (d[i].label == "choice") choice = i; if (d[i].label == "show") show = i; }
+        QVERIFY(choice >= 0);
+        QVERIFY(d[choice].detail.contains("read-only"));
+        QVERIFY(choice > show);
+        // A name that isn't an element gives what every element has.
+        QVERIFY(labels(completeAt("who.|")).contains("hidden"));
+        QVERIFY(labels(completeAt("who.|")).contains("choice"));
+        QVERIFY(labels(completeAt("store.|")).contains("get"));
+        // After `on bar.`, the events.
+        QCOMPARE(labels(completeAt("on bar.|")), QStringList({ "change", "choice", "click", "submit" }));
+    }
+
+    void writeOnlyMembersAreNotOfferedForReading()
+    {
+        // Find one that is write-only, if the table has any.
+        QString member;
+        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i)
+            if (r->kind == MG_RT_SCHEMA_MEMBER && r->access == MG_RT_SCHEMA_WRITE_ONLY && QString(r->tag) != "*") {
+                member = r->name;
+                break;
+            }
+        if (member.isEmpty()) QSKIP("the table has no write-only member");
+        // Which tag has it?
+        ScriptIntel::Scope s;
+        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i)
+            if (member == r->name && r->access == MG_RT_SCHEMA_WRITE_ONLY) s.elements.insert("w", r->tag);
+        const QString asRead = "x = w.";
+        QVERIFY(!labels(ScriptIntel::complete(asRead, int(asRead.size()), s)).contains(member));
+        const QString asWrite = "w.";
+        QVERIFY(labels(ScriptIntel::complete(asWrite, int(asWrite.size()), s)).contains(member));
+    }
+
+    void theCallThatTheCursorIsIn()
+    {
+        auto at = [](const QString &marked) {
+            const int p = int(marked.indexOf('|'));
+            QString t = marked;
+            t.remove(p, 1);
+            return ScriptIntel::callAt(t, p);
+        };
+        ScriptIntel::Call c = at("set(bar, |");
+        QVERIFY(c.valid);
+        QCOMPARE(c.name, QString("set"));
+        QCOMPARE(c.argument, 1);
+        QCOMPARE(ScriptIntel::signatureText(c), QString("set(element, member, value) → number"));
+        QCOMPARE(at("set(|").argument, 0);
+        // A comma inside a nested call or a string doesn't count.
+        QCOMPARE(at("animate(bar, \"value\", get(a, b), |").argument, 3);
+        QCOMPARE(at("set(bar, \"a,b\"|").argument, 1);
+        QVERIFY(!at("set(a, b)|").valid);
+        QVERIFY(!at("set(a, b) |").valid);
+        // A method, with optional parameters in brackets.
+        c = at("bar.animate(\"value\", 5, 100, |");
+        QVERIFY(c.valid);
+        QCOMPARE(c.base, QString("bar"));
+        QCOMPARE(c.argument, 3);
+        QVERIFY(ScriptIntel::signatureText(c).startsWith("bar.animate(property, to, ms, [ease]"));
+        // A function of the script.
+        c = at("func go(a, b) { }\ngo(1, |");
+        QVERIFY(c.valid);
+        QCOMPARE(c.parameters, QStringList({ "a", "b" }));
+        QVERIFY(!at("nothing(|").valid);
+        QVERIFY(!at("print \"set(|\"").valid);
+    }
+
+    void helpForAWord()
+    {
+        const ScriptIntel::Scope s = screen();
+        auto help = [&](const QString &marked) {
+            const int p = int(marked.indexOf('|'));
+            QString t = marked;
+            t.remove(p, 1);
+            return ScriptIntel::helpAt(t, p, s);
+        };
+        QVERIFY(help("w|hile x { }").doc.contains("Repeats"));
+        QVERIFY(help("s|et(bar, \"value\", 1)").title.startsWith("set(element, member, value)"));
+        QVERIFY(help("a = b|ar").title.contains("progress"));
+        QVERIFY(help("bar.v|alue = 1").title.contains("number"));
+        QVERIFY(help("bar.sh|ow()").title.startsWith("bar.show()"));
+        QVERIFY(help("on|e bar.click").isEmpty());
+        QVERIFY(help("x = \"wh|ile\"").isEmpty());
+        // Something the static C export refuses says so.
+        QVERIFY(help("ap|pend(\"a\", \"b\")").doc.contains("C export"));
+        QVERIFY(help("b|ind x.y = 1").doc.contains("C export"));
     }
 
     void rendererFollowsDeviceChanges()

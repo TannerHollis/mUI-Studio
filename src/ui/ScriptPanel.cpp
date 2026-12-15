@@ -155,14 +155,18 @@ void ScriptPanel::addScript()
 void ScriptPanel::refreshIds()
 {
     QSet<QString> ids;
+    QHash<QString, QString> tags;
     std::function<void(Node *)> walk = [&](Node *n) {
         if (n->isElement()) {
             const QString id = n->attr(QStringLiteral("id"));
-            if (!id.isEmpty()) ids.insert(id);
+            if (!id.isEmpty()) { ids.insert(id); tags.insert(id, n->tag); }
         }
         for (Node *c : n->children) walk(c);
     };
     if (m_session->doc()) walk(m_session->doc()->root());
+    ScriptIntel::Scope scope;
+    for (auto it = tags.begin(); it != tags.end(); ++it) scope.elements.insert(it.key(), it.value());
+    m_edit->setScope(scope);
     m_ids = ids.values();
     m_edit->setIds(ids);
     m_checkTimer->start();

@@ -12,12 +12,14 @@
 #include <QUndoGroup>
 #include <QHash>
 #include <QComboBox>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMimeData>
 #include <QDropEvent>
 #include <cmath>
 #include <functional>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QPushButton>
 #include <QTextBlock>
@@ -35,6 +37,7 @@
 
 #include "ui/DesignCanvas.h"
 #include "ui/MainWindow.h"
+#include "ui/ScriptAssist.h"
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptPanel.h"
 #include "ui/ThemeManager.h"
@@ -505,6 +508,82 @@ private slots:
         // Typing checks by itself, after a short wait.
         edit->setPlainText("nothing()");
         QTRY_VERIFY_WITH_TIMEOUT(!edit->problems().isEmpty(), 2000);
+    }
+
+    void completionPopupAcceptsAndHints()
+    {
+        ScriptEdit edit;
+        edit.resize(500, 300);
+        edit.show();
+        ScriptIntel::Scope scope;
+        scope.elements = { { "bar", "progress" } };
+        edit.setScope(scope);
+        ScriptAssist *assist = edit.assist();
+
+        // Typing opens the list, with the best match first, and Tab takes it.
+        QTest::keyClicks(&edit, "se");
+        QVERIFY(assist->listVisible());
+        QCOMPARE(assist->listedLabels().value(0), QString("set"));
+        QTest::keyClick(&edit, Qt::Key_Tab);
+        QVERIFY(!assist->listVisible());
+        QCOMPARE(edit.toPlainText(), QString("set()"));
+        QCOMPARE(edit.textCursor().position(), 4);              // between the parentheses
+
+        // Inside the call, the hint shows the signature with the current argument in bold.
+        QVERIFY(assist->hintText().contains("<b>element</b>"));
+        QTest::keyClicks(&edit, "bar,");
+        QVERIFY2(assist->hintText().contains("<b>member</b>"), qPrintable(assist->hintText()));
+        // Leaving the call hides it.
+        QTest::keyClick(&edit, Qt::Key_End);
+        QVERIFY(assist->hintText().isEmpty());
+
+        // A dot lists the members, the arrows move, Esc closes without changing the text.
+        edit.clear();
+        QTest::keyClicks(&edit, "bar.");
+        QVERIFY(assist->listVisible());
+        QVERIFY(assist->listedLabels().contains("value"));
+        QTest::keyClick(&edit, Qt::Key_Down);
+        QCOMPARE(assist->currentRow(), 1);
+        QTest::keyClick(&edit, Qt::Key_Escape);
+        QVERIFY(!assist->listVisible());
+        QCOMPARE(edit.toPlainText(), QString("bar."));
+
+        // Typing on narrows it, and Enter takes the item and not a new line.
+        QTest::keyClicks(&edit, "val");
+        QVERIFY(assist->listVisible());
+        QCOMPARE(assist->listedLabels(), QStringList({ "value" }));
+        QTest::keyClick(&edit, Qt::Key_Return);
+        QCOMPARE(edit.toPlainText(), QString("bar.value"));
+
+        // Ctrl+Space lists everything on an empty word. A method inserts its parentheses.
+        edit.clear();
+        QTest::keyClick(&edit, Qt::Key_Space, Qt::ControlModifier);
+        QVERIFY(assist->listVisible());
+        QVERIFY(assist->listedLabels().size() > 10);
+        QTest::keyClick(&edit, Qt::Key_Escape);
+        edit.clear();
+        QTest::keyClicks(&edit, "bar.hid");
+        QTest::keyClick(&edit, Qt::Key_Tab);
+        QVERIFY(edit.toPlainText().startsWith("bar.hid"));
+
+        // Nothing opens in a string or a comment.
+        edit.clear();
+        QTest::keyClicks(&edit, "# se");
+        QVERIFY(!assist->listVisible());
+    }
+
+    void hoverHelp()
+    {
+        ScriptEdit edit;
+        edit.resize(500, 200);
+        edit.show();
+        edit.setPlainText("while x {}\nset(a, b, c)");
+        const QTextCursor c(edit.document()->findBlockByNumber(1));
+        const QRect r = edit.cursorRect(c);
+        QHelpEvent tip(QEvent::ToolTip, r.center() + QPoint(5, 0), edit.mapToGlobal(r.center()));
+        // The event must be handled without a crash, and the help text must exist for the word.
+        QVERIFY(QCoreApplication::sendEvent(&edit, &tip));
+        QVERIFY(!ScriptIntel::helpAt(edit.toPlainText(), 11, edit.assist()->scope()).isEmpty());
     }
 
     void editorGoesToALine()

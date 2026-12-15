@@ -8,6 +8,7 @@
 #include <QTextBlock>
 #include <QToolTip>
 
+#include "ui/ScriptAssist.h"
 #include "ui/ScriptHighlighter.h"
 #include "ui/ThemeManager.h"
 
@@ -37,7 +38,7 @@ QString indentOf(const QString &line)
 }  // namespace
 
 ScriptEdit::ScriptEdit(QWidget *parent)
-    : QPlainTextEdit(parent), m_gutter(new Gutter(this)), m_highlighter(new ScriptHighlighter(document()))
+    : QPlainTextEdit(parent), m_gutter(new Gutter(this)), m_highlighter(new ScriptHighlighter(document())), m_assist(new ScriptAssist(this))
 {
     QFont f;
     f.setFamilies({ "Cascadia Mono", "Consolas", "Menlo", "monospace" });
@@ -53,6 +54,10 @@ ScriptEdit::ScriptEdit(QWidget *parent)
     connect(this, &QPlainTextEdit::blockCountChanged, this, &ScriptEdit::updateGutterWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &ScriptEdit::updateGutter);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &ScriptEdit::refreshSelections);
+    connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this] {
+        if (m_assist->listVisible()) m_assist->showCompletion(false);
+        m_assist->updateHint();
+    });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &ScriptEdit::applyTheme);
     updateGutterWidth();
     applyTheme();
@@ -231,6 +236,28 @@ int ScriptEdit::matchingBracket(int position) const
 // ------------------------------------------------------------------------ keys
 
 void ScriptEdit::keyPressEvent(QKeyEvent *e)
+{
+    if (m_assist->handleKey(e)) return;
+    if (e->key() == Qt::Key_Space && (e->modifiers() & Qt::ControlModifier)) {
+        m_assist->showCompletion(true);
+        return;
+    }
+    editKey(e);
+    // Typing a word or a dot opens the list.
+    if (!e->text().isEmpty() && (e->text()[0].isLetterOrNumber() || e->text()[0] == QLatin1Char('_') || e->text()[0] == QLatin1Char('.')))
+        m_assist->showCompletion(false);
+    m_assist->updateHint();
+}
+
+void ScriptEdit::focusOutEvent(QFocusEvent *e)
+{
+    m_assist->hideList();
+    QPlainTextEdit::focusOutEvent(e);
+}
+
+void ScriptEdit::setScope(const ScriptIntel::Scope &scope) { m_assist->setScope(scope); }
+
+void ScriptEdit::editKey(QKeyEvent *e)
 {
     switch (e->key()) {
     case Qt::Key_Return:
@@ -438,7 +465,11 @@ bool ScriptEdit::event(QEvent *e)
     if (e->type() == QEvent::ToolTip) {
         const auto *help = static_cast<QHelpEvent *>(e);
         const QTextCursor c = cursorForPosition(help->pos());
-        const QString tip = problemAt(c.blockNumber() + 1);
+        QString tip = problemAt(c.blockNumber() + 1);
+        if (tip.isEmpty()) {
+            const ScriptIntel::Help h = ScriptIntel::helpAt(toPlainText(), c.position(), m_assist->scope());
+            if (!h.isEmpty()) tip = QStringLiteral("<b>%1</b><br>%2").arg(h.title.toHtmlEscaped(), h.doc.toHtmlEscaped());
+        }
         if (tip.isEmpty()) QToolTip::hideText();
         else QToolTip::showText(help->globalPos(), tip, this);
         return true;

@@ -1,0 +1,481 @@
+#include "core/ScriptIntel.h"
+
+#include <QRegularExpression>
+#include <QSet>
+
+#include "core/ScriptSyntax.h"
+
+extern "C" {
+#include "mgui/mg_rt_lang.h"
+#include "mgui/mg_rt_schema.h"
+}
+
+namespace ScriptIntel {
+namespace {
+
+bool isStart(QChar c) { return c.isLetter() || c == QLatin1Char('_'); }
+bool isPart(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_'); }
+
+QString kindName(uint8_t kind)
+{
+    switch (kind) {
+    case MG_RT_LANG_NUMBER: return QStringLiteral("number");
+    case MG_RT_LANG_TEXT: return QStringLiteral("text");
+    case MG_RT_LANG_ELEMENT: return QStringLiteral("element");
+    case MG_RT_LANG_NAME: return QStringLiteral("function name");
+    case MG_RT_LANG_ANY: return QStringLiteral("number or text");
+    default: return QString();
+    }
+}
+
+QString typeName(const mg_rt_schema_row_t *r)
+{
+    switch (r->type) {
+    case MG_RT_SCHEMA_NUMBER: return QStringLiteral("number");
+    case MG_RT_SCHEMA_BOOL: return QStringLiteral("0 or 1");
+    case MG_RT_SCHEMA_TEXT: return QStringLiteral("text");
+    case MG_RT_SCHEMA_COLOR: return QStringLiteral("color");
+    case MG_RT_SCHEMA_SIZE: return QStringLiteral("pixels or %");
+    case MG_RT_SCHEMA_CHOICE: return QString::fromUtf8(r->choices ? r->choices : "").replace(QLatin1Char(','), QStringLiteral(" | "));
+    }
+    return QString();
+}
+
+QStringList parameters(const mg_rt_lang_func_t *f)
+{
+    QStringList out;
+    for (int i = 0; i < f->count; ++i) {
+        const QString n = QString::fromUtf8(f->param[i]);
+        out << (i < f->required ? n : QStringLiteral("[%1]").arg(n));
+    }
+    return out;
+}
+
+// The text before `position` on its line, if the cursor is in code. A string or a comment
+// that is open at `position` gives false.
+bool codeBefore(const QString &text, int position, QString *line, int *lineStart)
+{
+    position = qBound(0, position, int(text.size()));
+    const int start = text.lastIndexOf(QLatin1Char('\n'), position - 1) + 1;
+    *line = text.mid(start, position - start);
+    *lineStart = start;
+    QChar quote;
+    for (QChar c : *line) {
+        if (quote.isNull()) {
+            if (c == QLatin1Char('#')) return false;
+            if (c == QLatin1Char('"') || c == QLatin1Char('\'')) quote = c;
+        } else if (c == quote) {
+            quote = QChar();
+        }
+    }
+    return quote.isNull();
+}
+
+const mg_rt_lang_func_t *findFunction(const QString &name)
+{
+    for (size_t i = 0; auto *f = mg_rt_lang_function(i); ++i)
+        if (name == QLatin1String(f->name)) return f;
+    return nullptr;
+}
+
+const mg_rt_lang_func_t *findMethod(const QString &name)
+{
+    for (size_t i = 0; auto *f = mg_rt_lang_method(i); ++i)
+        if (name == QLatin1String(f->name)) return f;
+    return nullptr;
+}
+
+// The functions that the script itself declares, with their parameters, and the names it declares.
+struct Declared {
+    QHash<QString, QStringList> functions;
+    QStringList variables;
+};
+
+Declared declarations(const QString &text)
+{
+    Declared d;
+    static const QRegularExpression fn(QStringLiteral("^\\s*func\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)"), QRegularExpression::MultilineOption);
+    static const QRegularExpression var(QStringLiteral("^\\s*(?:var|array)\\s+([A-Za-z_]\\w*)"), QRegularExpression::MultilineOption);
+    for (auto it = fn.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        QStringList ps;
+        for (const QString &p : m.captured(2).split(QLatin1Char(','), Qt::SkipEmptyParts)) ps << p.trimmed();
+        d.functions.insert(m.captured(1), ps);
+    }
+    for (auto it = var.globalMatch(text); it.hasNext();) d.variables << it.next().captured(1);
+    return d;
+}
+
+Item memberItem(const mg_rt_schema_row_t *r)
+{
+    Item it;
+    it.label = it.insert = QString::fromUtf8(r->name);
+    it.kind = ItemKind::Member;
+    QString note = typeName(r);
+    if (r->access == MG_RT_SCHEMA_READ_ONLY) note += QStringLiteral(" · read-only");
+    if (r->access == MG_RT_SCHEMA_WRITE_ONLY) note += QStringLiteral(" · write-only");
+    it.detail = note;
+    it.doc = QObject::tr("A member of %1. Type: %2.").arg(QString::fromUtf8(r->tag) == QLatin1String("*") ? QObject::tr("every element") : QObject::tr("a %1").arg(QString::fromUtf8(r->tag)), note);
+    return it;
+}
+
+Item callItem(const mg_rt_lang_func_t *f, ItemKind kind)
+{
+    Item it;
+    it.label = QString::fromUtf8(f->name);
+    it.kind = kind;
+    it.insert = it.label + QStringLiteral("()");
+    it.caretBack = f->count ? 1 : 0;
+    it.detail = QStringLiteral("(%1)").arg(parameters(f).join(QStringLiteral(", ")));
+    it.doc = QString::fromUtf8(f->doc);
+    it.runtimeOnly = !f->export_ok;
+    return it;
+}
+
+int rank(const Item &i, const QString &prefix)
+{
+    int r = i.label.startsWith(prefix, Qt::CaseSensitive) ? 0 : 10;
+    switch (i.kind) {
+    case ItemKind::Variable: r += 0; break;
+    case ItemKind::Element: r += 1; break;
+    case ItemKind::Function: case ItemKind::Method: r += 2; break;
+    case ItemKind::Member: case ItemKind::Event: r += 2; break;
+    case ItemKind::Keyword: r += 3; break;
+    case ItemKind::Constant: r += 4; break;
+    }
+    if (i.runtimeOnly) r += 20;
+    if (i.detail.contains(QStringLiteral("read-only"))) r += 5;
+    return r;
+}
+
+}  // namespace
+
+// ----------------------------------------------------------------- the context
+
+Context contextAt(const QString &text, int position)
+{
+    Context c;
+    QString line;
+    int lineStart = 0;
+    if (!codeBefore(text, position, &line, &lineStart)) return c;
+    int i = int(line.size());
+    while (i > 0 && isPart(line[i - 1])) --i;
+    // A word can't start with a digit, so `12` is a number and not a name.
+    if (i < line.size() && line[i].isDigit()) return c;
+    c.prefix = line.mid(i);
+    c.prefixStart = lineStart + i;
+    c.kind = Context::Word;
+
+    int d = i;
+    while (d > 0 && line[d - 1] == QLatin1Char(' ')) --d;
+    if (d > 0 && line[d - 1] == QLatin1Char('.')) {
+        int e = d - 1;
+        while (e > 0 && line[e - 1] == QLatin1Char(' ')) --e;
+        int b = e;
+        while (b > 0 && isPart(line[b - 1])) --b;
+        if (b < e) {
+            c.kind = Context::Member;
+            c.base = line.mid(b, e - b);
+            const QString before = line.left(b).trimmed();
+            c.statementStart = before.isEmpty();
+            c.handlerEvent = before == QLatin1String("on");
+        }
+    }
+    return c;
+}
+
+// ------------------------------------------------------------------ completion
+
+QList<Item> complete(const QString &text, int position, const Scope &scope)
+{
+    const Context ctx = contextAt(text, position);
+    QList<Item> items;
+    if (ctx.kind == Context::None) return items;
+
+    if (ctx.kind == Context::Member) {
+        if (ctx.handlerEvent) {
+            for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i) {
+                Item it;
+                it.label = it.insert = QString::fromUtf8(e->name);
+                it.kind = ItemKind::Event;
+                it.doc = QString::fromUtf8(e->doc);
+                it.runtimeOnly = true;
+                it.detail = e->properties ? QString::fromUtf8(e->properties) : QStringLiteral("event");
+                items << it;
+            }
+        } else if (ctx.base == QLatin1String("store")) {
+            Item get;
+            get.label = QStringLiteral("get");
+            get.insert = QStringLiteral("get()");
+            get.caretBack = 1;
+            get.kind = ItemKind::Method;
+            get.detail = QStringLiteral("(name, [fallback])");
+            get.doc = QObject::tr("Reads a number from the store, or the fallback if there is none. Assign `store.name = value` to write.");
+            get.runtimeOnly = true;
+            items << get;
+        } else {
+            // A known element gives its own members. Anything else, such as `who` or a
+            // variable that holds an element, gives the members that every element has.
+            const QString tag = scope.elements.value(ctx.base);
+            const bool known = !tag.isEmpty();
+            for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i) {
+                if (r->kind != MG_RT_SCHEMA_MEMBER) continue;
+                const QString rt = QString::fromUtf8(r->tag);
+                if (rt != QLatin1String("*") && (!known || rt != tag)) continue;
+                // A member that you can't read is no use on the right of an equals sign.
+                if (!ctx.statementStart && r->access == MG_RT_SCHEMA_WRITE_ONLY) continue;
+                items << memberItem(r);
+            }
+            if (ctx.base == QLatin1String("who")) {
+                Item ch;
+                ch.label = ch.insert = QStringLiteral("choice");
+                ch.kind = ItemKind::Member;
+                ch.detail = QStringLiteral("number · read-only");
+                ch.doc = QObject::tr("In a dialog's handler, the number of the button that the user pressed, or -1 for Esc.");
+                items << ch;
+            }
+            for (size_t i = 0; auto *m = mg_rt_lang_method(i); ++i) items << callItem(m, ItemKind::Method);
+        }
+    } else {
+        const Declared d = declarations(text);
+        for (const QString &v : d.variables) {
+            Item it;
+            it.label = it.insert = v;
+            it.kind = ItemKind::Variable;
+            it.detail = QStringLiteral("variable");
+            items << it;
+        }
+        for (auto it = d.functions.begin(); it != d.functions.end(); ++it) {
+            Item f;
+            f.label = it.key();
+            f.insert = it.key() + QStringLiteral("()");
+            f.caretBack = it.value().isEmpty() ? 0 : 1;
+            f.kind = ItemKind::Function;
+            f.detail = QStringLiteral("(%1)").arg(it.value().join(QStringLiteral(", ")));
+            f.doc = QObject::tr("A function of this script.");
+            items << f;
+        }
+        for (auto it = scope.elements.begin(); it != scope.elements.end(); ++it) {
+            Item e;
+            e.label = e.insert = it.key();
+            e.kind = ItemKind::Element;
+            e.detail = it.value();
+            e.doc = QObject::tr("The %1 with the id “%2”.").arg(it.value(), it.key());
+            items << e;
+        }
+        for (size_t i = 0; auto *k = mg_rt_lang_keyword(i); ++i) {
+            Item it;
+            it.label = it.insert = QString::fromUtf8(k->name);
+            it.kind = ItemKind::Keyword;
+            it.detail = QStringLiteral("keyword");
+            it.doc = QString::fromUtf8(k->doc);
+            it.runtimeOnly = !k->export_ok;
+            items << it;
+        }
+        for (size_t i = 0; auto *f = mg_rt_lang_function(i); ++i) items << callItem(f, ItemKind::Function);
+        for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i) {
+            if (!e->constant) continue;
+            Item it;
+            it.label = it.insert = QString::fromUtf8(e->constant);
+            it.kind = ItemKind::Constant;
+            it.detail = QStringLiteral("event");
+            it.doc = QString::fromUtf8(e->doc);
+            items << it;
+        }
+        Item who;
+        who.label = who.insert = QStringLiteral("who");
+        who.kind = ItemKind::Variable;
+        who.detail = QStringLiteral("handler parameter");
+        who.doc = QObject::tr("In a handler, the element that the event came from.");
+        items << who;
+    }
+
+    // Keep the words that begin with what was typed. A word that only contains it comes after.
+    QList<Item> out;
+    for (const Item &it : items) {
+        const int at = it.label.indexOf(ctx.prefix, 0, Qt::CaseInsensitive);
+        if (ctx.prefix.isEmpty() || at == 0) out << it;
+    }
+    // Drop a word that has the same label as an earlier, more specific one (a variable and a function).
+    QSet<QString> seen;
+    QList<Item> unique;
+    std::stable_sort(out.begin(), out.end(), [&](const Item &a, const Item &b) {
+        const int ra = rank(a, ctx.prefix), rb = rank(b, ctx.prefix);
+        return ra != rb ? ra < rb : a.label.compare(b.label, Qt::CaseInsensitive) < 0;
+    });
+    for (const Item &it : out) {
+        if (seen.contains(it.label)) continue;
+        seen.insert(it.label);
+        unique << it;
+    }
+    // Typing a word in full leaves nothing to complete.
+    if (unique.size() == 1 && unique[0].label == ctx.prefix && unique[0].kind != ItemKind::Function && unique[0].kind != ItemKind::Method) return {};
+    return unique;
+}
+
+// ------------------------------------------------------------------- the call
+
+Call callAt(const QString &text, int position)
+{
+    Call call;
+    position = qBound(0, position, int(text.size()));
+    QString line;
+    int lineStart = 0;
+    if (!codeBefore(text, position, &line, &lineStart)) return call;
+
+    // Walk back on this line for an open parenthesis that has no match yet.
+    int depth = 0, commas = 0;
+    QChar quote;
+    int open = -1;
+    for (int i = int(line.size()) - 1; i >= 0; --i) {
+        const QChar c = line[i];
+        if (!quote.isNull()) {
+            if (c == quote) quote = QChar();
+            continue;
+        }
+        if (c == QLatin1Char('"') || c == QLatin1Char('\'')) quote = c;
+        else if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) ++depth;
+        else if (c == QLatin1Char('[') || c == QLatin1Char('{')) { if (depth == 0) return call; --depth; }
+        else if (c == QLatin1Char('(')) {
+            if (depth == 0) { open = i; break; }
+            --depth;
+        } else if (c == QLatin1Char(',') && depth == 0) ++commas;
+    }
+    if (open < 0) return call;
+    int e = open;
+    while (e > 0 && line[e - 1] == QLatin1Char(' ')) --e;
+    int b = e;
+    while (b > 0 && isPart(line[b - 1])) --b;
+    if (b == e) return call;
+    call.name = line.mid(b, e - b);
+    call.argument = commas;
+
+    int d = b;
+    while (d > 0 && line[d - 1] == QLatin1Char(' ')) --d;
+    const bool method = d > 0 && line[d - 1] == QLatin1Char('.');
+    if (method) {
+        int be = d - 1, bb = be;
+        while (bb > 0 && isPart(line[bb - 1])) --bb;
+        call.base = line.mid(bb, be - bb);
+    }
+    const mg_rt_lang_func_t *f = method ? findMethod(call.name) : findFunction(call.name);
+    if (f) {
+        call.parameters = parameters(f);
+        call.result = kindName(f->result);
+        call.doc = QString::fromUtf8(f->doc);
+        call.runtimeOnly = !f->export_ok;
+        call.valid = true;
+    } else if (!method) {
+        const Declared decl = declarations(text);
+        if (decl.functions.contains(call.name)) {
+            call.parameters = decl.functions.value(call.name);
+            call.doc = QObject::tr("A function of this script.");
+            call.valid = true;
+        }
+    }
+    return call;
+}
+
+QString signatureText(const Call &c)
+{
+    if (!c.valid) return QString();
+    QString s = (c.base.isEmpty() ? QString() : c.base + QLatin1Char('.')) + c.name + QStringLiteral("(") + c.parameters.join(QStringLiteral(", ")) + QStringLiteral(")");
+    if (!c.result.isEmpty()) s += QStringLiteral(" → ") + c.result;
+    return s;
+}
+
+// ------------------------------------------------------------------------ help
+
+Help helpAt(const QString &text, int position, const Scope &scope)
+{
+    Help h;
+    position = qBound(0, position, int(text.size()));
+    int b = position, e = position;
+    while (b > 0 && isPart(text[b - 1])) --b;
+    while (e < text.size() && isPart(text[e])) ++e;
+    if (b == e || !isStart(text[b])) return h;
+    QString line;
+    int lineStart = 0;
+    if (!codeBefore(text, b, &line, &lineStart)) return h;
+    const QString word = text.mid(b, e - b);
+
+    int d = int(line.size());
+    while (d > 0 && line[d - 1] == QLatin1Char(' ')) --d;
+    const bool afterDot = d > 0 && line[d - 1] == QLatin1Char('.');
+    int q = e;
+    while (q < text.size() && text[q] == QLatin1Char(' ')) ++q;
+    const bool call = q < text.size() && text[q] == QLatin1Char('(');
+
+    if (afterDot) {
+        const Context ctx = contextAt(text, e);
+        const QString tag = scope.elements.value(ctx.base);
+        if (call) {
+            if (const auto *m = findMethod(word)) {
+                Call c;
+                c.name = word; c.base = ctx.base; c.valid = true;
+                c.parameters = parameters(m);
+                c.result = kindName(m->result);
+                h.title = signatureText(c);
+                h.doc = QString::fromUtf8(m->doc);
+                if (!m->export_ok) h.doc += QObject::tr(" The static C export doesn't support it.");
+                return h;
+            }
+        }
+        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i) {
+            if (r->kind != MG_RT_SCHEMA_MEMBER || word != QLatin1String(r->name)) continue;
+            const QString rt = QString::fromUtf8(r->tag);
+            if (rt != QLatin1String("*") && !tag.isEmpty() && rt != tag) continue;
+            const Item it = memberItem(r);
+            h.title = ctx.base + QLatin1Char('.') + word + QStringLiteral("  ·  ") + it.detail;
+            h.doc = it.doc;
+            return h;
+        }
+        return h;
+    }
+    if (call) {
+        Call c;
+        c.name = word;
+        if (const auto *f = findFunction(word)) {
+            c.valid = true;
+            c.parameters = parameters(f);
+            c.result = kindName(f->result);
+            h.title = signatureText(c);
+            h.doc = QString::fromUtf8(f->doc);
+            if (!f->export_ok) h.doc += QObject::tr(" The static C export doesn't support it.");
+            return h;
+        }
+        const Declared decl = declarations(text);
+        if (decl.functions.contains(word)) {
+            c.valid = true;
+            c.parameters = decl.functions.value(word);
+            h.title = signatureText(c);
+            h.doc = QObject::tr("A function of this script.");
+            return h;
+        }
+    }
+    for (size_t i = 0; auto *k = mg_rt_lang_keyword(i); ++i)
+        if (word == QLatin1String(k->name)) {
+            h.title = word;
+            h.doc = QString::fromUtf8(k->doc);
+            if (!k->export_ok) h.doc += QObject::tr(" The static C export doesn't support it.");
+            return h;
+        }
+    if (scope.elements.contains(word)) {
+        h.title = QStringLiteral("%1  ·  %2").arg(word, scope.elements.value(word));
+        h.doc = QObject::tr("An element of this screen.");
+        return h;
+    }
+    for (size_t i = 0; auto *ev = mg_rt_lang_event(i); ++i)
+        if (ev->constant && word == QLatin1String(ev->constant)) {
+            h.title = word;
+            h.doc = QString::fromUtf8(ev->doc);
+            return h;
+        }
+    if (declarations(text).variables.contains(word)) {
+        h.title = word;
+        h.doc = QObject::tr("A variable of this script.");
+    }
+    return h;
+}
+
+}  // namespace ScriptIntel

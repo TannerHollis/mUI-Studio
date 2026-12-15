@@ -18,7 +18,9 @@
 #include <QDropEvent>
 #include <cmath>
 #include <functional>
+#include <QPushButton>
 #include <QSignalSpy>
+#include <QUndoStack>
 
 #include "core/Commands.h"
 #include "core/Document.h"
@@ -30,6 +32,8 @@
 
 #include "ui/DesignCanvas.h"
 #include "ui/MainWindow.h"
+#include "ui/ScriptEdit.h"
+#include "ui/ScriptPanel.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
 
@@ -399,6 +403,122 @@ private slots:
             for (const QColor &q : { c.warning, c.success, c.currentLine, c.matchingBracket, c.errorUnderline, c.gutter })
                 QVERIFY(q.isValid());
         }
+    }
+
+    // ---- the script editor
+
+    void editorKeys()
+    {
+        ScriptEdit edit;
+        edit.show();
+        // Typing an opening bracket writes the pair, and typing the closing one steps over it.
+        QTest::keyClicks(&edit, "func f(a, b) {");
+        QCOMPARE(edit.toPlainText(), QString("func f(a, b) {}"));
+        // Return between braces opens an indented line, and puts the brace on its own line.
+        QTest::keyClick(&edit, Qt::Key_Return);
+        QCOMPARE(edit.toPlainText(), QString("func f(a, b) {\n    \n}"));
+        QCOMPARE(edit.textCursor().blockNumber(), 1);
+        QCOMPARE(edit.textCursor().positionInBlock(), 4);
+        // The next line keeps the indent.
+        QTest::keyClicks(&edit, "x = 1");
+        QTest::keyClick(&edit, Qt::Key_Return);
+        QCOMPARE(edit.textCursor().positionInBlock(), 4);
+        // Backspace in the indent goes back one level.
+        QTest::keyClick(&edit, Qt::Key_Backspace);
+        QCOMPARE(edit.textCursor().positionInBlock(), 0);
+        // A closing brace at the start of a line stays at its level.
+        QTest::keyClick(&edit, Qt::Key_Tab);
+        QTest::keyClicks(&edit, "}");
+        QVERIFY(edit.toPlainText().contains("x = 1\n}"));
+
+        // A quote pairs, and steps over its closing quote. A quote after a letter doesn't pair.
+        edit.clear();
+        QTest::keyClicks(&edit, "print \"hi\"");
+        QCOMPARE(edit.toPlainText(), QString("print \"hi\""));
+        edit.clear();
+        QTest::keyClicks(&edit, "don't");
+        QCOMPARE(edit.toPlainText(), QString("don't"));
+
+        // An empty pair goes with one Backspace.
+        edit.clear();
+        QTest::keyClicks(&edit, "(");
+        QCOMPARE(edit.toPlainText(), QString("()"));
+        QTest::keyClick(&edit, Qt::Key_Backspace);
+        QCOMPARE(edit.toPlainText(), QString());
+
+        // Tab on a selection indents each line, and Shift+Tab takes one level back.
+        edit.setPlainText("a\nb\nc");
+        edit.selectAll();
+        QTest::keyClick(&edit, Qt::Key_Tab);
+        QCOMPARE(edit.toPlainText(), QString("    a\n    b\n    c"));
+        QTest::keyClick(&edit, Qt::Key_Backtab);
+        QCOMPARE(edit.toPlainText(), QString("a\nb\nc"));
+
+        // Typing a bracket with a selection wraps it.
+        QTextCursor c = edit.textCursor();
+        c.setPosition(0);
+        c.setPosition(1, QTextCursor::KeepAnchor);
+        edit.setTextCursor(c);
+        QTest::keyClicks(&edit, "(");
+        QCOMPARE(edit.toPlainText(), QString("(a)\nb\nc"));
+    }
+
+    void editorGoesToALine()
+    {
+        ScriptEdit edit;
+        edit.setPlainText("one\ntwo\nthree");
+        edit.goToLine(2);
+        QCOMPARE(edit.textCursor().selectedText(), QString("two"));
+        edit.goToLine(99);
+        QCOMPARE(edit.textCursor().selectedText(), QString("three"));
+    }
+
+    void editorFollowsTheTheme()
+    {
+        ScriptEdit edit;
+        ThemeManager::instance().setMode(Theme::Mode::Dark, false);
+        const QString dark = edit.styleSheet();
+        ThemeManager::instance().setMode(Theme::Mode::Light, false);
+        QVERIFY(edit.styleSheet() != dark);
+        QVERIFY(edit.styleSheet().contains(ThemeManager::instance().colors().editor.name()));
+    }
+
+    // The panel sends each edit to the document's undo stack.
+    void scriptEditsUndoWithTheDocument()
+    {
+        select("a.xml");
+        Document *doc = m_win->m_doc;
+        ScriptPanel *panel = m_win->m_scriptPanel;
+        QVERIFY(!panel->script());                          // a.xml has no script
+        auto *add = panel->findChild<QPushButton *>("addScript");
+        QVERIFY(add);
+        add->click();
+        Node *script = panel->script();
+        QVERIFY(script && script->tag == "script");
+        QCOMPARE(m_win->m_session.selected(), script);
+
+        panel->editor()->setPlainText(QString());
+        QTest::keyClicks(panel->editor(), "var n = 1");
+        QCOMPARE(script->text, QString("var n = 1"));
+        QVERIFY(doc->isModified());
+
+        // Undo takes the text back, in the document and in the editor.
+        const int steps = doc->undo()->count();
+        doc->undo()->undo();                                 // the typing
+        QVERIFY(script->text != QString("var n = 1"));
+        QCOMPARE(panel->editor()->toPlainText(), script->text);
+        doc->undo()->redo();
+        QCOMPARE(script->text, QString("var n = 1"));
+        QCOMPARE(panel->editor()->toPlainText(), QString("var n = 1"));
+        QCOMPARE(doc->undo()->count(), steps);
+
+        // Selecting another element keeps the script on show. Another screen has its own.
+        m_win->m_session.select(doc->root()->children[0]);
+        QCOMPARE(panel->script(), script);
+        select("b.xml");
+        QVERIFY(!panel->script());
+        select("a.xml");
+        QCOMPARE(panel->editor()->toPlainText(), QString("var n = 1"));
     }
 
     // ---- close the window

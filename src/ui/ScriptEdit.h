@@ -1,0 +1,53 @@
+// A code editor for the text of a <script> element: line numbers, the current
+// line, automatic indent, block indent, and brackets and quotes that close
+// themselves. It takes its colors from ThemeManager.
+//
+// Adapted from CodeBlockTextEdit in the LogicElementsUI repository
+// (src/dialogs/CodeBlockTextEdit.h and .cpp). The theme, the precompiled header,
+// and the HDL-specific parts are replaced.
+#pragma once
+
+#include <QPlainTextEdit>
+
+class ScriptEdit : public QPlainTextEdit {
+    Q_OBJECT
+public:
+    explicit ScriptEdit(QWidget *parent = nullptr);
+
+    // Selects line `line`, counting from 1, and scrolls to it.
+    void goToLine(int line);
+
+    // Underlines and highlights extra ranges, such as the lines of errors. They
+    // stay until you call this again.
+    void setMarks(const QList<QTextEdit::ExtraSelection> &marks);
+
+    int gutterWidth() const;
+    void paintGutter(QPaintEvent *event);
+    void gutterPressed(QMouseEvent *event);
+
+    // The spaces in one level of indent.
+    static constexpr int kIndent = 4;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+private slots:
+    void updateGutterWidth();
+    void updateGutter(const QRect &rect, int dy);
+    void refreshSelections();
+    void applyTheme();
+
+private:
+    void handleReturn();
+    void handleTab();
+    void handleBacktab();
+    bool handleBackspace();
+    bool handleClosingBrace();
+    bool handleAutoClose(QKeyEvent *event);
+    bool handleTypeThrough(QKeyEvent *event);
+    int matchingBracket(int position) const;
+
+    QWidget *m_gutter;
+    QList<QTextEdit::ExtraSelection> m_marks;
+};

@@ -36,6 +36,7 @@
 #include "ui/DesignCanvas.h"
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
+#include "ui/ScriptPanel.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
 #include "ui/Theme.h"
@@ -373,6 +374,15 @@ void MainWindow::createDocks()
     addDockWidget(Qt::BottomDockWidgetArea, m_buildDock);
     m_buildDock->hide();
 
+    m_scriptDock = new QDockWidget(tr("Script"), this);
+    m_scriptDock->setObjectName("script");
+    m_scriptPanel = new ScriptPanel(&m_session);
+    m_scriptDock->setWidget(m_scriptPanel);
+    addDockWidget(Qt::BottomDockWidgetArea, m_scriptDock);
+    tabifyDockWidget(m_buildDock, m_scriptDock);
+    m_scriptDock->hide();
+    connect(m_scriptPanel, &ScriptPanel::showRequested, this, [this] { m_scriptDock->show(); m_scriptDock->raise(); });
+
     resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
     resizeDocks({ outlineDock, propsDock }, { 250, 500 }, Qt::Vertical);
     resizeDocks({ toolboxDock, explorerDock }, { 300, 300 }, Qt::Vertical);
@@ -382,6 +392,7 @@ void MainWindow::createDocks()
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), propsDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_buildDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_scriptDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
 }
@@ -1101,4 +1112,10 @@ void MainWindow::selectElement(const QString &id)
         return nullptr;
     };
     if (Node *n = walk(m_doc->root())) m_session.select(n);
+}
+
+void MainWindow::showScript()
+{
+    m_scriptDock->show();
+    m_scriptDock->raise();
 }

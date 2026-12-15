@@ -17,6 +17,7 @@ class Outline;
 class PropertyGrid;
 class ProjectExplorer;
 class BuildPanel;
+class ScriptPanel;
 class QDockWidget;
 class QScrollArea;
 class QMenu;
@@ -31,6 +32,7 @@ public:
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
     void selectElement(const QString &id);           // selects the element with this id in the shown screen
+    void showScript();                                // shows the script dock
     void buildResources();
     void exportCCode();
 
@@ -104,6 +106,8 @@ private:
     ProjectExplorer *m_explorer = nullptr;
     BuildPanel *m_buildPanel = nullptr;
     QDockWidget *m_buildDock = nullptr;
+    QDockWidget *m_scriptDock = nullptr;
+    ScriptPanel *m_scriptPanel = nullptr;
     QString m_screen;                       // the open screen, relative to the project
     QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
     bool m_switching = false;

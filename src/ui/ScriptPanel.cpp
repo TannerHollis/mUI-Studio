@@ -1,0 +1,139 @@
+#include "ui/ScriptPanel.h"
+
+#include <QLabel>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QVBoxLayout>
+
+#include "core/Commands.h"
+#include "core/Document.h"
+#include "core/Session.h"
+#include "ui/ScriptEdit.h"
+#include "ui/ThemeManager.h"
+
+namespace {
+
+Node *firstScript(Node *n)
+{
+    if (n->isElement() && n->tag == QLatin1String("script")) return n;
+    for (Node *c : n->children)
+        if (Node *s = firstScript(c)) return s;
+    return nullptr;
+}
+
+}  // namespace
+
+ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
+{
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    m_title = new QLabel;
+    m_title->setObjectName("scriptTitle");
+    m_title->setContentsMargins(10, 4, 10, 4);
+    layout->addWidget(m_title);
+
+    m_stack = new QStackedWidget;
+    layout->addWidget(m_stack, 1);
+
+    m_edit = new ScriptEdit;
+    m_stack->addWidget(m_edit);
+
+    // What shows when the screen has no script.
+    auto *empty = new QWidget;
+    auto *el = new QVBoxLayout(empty);
+    el->addStretch();
+    auto *note = new QLabel(tr("This screen has no script."));
+    note->setAlignment(Qt::AlignCenter);
+    el->addWidget(note);
+    auto *add = new QPushButton(tr("Add a script"));
+    add->setObjectName("addScript");
+    el->addWidget(add, 0, Qt::AlignCenter);
+    el->addStretch();
+    m_stack->addWidget(empty);
+    connect(add, &QPushButton::clicked, this, &ScriptPanel::addScript);
+
+    connect(m_edit, &QPlainTextEdit::textChanged, this, &ScriptPanel::typed);
+    connect(m_session, &Session::selectionChanged, this, [this](Node *n) {
+        if (n && n->tag == QLatin1String("script") && n->uid != m_uid) emit showRequested();
+        retarget();
+    });
+    connect(m_session, &Session::documentChanged, this, [this] { m_uid = 0; retarget(); });
+    connect(m_session, &Session::structureChanged, this, &ScriptPanel::retarget);
+    // Undo and Redo change the text of the node. Follow it.
+    connect(m_session, &Session::textChanged, this, [this](Node *n) {
+        if (n && n->uid == m_uid && n->text != m_edit->toPlainText()) showText(n->text);
+    });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        m_title->setStyleSheet(QStringLiteral("color: %1;").arg(ThemeManager::instance().colors().textDim.name()));
+    });
+    m_title->setStyleSheet(QStringLiteral("color: %1;").arg(ThemeManager::instance().colors().textDim.name()));
+    retarget();
+}
+
+Node *ScriptPanel::script() const
+{
+    Document *doc = m_session->doc();
+    return (doc && m_uid) ? doc->find(m_uid) : nullptr;
+}
+
+// Chooses which script to show.
+void ScriptPanel::retarget()
+{
+    Document *doc = m_session->doc();
+    Node *shown = nullptr;
+    if (doc) {
+        Node *sel = m_session->selected();
+        if (sel && sel->tag == QLatin1String("script")) shown = sel;
+        else if (Node *keep = script()) shown = keep;
+        else shown = firstScript(doc->root());
+    }
+    if (!shown) {
+        m_uid = 0;
+        m_title->setText(QString());
+        m_stack->setCurrentIndex(1);
+        return;
+    }
+    m_stack->setCurrentIndex(0);
+    m_title->setText(tr("Script  ·  %1").arg(shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"))));
+    if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
+        m_uid = shown->uid;
+        showText(shown->text);
+    }
+}
+
+// Puts text in the editor without sending it back to the document.
+void ScriptPanel::showText(const QString &text)
+{
+    QTextCursor keep = m_edit->textCursor();
+    const int position = keep.position();
+    m_syncing = true;
+    m_edit->setPlainText(text);
+    m_syncing = false;
+    QTextCursor c = m_edit->textCursor();
+    c.setPosition(qMin(position, text.size()));
+    m_edit->setTextCursor(c);
+}
+
+// The user typed. Send the text to the document as one undoable step.
+void ScriptPanel::typed()
+{
+    if (m_syncing) return;
+    Node *n = script();
+    if (!n) return;
+    const QString text = m_edit->toPlainText();
+    if (text == n->text) return;
+    m_session->doc()->undo()->push(new SetTextCommand(m_session->doc(), n, text));
+}
+
+void ScriptPanel::addScript()
+{
+    Document *doc = m_session->doc();
+    if (!doc) return;
+    auto *n = new Node(QStringLiteral("script"));
+    n->attrs.append({ "type", "tinyscript", false });
+    n->cdata = true;
+    doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
+    m_session->select(n);
+}

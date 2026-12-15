@@ -22,9 +22,11 @@ int main(int argc, char **argv)
     QCommandLineOption build("build", "Build the project resources after opening it.");
     QCommandLineOption screen("screen", "Open a screen of the project in a tab. Repeat it for more. The last one shows.", "file");
     QCommandLineOption select("select", "Select the element with this id.", "id");
+    QCommandLineOption script("script", "Show the script editor.");
     parser.addOption(project);
     parser.addOption(screen);
     parser.addOption(select);
+    parser.addOption(script);
     parser.addOption(build);
     parser.addOption(grab);
     parser.addOption(theme);
@@ -41,6 +43,7 @@ int main(int argc, char **argv)
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));
     for (const QString &s : parser.values(screen)) w.openScreen(s);
     if (parser.isSet(select)) w.selectElement(parser.value(select));
+    if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {
         const QString path = parser.value(grab);

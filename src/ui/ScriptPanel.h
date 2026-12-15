@@ -1,0 +1,43 @@
+// Shows the text of a <script> element of the open screen, and sends each edit
+// to the document through its undo stack, so Undo and Redo work as they do for
+// every other change.
+//
+// It shows the selected script. If something else is selected, it shows the
+// script that it showed before, or else the first script of the screen.
+#pragma once
+
+#include <QWidget>
+
+class Node;
+class QLabel;
+class QPushButton;
+class QStackedWidget;
+class ScriptEdit;
+class Session;
+
+class ScriptPanel : public QWidget {
+    Q_OBJECT
+public:
+    explicit ScriptPanel(Session *session, QWidget *parent = nullptr);
+
+    ScriptEdit *editor() const { return m_edit; }
+    // The script on show, or null.
+    Node *script() const;
+
+signals:
+    // The panel wants to be seen, for example because the user selected a script.
+    void showRequested();
+
+private:
+    void retarget();
+    void showText(const QString &text);
+    void typed();
+    void addScript();
+
+    Session *m_session;
+    quint64 m_uid = 0;
+    bool m_syncing = false;
+    QStackedWidget *m_stack;
+    ScriptEdit *m_edit;
+    QLabel *m_title;
+};

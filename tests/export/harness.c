@@ -16,7 +16,36 @@
 #error "BIN_PATH is the .bin file of the external memory."
 #endif
 
-static uint32_t g_frame[MG_PROJECT_WIDTH * MG_PROJECT_HEIGHT];
+static uint32_t g_frame[(MG_STRIDE(MG_PROJECT_WIDTH) * MG_PROJECT_HEIGHT + 3) / 4];
+
+/* Writes the frame as 32-bit ARGB, whatever the format of the display, so that the test reads
+ * every variant the same way. The expansion of the 5 and 6-bit channels is the one that
+ * Studio's canvas uses. */
+static void write_frame(FILE *f)
+{
+    static uint32_t out[MG_PROJECT_WIDTH * MG_PROJECT_HEIGHT];
+    const uint8_t *fb = (const uint8_t *)g_frame;
+    for (int y = 0; y < MG_PROJECT_HEIGHT; y++) {
+        for (int x = 0; x < MG_PROJECT_WIDTH; x++) {
+            uint32_t c = 0;
+#if MG_CFG_FORMAT == MG_FMT_ARGB8888
+            c = ((const uint32_t *)g_frame)[y * MG_PROJECT_WIDTH + x];
+#elif MG_CFG_FORMAT == MG_FMT_RGB565
+            const uint16_t v = ((const uint16_t *)g_frame)[y * MG_PROJECT_WIDTH + x];
+            const uint32_t r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+            c = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+#elif MG_CFG_FORMAT == MG_FMT_MONO1
+            const int on = (fb[y * MG_STRIDE(MG_PROJECT_WIDTH) + x / 8] >> (7 - x % 8)) & 1;
+            c = on ? 0xFFFFFFu : 0u;
+#else
+#error "The harness doesn't know this format."
+#endif
+            out[y * MG_PROJECT_WIDTH + x] = c;
+        }
+    }
+    (void)fb;
+    fwrite(out, sizeof out, 1, f);
+}
 static FILE *g_bin;
 static char g_log[256];
 static int g_choice;
@@ -63,7 +92,7 @@ int main(int argc, char **argv)
     mg_refresh();
     FILE *f = fopen(argv[1], "wb");
     if (!f) return 1;
-    fwrite(g_frame, sizeof g_frame, 1, f);
+    write_frame(f);
     fclose(f);
 
     /* The third screen has a tab view, a keyboard, and an open dialog. */
@@ -72,7 +101,7 @@ int main(int argc, char **argv)
         mg_refresh();
         f = fopen(argv[2], "wb");
         if (!f) return 1;
-        fwrite(g_frame, sizeof g_frame, 1, f);
+        write_frame(f);
         fclose(f);
 
         /* Answer the dialog, once with Esc and once by tapping a button. Its handler runs while
@@ -109,7 +138,7 @@ int main(int argc, char **argv)
     if (argc > 3) {
         f = fopen(argv[3], "wb");
         if (!f) return 1;
-        fwrite(g_frame, sizeof g_frame, 1, f);
+        write_frame(f);
         fclose(f);
     }
     ui_tick(600);

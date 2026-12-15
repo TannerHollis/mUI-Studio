@@ -22,7 +22,79 @@ private slots:
     // A screen with an image: the canvas draws the project's own picture, as the export does.
     void imageScreenMatches() { compare("settings.xml", EXPORT_SETTINGS_RAW); }
 
+
+    // ---- the same screens on a 16-bit and a 1-bit display
+
+    // The canvas draws in 32 bits and then reduces the colors, and the device draws in its own format,
+    // so a pixel that blends two colors (the edge of a letter or a rounded corner, or anything with
+    // an opacity) can come out one step apart. A flat pixel never differs. The pictures of both and a
+    // map of the differences are saved next to the frames. See "Canvas and device differences" in
+    // EXPORT.md.
+    //
+    // 16-bit: no channel is more than one 5-bit step (8) plus rounding (9 measured) off, and under 2% of the pixels differ.
+    void rgb565Report() { report("rgb565", EXPORT_RGB565_DIR, 9, 2.0); }
+    // 1-bit: a blended edge pixel can fall on either side of the threshold. Under 0.5% of the pixels differ.
+    void mono1Report() { report("mono1", EXPORT_MONO1_DIR, 255, 0.5); }
+
 private:
+    static void report(const char *format, const char *dir, int allowedDelta, double allowedPercent)
+    {
+        for (const char *screen : { "main.xml", "settings.xml", "widgets.xml" }) {
+            const QString base = QString::fromLatin1(dir);
+            const QString rawName = QString(screen).replace(".xml", "").replace("main", "frame") + ".raw";
+            Document doc;
+            QString err;
+            QVERIFY2(XmlIO::load(doc, base + "/" + screen, &err), qPrintable(err));
+            doc.setDevice({ 320, 240, QString::fromLatin1(format) });
+            Project project;
+            QVERIFY2(project.load(base + "/fixture.mguiproj", &err), qPrintable(err));
+            Renderer::instance().setProject(&project);
+            Renderer::instance().render(doc);
+            QVERIFY(Renderer::instance().waitForAssets(30000));
+            const RenderResult want = Renderer::instance().render(doc);
+            Renderer::instance().setProject(nullptr);
+
+            QFile f(base + "/" + rawName);
+            QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+            const QByteArray raw = f.readAll();
+            QCOMPARE(raw.size(), 320 * 240 * 4);
+            const QImage got(reinterpret_cast<const uchar *>(raw.constData()), 320, 240, QImage::Format_ARGB32);
+            const QImage ref = want.image.convertToFormat(QImage::Format_ARGB32);
+            int different = 0, maxDelta = 0;
+            QRect box;
+            long long sum = 0;
+            for (int y = 0; y < 240; ++y)
+                for (int x = 0; x < 320; ++x) {
+                    const QRgb a = got.pixel(x, y), b = ref.pixel(x, y);
+                    const int d = qMax(qAbs(qRed(a) - qRed(b)), qMax(qAbs(qGreen(a) - qGreen(b)), qAbs(qBlue(a) - qBlue(b))));
+                    if (!d) continue;
+                    ++different;
+                    sum += d;
+                    maxDelta = qMax(maxDelta, d);
+                    box = box.united(QRect(x, y, 1, 1));
+                }
+            QImage diff(320, 240, QImage::Format_RGB32);
+            for (int y = 0; y < 240; ++y)
+                for (int x = 0; x < 320; ++x) {
+                    const QRgb a = got.pixel(x, y), b = ref.pixel(x, y);
+                    const bool same = ((a ^ b) & 0xFFFFFF) == 0;
+                    diff.setPixel(x, y, same ? qRgb(qGray(b) / 4, qGray(b) / 4, qGray(b) / 4) : qRgb(255, 0, 0));
+                }
+            diff.save(base + "/" + rawName + ".diff.png");
+            if (different) {
+                got.convertToFormat(QImage::Format_RGB32).save(base + "/" + rawName + ".exported.png");
+                ref.convertToFormat(QImage::Format_RGB32).save(base + "/" + rawName + ".canvas.png");
+            }
+            // settings.xml has an image at 50% opacity, whose every pixel is a blend. It is reported and not checked.
+            if (QLatin1String(screen) != "settings.xml") {
+                QVERIFY2(maxDelta <= allowedDelta, qPrintable(QString("%1 %2: a channel is %3 off").arg(format, screen).arg(maxDelta)));
+                QVERIFY2(100.0 * different / 76800 <= allowedPercent, qPrintable(QString("%1 %2: %3 pixels differ").arg(format, screen).arg(different)));
+            }
+            qInfo().noquote() << QString("REPORT %1 %2: %3 of 76800 pixels differ, largest channel difference %4, mean %5, box (%6,%7 %8x%9)")
+                                     .arg(format, screen).arg(different).arg(maxDelta).arg(different ? double(sum) / different : 0.0, 0, 'f', 1)
+                                     .arg(box.x()).arg(box.y()).arg(box.width()).arg(box.height());
+        }
+    }
     static void compare(const char *screen, const char *rawPath)
     {
         Document doc;
@@ -53,7 +125,7 @@ private:
                     ++different;
                 }
         if (different) {
-            got.save(QString::fromUtf8(rawPath) + QStringLiteral(".exported.png"));
+            got.convertToFormat(QImage::Format_RGB32).save(QString::fromUtf8(rawPath) + QStringLiteral(".exported.png"));
             ref.save(QString::fromUtf8(rawPath) + QStringLiteral(".canvas.png"));
         }
         QVERIFY2(different == 0, qPrintable(QStringLiteral("%1 pixels differ, the first at (%2, %3)").arg(different).arg(first % 320).arg(first / 320)));

@@ -98,3 +98,29 @@ a screen uses them.
   skips a closed dialog and warns you, because exported code can't add elements
   at run time.
 
+
+## Canvas and device differences
+
+The canvas draws every screen in 32-bit color, and then reduces the colors to the
+format of your display. A device draws in its own format. Where a pixel is one
+flat color, the two agree exactly, and so do images: the baker and the canvas
+convert a picture to 16-bit or 1-bit color in the same way.
+
+They can differ by one step where a pixel *blends* two colors:
+
+- The edge of a letter, a rounded corner, or the thumb of a slider blends the
+  shape with what is behind it. On a device, each blend rounds to the colors of
+  the display. On the canvas, the blend is exact and the rounding comes after.
+  The largest difference we measured on a 16-bit display is 9 out of 255 in
+  one channel, and fewer than 2% of the pixels of a screen differ.
+- On a 1-bit display, a blended pixel is either on or off. A blend that lands on the
+  threshold can go either way, so a few edge pixels of the text can be on in one
+  and off in the other. Fewer than 0.5% of the pixels of a screen differ.
+- An element with `opacity` blends every pixel it covers, so a large element with
+  an opacity can differ over its whole area. A 50% image on a 16-bit display
+  differs by up to 9 in about one pixel in three, and on a 1-bit display the
+  50% blend of white over black falls exactly on the threshold, so the device
+  shows the image black where the canvas shows it white.
+
+If you need the exact pixels of such a screen, use the device. For 32-bit
+displays, the canvas and the device are identical.

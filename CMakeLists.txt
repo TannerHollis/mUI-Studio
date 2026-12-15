@@ -162,6 +162,7 @@ file(MAKE_DIRECTORY ${EXPORT_DIR})
 foreach(f main.xml settings.xml widgets.xml)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
+set(EXPORT_FORMAT argb8888)
 configure_file(tests/export/fixture.mguiproj.in ${EXPORT_DIR}/fixture.mguiproj @ONLY)
 set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/mgs.c ${EXPORT_C}/config.h)
 add_custom_command(OUTPUT ${EXPORT_FILES}
@@ -194,7 +195,50 @@ endif()
 add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw")
-set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED export_frame)
+
+# The same project for other display formats. The canvas simulates a format by reducing
+# its 32-bit picture, and the device draws in the format itself, so these show where the two
+# differ. Each variant has its own folder, generated code, library, and program.
+function(studio_export_variant tag format)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
+    set(c ${dir}/build/c)
+    file(MAKE_DIRECTORY ${dir})
+    foreach(f main.xml settings.xml widgets.xml)
+        configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
+    endforeach()
+    set(EXPORT_FORMAT ${format})
+    configure_file(tests/export/fixture.mguiproj.in ${dir}/fixture.mguiproj @ONLY)
+    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
+    add_custom_command(OUTPUT ${files}
+        COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+        VERBATIM)
+    add_library(export_mgui_${tag} STATIC ${MGUI_CORE})
+    target_include_directories(export_mgui_${tag} PUBLIC ${ROOT}/include ${c})
+    target_compile_definitions(export_mgui_${tag} PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+    add_custom_target(export_c_${tag} DEPENDS ${files})
+    add_dependencies(export_mgui_${tag} export_c_${tag})
+    add_executable(export_test_${tag} tests/export/harness.c ${files})
+    target_include_directories(export_test_${tag} PRIVATE ${c})
+    target_compile_definitions(export_test_${tag} PRIVATE "BIN_PATH=\"${dir}/build/qspi.bin\"")
+    target_link_libraries(export_test_${tag} PRIVATE export_mgui_${tag})
+    if(MSVC)
+        target_compile_definitions(export_test_${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(export_mgui_${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(export_mgui_${tag} PRIVATE /W3)
+    endif()
+    add_test(NAME export_render_${tag} COMMAND export_test_${tag} ${dir}/frame.raw ${dir}/widgets.raw ${dir}/settings.raw)
+    set_tests_properties(export_render_${tag} PROPERTIES FIXTURES_SETUP export_frame_${tag})
+    set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_DIRS "${tag}=${dir}")
+    set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_FIXTURES export_frame_${tag})
+endfunction()
+
+studio_export_variant(rgb565 rgb565)
+studio_export_variant(mono1 mono1)
+get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
+get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
+target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
+set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VARIANT_FIXTURES}")
 
 # ----------------------------------------------- the main window, driven by a test
 

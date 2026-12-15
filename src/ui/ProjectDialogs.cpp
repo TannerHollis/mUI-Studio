@@ -51,7 +51,7 @@ struct ProjectPropertiesDialog::Ui {
     QLineEdit *name, *output;
     QSpinBox *w, *h;
     QComboBox *format;
-    QCheckBox *swap;
+    QCheckBox *swap, *floatScripts;
     QTableWidget *memories;
 };
 
@@ -142,6 +142,10 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *oh = new QLabel(tr("Relative to the project file. Studio writes the .bin files and assets.h here."));
     oh->setObjectName("dockHint");
     of->addRow(QString(), oh);
+    u->floatScripts = new QCheckBox(tr("Scripts use floating-point numbers"));
+    u->floatScripts->setChecked(project->floatScripts);
+    u->floatScripts->setToolTip(tr("Exported C code does script math with doubles, as the interpreter does. Turn this off for a chip without a floating-point unit. Then numbers are 32-bit integers, and 7 / 2 is 3."));
+    of->addRow(QString(), u->floatScripts);
     tabs->addTab(out, tr("Output"));
     tabs->setCurrentIndex(qBound(0, page, 2));
 
@@ -190,6 +194,7 @@ void ProjectPropertiesDialog::apply()
     m_project->display.swapBytes = u->swap->isChecked() && m_project->display.format == "rgb565";
     m_project->memories = mems;
     m_project->outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
+    m_project->floatScripts = u->floatScripts->isChecked();
     m_project->touch();
     accept();
 }

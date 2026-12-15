@@ -1,5 +1,6 @@
 #include "ui/BuildPanel.h"
 
+#include <QDir>
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QSplitter>
@@ -79,4 +80,21 @@ void BuildPanel::showReport(const ExportReport &r)
     m_log->appendPlainText(r.ok ? tr("\nBuild succeeded. Program each .bin at its base address.")
                                 : tr("\nBuild failed."));
     m_map->setReport(r);
+}
+
+void BuildPanel::showStaticReport(const StaticExportReport &r)
+{
+    m_log->clear();
+    if (!r.outputDir.isEmpty()) m_log->appendPlainText(tr("Exporting C code to %1").arg(QDir::toNativeSeparators(r.outputDir)));
+    for (const QString &f : r.files) m_log->appendPlainText(QStringLiteral("  ") + f);
+    for (const QString &s : r.warnings) m_log->appendPlainText(tr("warning: ") + s);
+    for (const QString &s : r.errors) m_log->appendPlainText(tr("error: ") + s);
+    if (r.ok) {
+        m_log->appendPlainText(tr("\nExport succeeded."));
+        if (!r.hooks.isEmpty() || !r.natives.isEmpty())
+            m_log->appendPlainText(tr("Write the functions in ui_hooks.h before you link."));
+    } else {
+        m_log->appendPlainText(tr("\nExport failed."));
+    }
+    m_map->setReport(ExportReport());
 }

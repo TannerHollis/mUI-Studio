@@ -44,6 +44,7 @@ private slots:
         fill(p, dir);
         p.screens << "main.xml" << "settings.xml";
         p.display.swapBytes = true;
+        p.floatScripts = false;
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
 
@@ -54,6 +55,7 @@ private slots:
         QCOMPARE(q.memories[1].base, 0x90000000u);
         QCOMPARE(q.screens, QStringList({ "main.xml", "settings.xml" }));
         QCOMPARE(q.display.bakerFormat(), QString("rgb565swap"));
+        QVERIFY(!q.floatScripts);
     }
 
     void validationCatchesMistakes()

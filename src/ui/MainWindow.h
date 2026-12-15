@@ -26,6 +26,7 @@ public:
     bool openFile(const QString &path);
     bool openProjectFile(const QString &path);
     void buildResources();
+    void exportCCode();
 
 protected:
     void closeEvent(QCloseEvent *) override;
@@ -100,5 +101,5 @@ private:
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aDevice, *aAbout;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
-    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild;
+    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

@@ -23,7 +23,7 @@ int main(int argc, char **argv)
     QString error;
     if (!project.load(args[0], &error)) { err << "error: " << error << "\n"; return 1; }
     StaticExportOptions options;
-    options.floatScripts = !args.contains(QStringLiteral("--int"));
+    options.floatScripts = project.floatScripts && !args.contains(QStringLiteral("--int"));
     const StaticExportReport r = StaticExporter::run(project, options);
     for (const QString &w : r.warnings) err << "warning: " << w << "\n";
     for (const QString &e : r.errors) err << "error: " << e << "\n";

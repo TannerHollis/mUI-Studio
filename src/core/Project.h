@@ -64,6 +64,7 @@ public:
     QList<Resource> resources;
     QStringList screens;                    // relative to the project file
     QString outputDir = QStringLiteral("build");
+    bool floatScripts = true;               // scripts in exported C use doubles. false: 32-bit integers, for chips without an FPU
 
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.

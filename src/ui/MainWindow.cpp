@@ -30,6 +30,7 @@
 #include "core/XmlIO.h"
 #include "render/Quantizer.h"
 #include "core/Exporter.h"
+#include "core/StaticExporter.h"
 #include "ui/BuildPanel.h"
 #include "ui/DesignCanvas.h"
 #include "ui/ProjectDialogs.h"
@@ -207,6 +208,7 @@ void MainWindow::createActions()
     aAddScreen = act(tr("Add &Existing Screen…"));
     aAddResource = act(tr("Add &Resource…"));
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
+    aExportC = act(tr("Export &C Code"), QKeySequence(Qt::Key_F8));
     connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
     connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
     connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
@@ -215,6 +217,7 @@ void MainWindow::createActions()
     connect(aAddScreen, &QAction::triggered, this, &MainWindow::addExistingScreen);
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
+    connect(aExportC, &QAction::triggered, this, &MainWindow::exportCCode);
 
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
@@ -270,6 +273,7 @@ void MainWindow::createMenus()
     project->addActions({ aNewScreen, aAddScreen, aAddResource });
     project->addSeparator();
     project->addAction(aBuild);
+    project->addAction(aExportC);
     project->addSeparator();
     project->addAction(aProjectProps);
 
@@ -744,7 +748,7 @@ void MainWindow::syncDeviceFromProject()
 void MainWindow::updateProjectActions()
 {
     const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild }) a->setEnabled(open);
+    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC }) a->setEnabled(open);
 }
 
 bool MainWindow::maybeSaveProject()
@@ -907,4 +911,24 @@ void MainWindow::buildResources()
     m_buildPanel->showReport(rep);
     m_buildDock->show();
     statusBar()->showMessage(rep.ok ? tr("Build succeeded") : tr("Build failed"), 6000);
+}
+
+void MainWindow::exportCCode()
+{
+    // The export reads the screens from disk, so save the open one first.
+    if (m_doc.isModified() && !m_doc.path().isEmpty()) {
+        QString error;
+        if (!XmlIO::save(m_doc, m_doc.path(), &error)) {
+            QMessageBox::warning(this, tr("Export C Code"), tr("Couldn't save %1: %2").arg(m_doc.title(), error));
+            return;
+        }
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    StaticExportOptions options;
+    options.floatScripts = m_project.floatScripts;
+    const StaticExportReport rep = StaticExporter::run(m_project, options);
+    QApplication::restoreOverrideCursor();
+    m_buildPanel->showStaticReport(rep);
+    m_buildDock->show();
+    statusBar()->showMessage(rep.ok ? tr("C code exported") : tr("Export failed"), 6000);
 }

@@ -77,6 +77,7 @@ void Project::create(const QString &path, const QString &name)
     resources.clear();
     screens.clear();
     outputDir = QStringLiteral("build");
+    floatScripts = true;
     m_modified = true;
     emit opened();
     emit changed();
@@ -105,6 +106,7 @@ QString Project::toXml(const Project &p)
         o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
                  .arg(m.size).arg(m.align);
+    if (!p.floatScripts) o += QStringLiteral("  <scripts numbers=\"int\"/>\n");
     for (const QString &s : p.screens) o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s));
     for (const Resource &r : p.resources) {
         o += QStringLiteral("  <resource name=\"%1\" kind=\"%2\" src=\"%3\" memory=\"%4\"")
@@ -149,6 +151,7 @@ bool Project::load(const QString &path, QString *error)
     m_path = path;
     m_name = r.root->attr("name");
     outputDir = r.root->attr("output", "build");
+    floatScripts = true;
     display = DisplayConfig();
     memories.clear();
     resources.clear();
@@ -168,6 +171,8 @@ bool Project::load(const QString &path, QString *error)
             m.size = parseNumber(n->attr("size"), 0);
             m.align = qMax<quint32>(1, parseNumber(n->attr("align"), 4));
             memories.append(m);
+        } else if (n->tag == "scripts") {
+            floatScripts = n->attr("numbers", "float") != "int";
         } else if (n->tag == "screen") {
             screens << n->attr("src");
         } else if (n->tag == "resource") {

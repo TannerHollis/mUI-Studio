@@ -5,6 +5,7 @@
 #include <QWidget>
 
 #include "core/Exporter.h"
+#include "core/StaticExporter.h"
 
 class MemoryMapView : public QWidget {
     Q_OBJECT
@@ -25,6 +26,7 @@ class BuildPanel : public QWidget {
 public:
     explicit BuildPanel(QWidget *parent = nullptr);
     void showReport(const ExportReport &report);
+    void showStaticReport(const StaticExportReport &report);
     void clear();
 
 private:

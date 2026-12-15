@@ -1,0 +1,21 @@
+# Regenerates the pictures in studio/docs/images from the built program.
+#
+#   powershell -File studio\docs\screenshots.ps1
+#
+# Run studio\build.bat first. The pictures come from the real window on your desktop,
+# so close other mgui Studio windows, and keep the desktop at 100% scaling for pictures
+# of the same size.
+$root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$exe = Join-Path $root "out\studio\mgui-studio.exe"
+$out = Join-Path $PSScriptRoot "images"
+$project = Join-Path $root "studio\examples\thermostat.mguiproj"
+if (-not (Test-Path $exe)) { throw "Build Studio first: studio\build.bat" }
+Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue      # a real platform, so that text has fonts
+
+function Grab($name, $arguments) {
+    & $exe @arguments --grab (Join-Path $out $name) | Out-Null
+    "{0}: {1} bytes" -f $name, (Get-Item (Join-Path $out $name)).Length
+}
+Grab "window-dark.png"   @("--size", "1440x900", "--project", $project, "--theme", "dark", "--select", "target")
+Grab "window-light.png"  @("--size", "1440x900", "--project", $project, "--theme", "light", "--select", "ok")
+Grab "script-editor.png" @("--size", "1440x900", "--project", $project, "--theme", "dark", "--script")

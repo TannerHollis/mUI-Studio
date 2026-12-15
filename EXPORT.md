@@ -45,7 +45,11 @@ interpreter. A script behaves the same way in C as it does in the runtime.
 
 Studio supports the stable core of the language:
 
-- Integers, strings, and arrays with a length that you write as a number.
+- Integers, strings, and arrays. The length of an array must be a number that
+  you write in the script, as in `array a[8]`. The runtime accepts any
+  expression, as in `array a[n + 1]`, but the export needs the size when it
+  builds, so it stops with the error “An array's length must be a number, so
+  that Studio knows its size.”
 - `var`, `func`, `if`, `elseif`, `else`, `while`, `return`, and `print`.
 - Elements by id, with their members (`status.text = "Ready"`) and the methods
   `show()`, `hide()`, `enable()`, `disable()`, and `animate()`.
@@ -76,6 +80,33 @@ Keep these rules in mind:
 - Text that `begin()` and `print` build, and text that a script reads from an
   element, live in buffers of `MG_SCRIPT_TEXT` bytes (96 by default), as in the
   runtime.
+
+## Layout and styles
+
+The elements `row`, `column`, and `grid` export as flex and grid containers. Each
+child gets its `grow`, `margin`, and `self` values, or its place in the grid, in
+the order that the runtime applies them. `config.h` turns on the layout code only
+when a screen uses it.
+
+The runtime applies `class` attributes and the rules of a `<style>` element when
+it loads a document. C code has no rules, so Studio folds them in when it
+exports: it writes the value of each matching rule into the attributes of the
+element, in the order that the runtime uses (the attribute of the element, then
+the rules of its classes, then the rules of its tag, and later rules win). The
+canvas and the exported code draw the same picture. The exported code has no
+`class` attributes and no style rules.
+
+Two limits come from the runtime: it keeps the last 8 matching rules for an
+element, and it reads 8 declarations from a rule. Studio applies the same limits
+and reports a ninth declaration.
+
+## Find elements in scripts
+
+A script finds the elements of its own screen. `find("id")` for an id that
+belongs to another screen of the project gives nothing in the runtime, and
+Studio reports it in the editor. An id that no screen has is reported too, as a
+problem for the export only, because the runtime allows a script to add elements
+that the exported code can't.
 
 ## Tab views, dialogs, and the keyboard
 
@@ -111,8 +142,8 @@ They can differ by one step where a pixel *blends* two colors:
 - The edge of a letter, a rounded corner, or the thumb of a slider blends the
   shape with what is behind it. On a device, each blend rounds to the colors of
   the display. On the canvas, the blend is exact and the rounding comes after.
-  The largest difference we measured on a 16-bit display is 9 out of 255 in
-  one channel, and fewer than 2% of the pixels of a screen differ.
+  The largest difference that Studio measured on a 16-bit display is 9 out
+  of 255 in one channel, and fewer than 2% of the pixels of a screen differ.
 - On a 1-bit display, a blended pixel is either on or off. A blend that lands on the
   threshold can go either way, so a few edge pixels of the text can be on in one
   and off in the other. Fewer than 0.5% of the pixels of a screen differ.

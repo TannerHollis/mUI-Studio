@@ -16,6 +16,7 @@ func tab_changed(who, ev) { last = who.selected }
 
 func picked(who, ev) {
     last = who.choice
+    call("picked", who.choice)
     after(5, "later")
 }
 

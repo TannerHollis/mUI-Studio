@@ -19,6 +19,7 @@
 static uint32_t g_frame[MG_PROJECT_WIDTH * MG_PROJECT_HEIGHT];
 static FILE *g_bin;
 static char g_log[256];
+static int g_choice;
 
 static void on_log(const char *text)
 {
@@ -27,6 +28,7 @@ static void on_log(const char *text)
 
 void ui_on_on_ok(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; }
 int32_t ui_native_backlight(const char *argument) { return atoi(argument); }
+int32_t ui_native_picked(const char *argument) { g_choice = atoi(argument); return 0; }
 
 void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -73,19 +75,31 @@ int main(int argc, char **argv)
         fwrite(g_frame, sizeof g_frame, 1, f);
         fclose(f);
 
-        /* Answer the dialog with Esc. Its handler runs while the dialog exists. Then the dialog
-         * and every pointer to it are gone, and a script that names it later gets an error
-         * and not a deleted object. */
+        /* Answer the dialog, once with Esc and once by tapping a button. Its handler runs while
+         * the dialog exists and sees the button's number. Then the dialog and every pointer to
+         * it are gone, and a script that names it later gets an error and not a deleted object. */
         mgs_set_log(on_log);
-        if (!ui_widgets_ask || !mg_obj_valid(ui_widgets_ask)) { fprintf(stderr, "the dialog isn't open\n"); return 1; }
-        mg_input_key(MG_KEY_ESC);
-        ui_tick(1);
-        ui_tick(1);
-        mg_refresh();
-        if (ui_widgets_ask) { fprintf(stderr, "the pointer to the closed dialog is still set\n"); return 1; }
-        ui_tick(20);                                   /* the script's timer reads the dialog */
-        if (!strstr(g_log, "no such element")) { fprintf(stderr, "a script read a closed dialog without an error: [%s]\n", g_log); return 1; }
-        mg_refresh();
+        for (int tapped = 0; tapped < 2; ++tapped) {
+            if (tapped && !ui_show("widgets")) return 1;
+            mg_refresh();
+            g_choice = -9;
+            g_log[0] = 0;
+            if (!ui_widgets_ask || !mg_obj_valid(ui_widgets_ask)) { fprintf(stderr, "the dialog isn't open\n"); return 1; }
+            if (tapped) {
+                const mg_rect_t r = mg_obj_screen_rect(ui_widgets_ask);
+                mg_input_pointer((int16_t)(r.x + r.w - 12), (int16_t)(r.y + r.h - 12), true);      /* the last button, "Save" */
+                mg_input_pointer((int16_t)(r.x + r.w - 12), (int16_t)(r.y + r.h - 12), false);
+            } else {
+                mg_input_key(MG_KEY_ESC);
+                ui_tick(1);
+                ui_tick(1);
+            }
+            mg_refresh();
+            if (g_choice != (tapped ? 1 : -1)) { fprintf(stderr, "the handler saw the choice %d\n", g_choice); return 1; }
+            if (ui_widgets_ask) { fprintf(stderr, "the pointer to the closed dialog is still set\n"); return 1; }
+            ui_tick(20);                               /* the script's timer reads the dialog */
+            if (!strstr(g_log, "no such element")) { fprintf(stderr, "a script read a closed dialog without an error: [%s]\n", g_log); return 1; }
+        }
     }
 
     /* The second screen has scripts. It must open and survive a tick. */

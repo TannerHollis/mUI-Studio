@@ -40,6 +40,25 @@ void fill(Project &p, const QTemporaryDir &dir)
 class ProjectTest : public QObject {
     Q_OBJECT
 private slots:
+    // A project in a folder with a space in its name: the baker reads its manifest, so the paths in it need quotes.
+    void exportWorksInAFolderWithASpace()
+    {
+        QTemporaryDir dir;
+        Project seed;
+        fill(seed, dir);
+        const QString sub = dir.filePath("My Project");
+        QVERIFY(QDir().mkpath(sub));
+        Project p;
+        p.create(sub + "/demo.mguiproj", "demo");
+        p.display = seed.display;
+        p.memories = seed.memories;
+        p.resources = seed.resources;
+        const ExportReport rep = Exporter::run(p);
+        QVERIFY2(rep.ok, qPrintable(rep.errors.join("\n")));
+        QVERIFY(QFileInfo(sub + "/build/qspi.bin").size() > 0);
+        QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
+    }
+
     void fileRoundTrip()
     {
         QTemporaryDir dir;

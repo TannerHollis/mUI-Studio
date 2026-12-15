@@ -171,7 +171,7 @@ ExportReport run(const Project &project)
         if (mf.open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream ts(&mf);
             for (const Resource &r : project.resources)
-                if (r.memory == m.name) { ts << r.name << ' ' << baked.value(r.name) << '\n'; ++count; }
+                if (r.memory == m.name) { ts << r.name << " \"" << baked.value(r.name) << "\"\n"; ++count; }
         }
         mf.close();
 

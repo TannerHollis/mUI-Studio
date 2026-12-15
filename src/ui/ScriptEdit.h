@@ -8,6 +8,9 @@
 #pragma once
 
 #include <QPlainTextEdit>
+#include <QSet>
+
+class ScriptHighlighter;
 
 class ScriptEdit : public QPlainTextEdit {
     Q_OBJECT
@@ -21,6 +24,8 @@ public:
     // stay until you call this again.
     void setMarks(const QList<QTextEdit::ExtraSelection> &marks);
 
+    // The ids of the elements on the open screen, so they get a color.
+    void setIds(const QSet<QString> &ids);
     int gutterWidth() const;
     void paintGutter(QPaintEvent *event);
     void gutterPressed(QMouseEvent *event);
@@ -49,5 +54,6 @@ private:
     int matchingBracket(int position) const;
 
     QWidget *m_gutter;
+    ScriptHighlighter *m_highlighter;
     QList<QTextEdit::ExtraSelection> m_marks;
 };

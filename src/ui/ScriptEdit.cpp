@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QTextBlock>
 
+#include "ui/ScriptHighlighter.h"
 #include "ui/ThemeManager.h"
 
 namespace {
@@ -33,7 +34,8 @@ QString indentOf(const QString &line)
 
 }  // namespace
 
-ScriptEdit::ScriptEdit(QWidget *parent) : QPlainTextEdit(parent), m_gutter(new Gutter(this))
+ScriptEdit::ScriptEdit(QWidget *parent)
+    : QPlainTextEdit(parent), m_gutter(new Gutter(this)), m_highlighter(new ScriptHighlighter(document()))
 {
     QFont f;
     f.setFamilies({ "Cascadia Mono", "Consolas", "Menlo", "monospace" });
@@ -399,3 +401,5 @@ bool ScriptEdit::handleClosingBrace()
     setTextCursor(c);
     return true;
 }
+
+void ScriptEdit::setIds(const QSet<QString> &ids) { m_highlighter->setIds(ids); }

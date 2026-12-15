@@ -30,6 +30,7 @@ signals:
 
 private:
     void retarget();
+    void refreshIds();
     void showText(const QString &text);
     void typed();
     void addScript();

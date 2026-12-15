@@ -5,6 +5,7 @@
 #include "core/Document.h"
 #include "core/Schema.h"
 #include "core/XmlIO.h"
+#include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
 extern "C" {
@@ -156,6 +157,44 @@ private slots:
         for (int y = area.top(); y <= area.bottom(); ++y)
             for (int x = area.left(); x <= area.right(); ++x) inside.insert(r.image.pixel(x, y));
         QVERIFY(inside.size() >= 2);
+    }
+
+    // ---- the script highlighter
+
+    static QStringList marked(const QString &line, const QSet<QString> &ids = {})
+    {
+        QStringList out;
+        for (const ScriptSyntax::Span &s : ScriptSyntax::highlightLine(line, ids)) {
+            const char *k[] = { "kw", "fn", "str", "num", "cmt", "el", "mem" };
+            out << QStringLiteral("%1:%2").arg(k[int(s.kind)], line.mid(s.start, s.length));
+        }
+        return out;
+    }
+
+    void highlighterFindsTheKinds()
+    {
+        QCOMPARE(marked("var n = 12"), QStringList({ "kw:var", "num:12" }));
+        QCOMPARE(marked("if x > 0x1F { return 1 }"), QStringList({ "kw:if", "num:0x1F", "kw:return", "num:1" }));
+        QCOMPARE(marked("print \"hi # not a comment\", 'a'"), QStringList({ "kw:print", "str:\"hi # not a comment\"", "str:'a'" }));
+        QCOMPARE(marked("x = 1 # the rest"), QStringList({ "num:1", "cmt:# the rest" }));
+        QCOMPARE(marked("print \"open"), QStringList({ "kw:print", "str:\"open" }));
+    }
+
+    void highlighterKnowsBuiltinsElementsAndMembers()
+    {
+        const QSet<QString> ids = { "bar", "vol" };
+        // A function is a builtin only when it is called, so a variable called `text` stays plain.
+        QCOMPARE(marked("text = text()", ids), QStringList({ "fn:text" }));
+        QCOMPARE(marked("set(bar, \"value\", 5)", ids), QStringList({ "fn:set", "el:bar", "str:\"value\"", "num:5" }));
+        // After a dot: a method that is called is a builtin, and any other word is a member.
+        QCOMPARE(marked("bar.show()", ids), QStringList({ "el:bar", "fn:show" }));
+        QCOMPARE(marked("bar.value = vol.value", ids), QStringList({ "el:bar", "mem:value", "el:vol", "mem:value" }));
+        QCOMPARE(marked("bar.value = vol.show", ids), QStringList({ "el:bar", "mem:value", "el:vol", "mem:show" }));
+        // The event constants, and words that are in no group.
+        QCOMPARE(marked("on bar.change { call(\"f\", CLICK) }", ids), QStringList({ "kw:on", "el:bar", "mem:change", "fn:call", "str:\"f\"", "fn:CLICK" }));
+        QCOMPARE(marked("somethingElse", ids), QStringList());
+        // A name that starts with a keyword is not the keyword.
+        QCOMPARE(marked("variable = 1"), QStringList({ "num:1" }));
     }
 
     void rendererFollowsDeviceChanges()

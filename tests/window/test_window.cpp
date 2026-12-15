@@ -19,6 +19,8 @@
 #include <cmath>
 #include <functional>
 #include <QPushButton>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QSignalSpy>
 #include <QUndoStack>
 
@@ -461,6 +463,24 @@ private slots:
         edit.setTextCursor(c);
         QTest::keyClicks(&edit, "(");
         QCOMPARE(edit.toPlainText(), QString("(a)\nb\nc"));
+    }
+
+    void editorColorsTheScript()
+    {
+        ScriptEdit edit;
+        edit.setIds({ "bar" });
+        edit.setPlainText("var n = 1\nbar.show()");
+        QTextLayout *layout = edit.document()->firstBlock().layout();
+        const auto formats = layout->formats();
+        QVERIFY(!formats.isEmpty());
+        QCOMPARE(formats[0].start, 0);
+        QCOMPARE(formats[0].length, 3);              // `var`
+        QCOMPARE(formats[0].format.foreground().color(), ThemeManager::instance().colors().syntaxKeyword);
+        // The colors follow the theme.
+        ThemeManager::instance().setMode(Theme::Mode::Dark, false);
+        const QColor dark = edit.document()->firstBlock().layout()->formats()[0].format.foreground().color();
+        ThemeManager::instance().setMode(Theme::Mode::Light, false);
+        QVERIFY(edit.document()->firstBlock().layout()->formats()[0].format.foreground().color() != dark);
     }
 
     void editorGoesToALine()

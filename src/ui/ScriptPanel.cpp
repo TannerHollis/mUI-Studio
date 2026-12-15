@@ -1,5 +1,7 @@
 #include "ui/ScriptPanel.h"
 
+#include <functional>
+
 #include <QLabel>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -60,7 +62,9 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
         retarget();
     });
     connect(m_session, &Session::documentChanged, this, [this] { m_uid = 0; retarget(); });
-    connect(m_session, &Session::structureChanged, this, &ScriptPanel::retarget);
+    connect(m_session, &Session::structureChanged, this, [this] { retarget(); refreshIds(); });
+    connect(m_session, &Session::documentChanged, this, &ScriptPanel::refreshIds);
+    connect(m_session, &Session::attrChanged, this, [this](Node *, const QString &name) { if (name == "id") refreshIds(); });
     // Undo and Redo change the text of the node. Follow it.
     connect(m_session, &Session::textChanged, this, [this](Node *n) {
         if (n && n->uid == m_uid && n->text != m_edit->toPlainText()) showText(n->text);
@@ -70,6 +74,7 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
     });
     m_title->setStyleSheet(QStringLiteral("color: %1;").arg(ThemeManager::instance().colors().textDim.name()));
     retarget();
+    refreshIds();
 }
 
 Node *ScriptPanel::script() const
@@ -136,4 +141,19 @@ void ScriptPanel::addScript()
     n->cdata = true;
     doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
     m_session->select(n);
+}
+
+// The ids of every element of the screen.
+void ScriptPanel::refreshIds()
+{
+    QSet<QString> ids;
+    std::function<void(Node *)> walk = [&](Node *n) {
+        if (n->isElement()) {
+            const QString id = n->attr(QStringLiteral("id"));
+            if (!id.isEmpty()) ids.insert(id);
+        }
+        for (Node *c : n->children) walk(c);
+    };
+    if (m_session->doc()) walk(m_session->doc()->root());
+    m_edit->setIds(ids);
 }

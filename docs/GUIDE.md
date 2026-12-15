@@ -168,15 +168,16 @@ function and member.
 ![The script editor, with the script of the thermostat screen](images/script-editor.png)
 
 The editor underlines problems as you type. It reports mistakes in the script
-and the things that the C export can't do yet, such as `bind`. A `find` for an id
+and the things that the C export can't do, such as a template that the script builds at run time. A `find` for an id
 on another screen of the project is reported too, because a script finds only
 the elements of its own screen.
 
-A script can attach a handler with `on`, keep numbers with `store`, and add or
-remove elements with `add`, `append`, `remove`, and `clear`. The C export
-supports all of them. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on),
-[Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store), and
-[Add and remove elements](../EXPORT.md#add-and-remove-elements).
+A script can attach a handler with `on`, keep numbers with `store`, add or
+remove elements with `add`, `append`, `remove`, and `clear`, and keep a member in
+step with an expression with `bind`. The C export supports all of them. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on),
+[Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store),
+[Add and remove elements](../EXPORT.md#add-and-remove-elements), and
+[Keep a member in step with `bind`](../EXPORT.md#keep-a-member-in-step-with-bind).
 
 ## Add fonts and images
 

@@ -12,6 +12,7 @@
 #include "mgs.h"
 #include "ui_port.h"
 #include "events.h"
+#include "binds.h"
 
 /* The screens main-menu and "my screen" are in the project as documents too, so assets.h has a macro for each. The names
  * have a hyphen and a space, and the macros only compile if the exporter made them safe. */
@@ -68,7 +69,7 @@ int32_t ui_native_picked(const char *argument) { g_choice = atoi(argument); retu
 bool ui_store_get(const char *key, int32_t *value) { return ev_store_get(key, value); }
 bool ui_store_set(const char *key, int32_t value) { return ev_store_set(key, value); }
 
-static char g_seen[128];
+static char g_seen[1024];
 int32_t ui_native_seen(const char *argument)
 {
     strncat(g_seen, argument, sizeof g_seen - strlen(g_seen) - 2);
@@ -157,6 +158,12 @@ static int events_allocation_test(void)
     if (!failed || !worked) { fprintf(stderr, "the allocation test saw %d failures and %d successes\n", failed, worked); return 0; }
     return 1;
 }
+
+static void bd_tick(void) { ui_tick(200); }
+static void bd_call(const char *fn) { mgs_dispatch(fn, 0, 0); }
+static mg_obj_t *bd_slider(void) { return ui_binds_sl; }
+
+#include "binds_run.h"
 
 int main(int argc, char **argv)
 {
@@ -276,6 +283,13 @@ int main(int argc, char **argv)
     }
 
     if (!events_allocation_test()) return 1;
+
+    /* The binds screen runs the same steps as the runtime does in twin_binds.c. */
+    g_seen[0] = 0;
+    ev_used = ev_writes = 0;
+    if (!ui_show("binds")) { fprintf(stderr, "ui_show binds failed\n"); return 1; }
+    bd_run();
+    if (strcmp(g_seen, BINDS_EXPECTED)) { fprintf(stderr, "the binds screen reported\n[%s]\nand the test expects\n[%s]\n", g_seen, BINDS_EXPECTED); return 1; }
 
     if (!ui_show("main")) return 1;
     return 0;

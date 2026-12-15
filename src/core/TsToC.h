@@ -49,6 +49,7 @@ struct Result {
     QSet<QString> features;                 // "timers", "anim", "nav", "natives", "on"
     QList<Template> templates;
     QHash<QString, QList<ElementId>> templateIds;   // the ids that templates add, by screen
+    int bindings = 0;                       // the most `bind` statements in one screen
     int onHandlers = 0;                     // the most `on` statements in one screen
 };
 

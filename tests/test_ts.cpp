@@ -51,7 +51,7 @@ private slots:
     void refusesWhatNeedsTheRuntime()
     {
         const struct { const char *script, *word; } cases[] = {
-            { "var s = 1\nbind s = 2", "supported" },
+            { "var t = \"<label/>\"\nappend(\"box\", t)", "supported" },
             // A template that the script builds at run time has no fixed XML to turn into C.
             { "var t = \"<label/>\"\nappend(\"box\", t)", "string that the script writes out" },
             { "var t = \"<label/>\"\nbar.add(t)", "string that the script writes out" },
@@ -62,6 +62,30 @@ private slots:
             QVERIFY2(!r.ok || !*k.word, k.script);
             QVERIFY2(r.errors.join('\n').contains(QString::fromLatin1(k.word)), qPrintable(r.errors.join('\n')));
         }
+    }
+
+    void compilesBind()
+    {
+        const QList<ElementId> ids = { { QStringLiteral("bar"), QStringLiteral("ui_main_bar"), QStringLiteral("slider") },
+                                       { QStringLiteral("lab"), QStringLiteral("ui_main_lab"), QStringLiteral("label") } };
+        const Result r = compile(QStringLiteral("var n = 1\nbind lab.text = bar.value + n\nbind lab.w = bar.value\n"), ids);
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+        QVERIFY(r.features.contains(QStringLiteral("bind")));
+        QCOMPARE(r.bindings, 2);
+        // The first reads a variable, the second doesn't.
+        QVERIFY2(r.code.contains(QStringLiteral("b_main_1, 1)")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("b_main_2, 0)")), qPrintable(r.code));
+    }
+
+    void aBindingSeesNoLocals()
+    {
+        const QList<ElementId> ids = { { QStringLiteral("lab"), QStringLiteral("ui_main_lab"), QStringLiteral("label") } };
+        const Result r = compile(QStringLiteral("func f() {\n    var x = 3\n    bind lab.w = x\n}\n"), ids);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.errors.join('\n').contains(QStringLiteral("local")), qPrintable(r.errors.join('\n')));
+        // The target can be a local, because the statement runs when the script reaches it.
+        const Result t = compile(QStringLiteral("func f() {\n    var t = find(\"lab\")\n    bind t.w = 5\n}\n"), ids);
+        QVERIFY2(t.errors.isEmpty(), qPrintable(t.errors.join('\n')));
     }
 
     void compilesOn()

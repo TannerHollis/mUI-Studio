@@ -848,6 +848,8 @@ private:
             // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
             const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
             c += QStringLiteral("#define MG_SCRIPT_ON %1\n").arg(handlers);
+            const int binds = m_script.features.contains(QStringLiteral("bind")) ? qMin(8, qMax(1, m_script.bindings)) : 0;
+            c += QStringLiteral("#define MG_SCRIPT_BINDS %1\n#define MG_SCRIPT_WATCH %2\n").arg(binds).arg(binds * 3);
             c += QStringLiteral("#define MG_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
             c += QStringLiteral("#define MG_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
         } else {
@@ -1016,7 +1018,7 @@ private:
                                 "void ui_navigate_request(const char *name)\n{\n    if (strlen(name) >= sizeof g_nav) return;\n    strcpy(g_nav, name);\n    g_nav_set = true;\n}\n#endif\n\n");
         c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mg_tick(ms);\n#if UI_SCRIPTS\n    mgs_tick(ms);\n#endif\n"
                             "#if UI_NAV\n    if (g_nav_set) {\n        g_nav_set = false;\n        if (g_nav[0]) {\n            const ui_screen_t *s = ui_find(g_nav);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
-                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n}\n");
+                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    mgs_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n}\n");
         return c;
     }
 

@@ -181,7 +181,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml)
+foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
@@ -190,7 +190,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
 add_library(export_mgui STATIC ${MGUI_CORE})
 target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -227,6 +227,16 @@ if(MSVC)
     target_compile_definitions(export_twin PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME export_twin COMMAND export_twin)
+
+# The same for the binds screen: the runtime's engine against the one in mgs.c, with the steps in binds_run.h.
+add_executable(export_twin_binds tests/export/twin_binds.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
+target_include_directories(export_twin_binds PRIVATE tests/export ${ROOT}/rt/ts)
+target_compile_definitions(export_twin_binds PRIVATE "BINDS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/binds.xml\"")
+target_link_libraries(export_twin_binds PRIVATE studio_mgui)
+if(MSVC)
+    target_compile_definitions(export_twin_binds PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME export_twin_binds COMMAND export_twin_binds)
 target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw" EXPORT_LAYOUT_RAW="${EXPORT_DIR}/layout.raw")
 
 # The same project for other display formats. The canvas simulates a format by reducing
@@ -236,7 +246,7 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml)
+    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml)
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
@@ -244,7 +254,7 @@ function(studio_export_variant tag format)
     set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
         VERBATIM)
     add_library(export_mgui_${tag} STATIC ${MGUI_CORE})
     target_include_directories(export_mgui_${tag} PUBLIC ${ROOT}/include ${c})

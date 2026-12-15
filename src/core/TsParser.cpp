@@ -291,8 +291,19 @@ private:
             s->body = body();
             return s;
         }
-        if (word == "bind")
-            throw Failure{ cur().line, QObject::tr("“%1” isn't supported in exported C code yet.").arg(word), true };
+        if (word == "bind") {
+            ++m_p;
+            s->kind = Stmt::Kind::Bind;
+            auto base = make(Expr::Kind::Name, cur().line);
+            base->text = name();
+            s->target = std::move(base);
+            expectP(".");
+            s->name = name();
+            if (!isOp("=")) fail(QObject::tr("Expected “=”."));
+            ++m_p;
+            s->values.push_back(expr());
+            return s;
+        }
         if (keywords().contains(word)) fail(QObject::tr("Unexpected “%1”.").arg(word));
 
         // A name: an assignment, an array element, a member, or a call.

@@ -125,7 +125,8 @@ public:
         for (const QString &g : m_globalDecls) c += g + QLatin1Char('\n');
         if (!m_globalDecls.isEmpty()) c += QLatin1Char('\n');
         for (const QString &n : m_fnOrder) c += QStringLiteral("static mgs_val f_%1_%2(%3);\n").arg(m_sid, cIdent(n), prototype(m_fns[n].params.size()));
-        c += QLatin1Char('\n') + m_funcCode;
+        for (const QString &b : m_bindFns) c += QStringLiteral("static mgs_val %1(void);\n").arg(b);
+        c += QLatin1Char('\n') + m_funcCode + m_bindCode;
         for (const QString &n : m_fnOrder) {
             const Fn &f = m_fns[n];
             if (f.params.size() > 2) continue;
@@ -161,6 +162,7 @@ public:
     }
 
     int onCount() const { return int(m_ons.size()); }
+    int bindCount() const { return int(m_bindFns.size()); }
     const QList<Template> &templates() const { return m_templates; }
     const QList<ElementId> &templateIds() const { return m_templateIds; }
 
@@ -429,17 +431,27 @@ private:
         const QString &n = e->text;
         if (Sym *l = local(n)) return l->expr;
         auto g = m_globals.find(n);
-        if (g != m_globals.end()) { noteFree(n); return g->expr; }
+        if (g != m_globals.end()) { noteFree(n); noteVar(); return g->expr; }
         if (n == QLatin1String("CLICK")) return QStringLiteral("0");
         if (n == QLatin1String("CHANGE")) return QStringLiteral("1");
         if (n == QLatin1String("SUBMIT")) return QStringLiteral("2");
         if (m_ids.contains(n)) { noteFree(n); return QStringLiteral("mgs_elem(%1)").arg(cString(n)); }
         if (m_fns.contains(n)) { error(e->line, QObject::tr("“%1” is a function. Call it with parentheses.").arg(n)); return QStringLiteral("0"); }
         if (n == QLatin1String("store")) { error(e->line, QObject::tr("“store” needs a key. Write store.name, or store.get(\"key\", default).")); return QStringLiteral("0"); }
+        if (m_inBind) {
+            for (const auto &scope : m_bindOuter)
+                if (scope.contains(n)) {
+                    error(e->line, QObject::tr("A binding sees the global variables and the elements, and not the locals of a function. “%1” is a local.").arg(n));
+                    return QStringLiteral("0");
+                }
+        }
         // Maybe it belongs to a caller. Decide when every function is known.
         m_unresolved.append({ n, e->line, m_ctx, m_src });
         return QStringLiteral("0");
     }
+
+    // A binding that reads a variable runs again after any script code runs.
+    void noteVar() { if (m_inBind) m_bindVars = true; }
 
     void noteFree(const QString &n)
     {
@@ -483,6 +495,7 @@ private:
             if (isStore(e->a.get())) {
                 if (!storeKey(e->text, e->line)) return QStringLiteral("0");
                 m_r.features << QStringLiteral("store");
+                noteVar();
                 return QStringLiteral("mgs_store_get(%1)").arg(cString(e->text));
             }
             return QStringLiteral("mgs_mget(%1, %2)").arg(expr(e->a.get()), cString(e->text));
@@ -497,7 +510,7 @@ private:
         Sym *s = local(n);
         if (!s) {
             auto g = m_globals.find(n);
-            if (g != m_globals.end()) { s = &g.value(); noteFree(n); }
+            if (g != m_globals.end()) { s = &g.value(); noteFree(n); noteVar(); }
         }
         if (!s) { error(line, QObject::tr("“%1” isn't an array.").arg(n)); return nullptr; }
         if (!s->array) { error(line, QObject::tr("“%1” isn't an array. Declare it with “array %1[length]”.").arg(n)); return nullptr; }
@@ -535,6 +548,7 @@ private:
                 return QStringLiteral("0");
             }
             m_r.features << QStringLiteral("store");
+            noteVar();
             auto a = args(e->args);
             return wrap(a.first, QStringLiteral("mgs_store_get_or(%1, %2)").arg(a.second[0], a.second[1]));
         }
@@ -615,6 +629,7 @@ private:
         if (m_ctx == QLatin1String("<init>") && !m_definedHere.contains(n))
             error(e->line, QObject::tr("The function “%1” is defined further down. A script can call a function only after the script has defined it.").arg(n));
         m_calls[m_ctx].insert(n);
+        noteVar();                          // the function may read a variable
         auto a = args(e->args);
         return wrap(a.first, QStringLiteral("f_%1_%2(%3)").arg(m_sid, cIdent(n), a.second.join(QStringLiteral(", "))));
     }
@@ -654,6 +669,7 @@ private:
             const int ev = s->name == QLatin1String("click") ? 0 : s->name == QLatin1String("change") ? 1 : 2;
             return QStringLiteral("%1(void)mgs_on(%2, %3, %4);\n").arg(ind(), expr(s->target.get())).arg(ev).arg(cString(m_onNames.value(s)));
         }
+        case K::Bind: return bindStatement(s);
         case K::ArrayDef: return arrayDef(s);
         case K::ArrayRef: {
             Sym *l = local(s->name);
@@ -699,6 +715,38 @@ private:
         }
         }
         return {};
+    }
+
+    // `bind el.member = expression`. The expression becomes a function that has no locals, because it runs
+    // later, when something that it reads has changed.
+    QString bindStatement(const Ts::Stmt *s)
+    {
+        m_r.features << QStringLiteral("bind");
+        const QString target = expr(s->target.get());
+        const QString fn = QStringLiteral("b_%1_%2").arg(m_sid).arg(m_bindFns.size() + 1);
+        const QString savedCtx = m_ctx;
+        const auto savedScopes = m_scopes;
+        const int savedTemps = m_temps, savedDepth = m_depth;
+        m_bindOuter = m_scopes;
+        m_ctx = QStringLiteral("_0bind%1").arg(m_bindFns.size() + 1);
+        m_scopes.clear();
+        push();
+        m_temps = 0;
+        m_depth = 1;
+        m_inBind = true;
+        m_bindVars = false;
+        const QString body = expr(s->values[0].get());
+        const bool vars = m_bindVars;
+        m_inBind = false;
+        pop();
+        const QString tmp = temps();
+        m_ctx = savedCtx;
+        m_scopes = savedScopes;
+        m_temps = savedTemps;
+        m_depth = savedDepth;
+        m_bindFns << fn;
+        m_bindCode += QStringLiteral("static mgs_val %1(void)\n{\n%2    return %3;\n}\n\n").arg(fn, tmp, body);
+        return QStringLiteral("%1(void)mgs_bind(%2, %3, %4, %5);\n").arg(ind(), target, cString(s->name), fn).arg(vars ? 1 : 0);
     }
 
     QString blockCode(const Ts::Block &b)
@@ -859,6 +907,10 @@ private:
     QStringList m_fnOrder;
     QList<Template> m_templates;
     QList<ElementId> m_templateIds;
+    QStringList m_bindFns;                  // the names of the binding functions
+    QString m_bindCode;                     // their code
+    bool m_inBind = false, m_bindVars = false;
+    QList<QHash<QString, Sym>> m_bindOuter;  // the scopes around a `bind`, to say which local it used
     struct OnItem { const Ts::Stmt *stmt; size_t source; };
     std::vector<OnItem> m_ons;
     QHash<const Ts::Stmt *, QString> m_onNames;
@@ -928,6 +980,7 @@ Result generate(const QList<ScriptSource> &sources, const QStringList &screens, 
     for (auto &s : list) {
         r.functions.insert(s->name(), s->functions());
         r.onHandlers = qMax(r.onHandlers, s->onCount());
+        r.bindings = qMax(r.bindings, s->bindCount());
     }
     r.ok = true;
     return r;

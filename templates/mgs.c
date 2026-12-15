@@ -11,6 +11,7 @@
 static const mgs_script_t *g_script;
 static jmp_buf *g_abort;
 static void (*g_log)(const char *);
+static bool g_failed;                   /* set when a mistake stopped the code that was running */
 
 static char g_line[96];                 /* what print wrote outside begin() */
 static size_t g_line_len;
@@ -36,6 +37,7 @@ static mgs_val soft(const char *message)
 /* A mistake that stops the running script, as it does in the runtime. */
 static mgs_val hard(const char *message)
 {
+    g_failed = true;
     emit(message);
     if (g_abort) longjmp(*g_abort, 1);
     return 0;
@@ -49,6 +51,30 @@ static void run_guarded(void (*fn)(void *), void *arg)
     if (!setjmp(here)) fn(arg);
     g_abort = outer;
 }
+
+/* What the bindings need to hear about. These do nothing when the program has no bindings. */
+#if MG_SCRIPT_BINDS
+static void note_read(mg_obj_t *o);
+static void touch(mg_obj_t *o);
+static void touch_variables(void);
+static void touch_all(void);
+#define NOTE_READ(o) note_read(o)
+#define TOUCH(o) touch(o)
+#define TOUCH_VARIABLES() touch_variables()
+#define TOUCH_ALL() touch_all()
+#if MG_CFG_ANIM
+static void touch_animation(mg_obj_t *o);
+#define TOUCH_ANIMATION(o) touch_animation(o)
+#endif
+#else
+#define NOTE_READ(o) ((void)0)
+#define TOUCH(o) ((void)0)
+#define TOUCH_VARIABLES() ((void)0)
+#define TOUCH_ALL() ((void)0)
+#endif
+#ifndef TOUCH_ANIMATION
+#define TOUCH_ANIMATION(o) ((void)0)
+#endif
 
 /* ------------------------------------------------------------------ strings */
 
@@ -241,7 +267,7 @@ static bool prop_set_str(mg_obj_t *o, const char *n, const char *v)
 }
 
 /* A number that goes to a text property becomes its decimal text. */
-static bool set_prop(mg_obj_t *o, const char *name, mgs_val v)
+static bool set_prop_raw(mg_obj_t *o, const char *name, mgs_val v)
 {
     char number[16];
     const char *text = str_of(v);
@@ -251,6 +277,14 @@ static bool set_prop(mg_obj_t *o, const char *name, mgs_val v)
     return prop_set_str(o, name, number);
 }
 
+/* Writes a member, and tells the bindings that read the element. */
+static bool set_prop(mg_obj_t *o, const char *name, mgs_val v)
+{
+    const bool ok = set_prop_raw(o, name, v);
+    if (ok) TOUCH(o);
+    return ok;
+}
+
 mgs_val mgs_mget(mgs_val h, const char *member)
 {
     int32_t num = 0;
@@ -258,8 +292,9 @@ mgs_val mgs_mget(mgs_val h, const char *member)
     mg_obj_t *o = obj_for(h);
     if (!o) return hard("script: no such element or member");
     switch (prop_get(o, member, &num, &str)) {
-    case P_NUM: return num;
+    case P_NUM: NOTE_READ(o); return num;
     case P_STR:
+        NOTE_READ(o);
         snprintf(g_read, sizeof g_read, "%s", str);
         return (mgs_val)g_read;
     default: return hard("script: no such element or member");
@@ -279,6 +314,7 @@ mgs_val mgs_get(mgs_val h, mgs_val prop)
     const char *str = NULL, *name = str_of(prop);
     mg_obj_t *o = obj_for(h);
     if (!o || !name || prop_get(o, name, &num, &str) != P_NUM) return soft("get: no such element or property");
+    NOTE_READ(o);
     return num;
 }
 
@@ -313,6 +349,7 @@ mgs_val mgs_animate(mgs_val h, mgs_val prop, mgs_val to, mgs_val ms)
     mg_obj_t *o = obj_for(h);
     const char *name = str_of(prop);
     if (!o || !name || !animate_prop(o, name, (int32_t)to, (int32_t)ms, MG_EASE_OUT)) return soft("animate: no such element or property");
+    TOUCH_ANIMATION(o);
     return 1;
 #else
     (void)h; (void)prop; (void)to; (void)ms;
@@ -324,10 +361,10 @@ mgs_val mgs_method(mgs_val h, const char *m, int n, const mgs_val *a)
 {
     mg_obj_t *o = obj_for(h);
     if (!o) return hard("script: no such element or member");
-    if (!strcmp(m, "show") && n == 0) { mg_obj_set_hidden(o, false); return 1; }
-    if (!strcmp(m, "hide") && n == 0) { mg_obj_set_hidden(o, true); return 1; }
-    if (!strcmp(m, "enable") && n == 0) { mg_obj_set_enabled(o, true); return 1; }
-    if (!strcmp(m, "disable") && n == 0) { mg_obj_set_enabled(o, false); return 1; }
+    if (!strcmp(m, "show") && n == 0) { mg_obj_set_hidden(o, false); TOUCH(o); return 1; }
+    if (!strcmp(m, "hide") && n == 0) { mg_obj_set_hidden(o, true); TOUCH(o); return 1; }
+    if (!strcmp(m, "enable") && n == 0) { mg_obj_set_enabled(o, true); TOUCH(o); return 1; }
+    if (!strcmp(m, "disable") && n == 0) { mg_obj_set_enabled(o, false); TOUCH(o); return 1; }
 #if MG_CFG_ANIM
     if (!strcmp(m, "animate") && (n == 3 || n == 4)) {
         const char *prop = str_of(a[0]);
@@ -345,7 +382,9 @@ mgs_val mgs_method(mgs_val h, const char *m, int n, const mgs_val *a)
 #endif
             else return soft("animate: unknown easing");
         }
-        return (prop && animate_prop(o, prop, (int32_t)a[1], (int32_t)a[2], e)) ? 1 : soft("animate: no such element or property");
+        if (!prop || !animate_prop(o, prop, (int32_t)a[1], (int32_t)a[2], e)) return soft("animate: no such element or property");
+        TOUCH_ANIMATION(o);
+        return 1;
     }
 #endif
     return hard("script: no such method");
@@ -479,6 +518,7 @@ static void call_entry(const mgs_entry_t *e, mgs_val a, mgs_val b)
     c.a = a;
     c.b = b;
     run_guarded(call_thunk, &c);
+    TOUCH_VARIABLES();                  /* a variable may have changed, even when the code failed */
 }
 
 static void init_thunk(void *p)
@@ -489,6 +529,9 @@ static void init_thunk(void *p)
 
 #if MG_SCRIPT_ON
 static void on_reset(void);
+#endif
+#if MG_SCRIPT_BINDS
+static void bind_reset(void);
 #endif
 
 void mgs_load(const mgs_script_t *script)
@@ -503,7 +546,11 @@ void mgs_load(const mgs_script_t *script)
 #if MG_SCRIPT_ON
     on_reset();
 #endif
+#if MG_SCRIPT_BINDS
+    bind_reset();                       /* a change of screen drops the bindings */
+#endif
     if (script && script->init) run_guarded(init_thunk, NULL);
+    TOUCH_VARIABLES();
 }
 
 void mgs_dispatch(const char *function, mgs_val element, mgs_val event)
@@ -601,6 +648,10 @@ mgs_val mgs_on(mgs_val element, int event, const char *function) { (void)element
 /* Forgets an element and everything under it, before it goes: the script's ids, and the records
  * of `on`. A runtime that deletes an element forgets its ids too, and a new element can take the
  * same memory, so a pointer that stays would name the wrong element. */
+#if MG_SCRIPT_BINDS
+static void bind_forget(mg_obj_t *o);
+#endif
+
 static void forget(mg_obj_t *o)
 {
     for (mg_obj_t *c = o->child; c; c = c->next) forget(c);
@@ -610,6 +661,9 @@ static void forget(mg_obj_t *o)
 #if MG_SCRIPT_ON
     for (int i = 0; i < g_on_used; i++)
         if (g_on[i].obj == o) memset(&g_on[i], 0, sizeof g_on[i]);
+#endif
+#if MG_SCRIPT_BINDS
+    bind_forget(o);
 #endif
 }
 
@@ -643,6 +697,7 @@ mgs_val mgs_remove(mgs_val element)
     if (!removable(o)) return 0;
     forget(o);
     mg_obj_delete(o);
+    TOUCH_ALL();
     return 1;
 }
 
@@ -655,6 +710,7 @@ mgs_val mgs_clear(mgs_val element)
         forget(c);
         mg_obj_delete(c);
     }
+    TOUCH_ALL();
     return 0;
 }
 #else
@@ -662,6 +718,233 @@ mgs_val mgs_add(mgs_val element, mgs_template_t build) { (void)element; (void)bu
 mgs_val mgs_append(mgs_val id, mgs_template_t build) { (void)id; (void)build; return soft("append: adding elements is turned off in config.h"); }
 mgs_val mgs_remove(mgs_val element) { (void)element; return soft("remove: removing elements is turned off in config.h"); }
 mgs_val mgs_clear(mgs_val element) { (void)element; return soft("clear: removing elements is turned off in config.h"); }
+#endif
+
+/* ------------------------------------------------------------------ bindings
+ * `bind box.w = slider.value * 2` keeps the expression as a function. While the function runs, the
+ * engine records the elements that it reads. An element counts as changed when the user changes it, when
+ * a script writes one of its members, and when C code calls mg_rt_changed(). Every variable counts as
+ * changed after script code runs. A changed element marks the bindings that read it, and mgs_bind_run()
+ * runs the marked ones in slot order, round after round, until nothing is marked. It stops after
+ * MG_SCRIPT_BIND_PASSES rounds and drops the rest. A number is written when it changes. A string is written
+ * when it differs from the member's text. This is the runtime's engine (rt/ts/mg_rt_ts.c) in C. */
+
+#if MG_SCRIPT_BINDS
+#define MG_SCRIPT_BIND_DEPS 3           /* the elements that one expression can read */
+#define MG_SCRIPT_BIND_PASSES 8
+
+typedef struct {
+    mg_obj_t *dst;
+    const char *member;
+    mgs_bindfn_t fn;
+    mgs_val last;
+    mg_obj_t *dep[MG_SCRIPT_BIND_DEPS];
+    uint8_t ndep;
+    bool primed, vars;
+} bind_t;
+static bind_t g_bind[MG_SCRIPT_BINDS];
+static uint16_t g_pending;              /* a bit for each binding that must run */
+static uint16_t g_animating;            /* a bit for each binding that waits for an animation */
+static bind_t *g_rec;                   /* the binding that is being evaluated */
+static bool g_rec_full;
+
+#if MG_SCRIPT_WATCH
+/* An element has one callback. A watch keeps the callback that was there, runs it first, and then tells
+ * the bindings when the user changed the element. */
+typedef struct { mg_obj_t *obj; mg_event_cb_t prev; void *prev_user; } watch_t;
+static watch_t g_watch[MG_SCRIPT_WATCH];
+
+static void watch_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)
+{
+    const watch_t *w = (const watch_t *)user;
+    if (w->prev) w->prev(obj, ev, w->prev_user);
+    if (ev == MG_EV_CHANGED) touch(obj);
+}
+
+static void watch(mg_obj_t *o)
+{
+    watch_t *free_slot = NULL;
+    for (int i = 0; i < MG_SCRIPT_WATCH; i++) {
+        if (g_watch[i].obj == o) return;
+        if (!g_watch[i].obj && !free_slot) free_slot = &g_watch[i];
+    }
+    if (!free_slot) return;                         /* the user's changes won't reach this binding, as in the runtime when it can't watch */
+    free_slot->obj = o;
+    free_slot->prev = o->cb;
+    free_slot->prev_user = o->user;
+    mg_obj_set_callback(o, watch_dispatch, free_slot);
+}
+#endif
+
+static void bind_reset(void)
+{
+    memset(g_bind, 0, sizeof g_bind);
+#if MG_SCRIPT_WATCH
+    memset(g_watch, 0, sizeof g_watch);
+#endif
+    g_pending = g_animating = 0;
+    g_rec = NULL;
+}
+
+/* Remembers that the expression being evaluated reads an element. */
+static void note_read(mg_obj_t *o)
+{
+    if (!g_rec) return;
+    for (uint8_t i = 0; i < g_rec->ndep; i++)
+        if (g_rec->dep[i] == o) return;
+    if (g_rec->ndep >= MG_SCRIPT_BIND_DEPS) { g_rec_full = true; return; }
+    g_rec->dep[g_rec->ndep++] = o;
+#if MG_SCRIPT_WATCH
+    watch(o);
+#endif
+}
+
+static void bind_drop(bind_t *b, const char *why)
+{
+    b->dst = NULL;
+    emit(why);
+}
+
+/* Sets the bit of each binding that reads `o` in `mask`. */
+static void mark_readers(mg_obj_t *o, uint16_t *mask)
+{
+    for (int i = 0; i < MG_SCRIPT_BINDS; i++)
+        for (uint8_t d = 0; g_bind[i].dst && d < g_bind[i].ndep; d++)
+            if (g_bind[i].dep[d] == o) *mask |= (uint16_t)(1u << i);
+}
+
+static void touch(mg_obj_t *o)
+{
+    if (o) mark_readers(o, &g_pending);
+    else touch_all();
+}
+
+static void touch_variables(void)
+{
+    for (int i = 0; i < MG_SCRIPT_BINDS; i++)
+        if (g_bind[i].dst && g_bind[i].vars) g_pending |= (uint16_t)(1u << i);
+}
+
+/* Something changed that nothing can see, or an element went. A binding whose element is gone is
+ * dropped, and every other binding runs again. */
+static void touch_all(void)
+{
+    for (int i = 0; i < MG_SCRIPT_BINDS; i++) {
+        bind_t *b = &g_bind[i];
+        bool gone = b->dst && !mg_obj_valid(b->dst);
+        for (uint8_t d = 0; b->dst && d < b->ndep; d++)
+            if (!mg_obj_valid(b->dep[d])) gone = true;
+        if (gone) bind_drop(b, "bind: dropped");
+        else if (b->dst) g_pending |= (uint16_t)(1u << i);
+    }
+}
+
+/* A script is about to delete `o`. The bindings that use it go at once, so that a new element that takes
+ * its memory, or its id, doesn't inherit them. */
+static void bind_forget(mg_obj_t *o)
+{
+    for (int i = 0; i < MG_SCRIPT_BINDS; i++) {
+        bind_t *b = &g_bind[i];
+        bool uses = b->dst == o;
+        for (uint8_t d = 0; b->dst && d < b->ndep; d++)
+            if (b->dep[d] == o) uses = true;
+        if (uses && b->dst) bind_drop(b, "bind: dropped");
+    }
+#if MG_SCRIPT_WATCH
+    for (int i = 0; i < MG_SCRIPT_WATCH; i++)
+        if (g_watch[i].obj == o) memset(&g_watch[i], 0, sizeof g_watch[i]);
+#endif
+}
+
+#if MG_CFG_ANIM
+/* A script animated an element, so the bindings that read it run when it stops. */
+static void touch_animation(mg_obj_t *o) { mark_readers(o, &g_animating); }
+#endif
+
+typedef struct { mgs_bindfn_t fn; mgs_val value; } eval_t;
+static void eval_thunk(void *p)
+{
+    eval_t *e = (eval_t *)p;
+    e->value = e->fn();
+}
+
+static void bind_update(bind_t *b)
+{
+    eval_t e;
+    int32_t num;
+    const char *text, *cur = NULL;
+    mg_obj_t *o = b->dst;
+    if (!o || !mg_obj_valid(o)) { bind_drop(b, "bind: dropped"); return; }
+    b->ndep = 0;
+    g_rec = b;
+    g_rec_full = false;
+    g_failed = false;
+    e.fn = b->fn;
+    e.value = 0;
+    run_guarded(eval_thunk, &e);
+    g_rec = NULL;
+    if (g_failed) { bind_drop(b, "bind: dropped"); return; }
+    if (g_rec_full) { bind_drop(b, "bind: too many sources"); return; }
+    text = str_of(e.value);
+    if (text) {
+        if (prop_get(o, b->member, &num, &cur) != P_STR || strcmp(cur, text)) (void)set_prop(o, b->member, e.value);
+    } else if (!b->primed || e.value != b->last) {
+        (void)set_prop(o, b->member, e.value);
+        b->last = e.value;
+        b->primed = true;
+    }
+}
+
+mgs_val mgs_bind(mgs_val element, const char *member, mgs_bindfn_t expression, int reads_variables)
+{
+    mg_obj_t *o = obj_for(element);
+    bind_t *slot = NULL;
+    if (!o) return hard("script: no such element or member");
+    for (int i = 0; i < MG_SCRIPT_BINDS; i++) {
+        if (g_bind[i].dst == o && !strcmp(g_bind[i].member, member)) { slot = &g_bind[i]; break; }     /* bind again */
+        if (!g_bind[i].dst && !slot) slot = &g_bind[i];
+    }
+    if (!slot) return hard("bind: no free binding");
+    memset(slot, 0, sizeof *slot);
+    slot->dst = o;
+    slot->member = member;
+    slot->fn = expression;
+    slot->vars = reads_variables != 0;
+    bind_update(slot);
+    return slot->dst ? 0 : hard("script: no such element or member");
+}
+
+void mgs_bind_run(void)
+{
+#if MG_CFG_ANIM
+    for (int i = 0; g_animating && i < MG_SCRIPT_BINDS; i++) {
+        bool busy = false;
+        if (!(g_animating & (1u << i))) continue;
+        for (uint8_t d = 0; d < g_bind[i].ndep; d++)
+            if (mg_anim_running(g_bind[i].dep[d])) busy = true;
+        if (!busy) { g_animating &= (uint16_t)~(1u << i); g_pending |= (uint16_t)(1u << i); }
+    }
+#endif
+    for (int pass = 0; g_pending && pass < MG_SCRIPT_BIND_PASSES; pass++) {
+        const uint16_t run = g_pending;
+        g_pending = 0;
+        for (int i = 0; i < MG_SCRIPT_BINDS; i++)
+            if ((run & (1u << i)) && g_bind[i].dst) bind_update(&g_bind[i]);
+    }
+    for (int i = 0; g_pending && i < MG_SCRIPT_BINDS; i++)
+        if ((g_pending & (1u << i)) && g_bind[i].dst) bind_drop(&g_bind[i], "bind: loop dropped");
+    g_pending = 0;
+}
+
+void mg_rt_changed(mg_obj_t *obj) { touch(obj); }
+#else
+mgs_val mgs_bind(mgs_val element, const char *member, mgs_bindfn_t expression, int reads_variables)
+{
+    (void)element; (void)member; (void)expression; (void)reads_variables;
+    return hard("bind: bindings are turned off in config.h");
+}
+void mgs_bind_run(void) {}
+void mg_rt_changed(mg_obj_t *obj) { (void)obj; }
 #endif
 
 /* -------------------------------------------------------------- navigation */

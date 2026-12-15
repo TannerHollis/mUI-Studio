@@ -51,7 +51,8 @@ struct Stmt {
     // Return:    `return values[0]`
     // Func:      `func name(params) {body}`
     // On:        `on target.name {body}`. `params` holds `who` and `event`, as for a function.
-    enum class Kind { Var, Assign, ArrayDef, ArrayRef, Expr, MemberSet, If, While, Print, Return, Func, On };
+    // Bind:      `bind target.name = values[0]`. The expression stays a tree, so that Studio can turn it into a function.
+    enum class Kind { Var, Assign, ArrayDef, ArrayRef, Expr, MemberSet, If, While, Print, Return, Func, On, Bind };
     Kind kind = Kind::Expr;
     int line = 0;
     QString name;

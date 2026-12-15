@@ -30,6 +30,12 @@
 #ifndef MG_SCRIPT_STORE
 #define MG_SCRIPT_STORE 0       /* 1 when scripts use `store`. You then write ui_store_get() and ui_store_set(). */
 #endif
+#ifndef MG_SCRIPT_BINDS
+#define MG_SCRIPT_BINDS 0       /* The number of bindings that can be live at once. 0 leaves `bind` out. */
+#endif
+#ifndef MG_SCRIPT_WATCH
+#define MG_SCRIPT_WATCH 0       /* The number of elements that bindings watch for changes from the user. */
+#endif
 #ifndef MG_SCRIPT_DYN
 #define MG_SCRIPT_DYN 0         /* 1 when scripts use add(), append(), remove(), or clear(). 0 leaves them out. */
 #endif
@@ -76,6 +82,10 @@ mgs_val mgs_add(mgs_val element, mgs_template_t build);              /* `element
 mgs_val mgs_append(mgs_val id, mgs_template_t build);                /* `append("id", "<xml>")` */
 mgs_val mgs_remove(mgs_val element);                                 /* `remove(element)` and `element.remove()` */
 mgs_val mgs_clear(mgs_val element);                                  /* `element.clear()` */
+/* bind: `bind el.member = expression` keeps the expression in a function, and calls it again when something it
+ * reads changes. `reads_variables` is 1 when the expression reads a variable, an array, the store, or calls a function. */
+typedef mgs_val (*mgs_bindfn_t)(void);
+mgs_val mgs_bind(mgs_val element, const char *member, mgs_bindfn_t expression, int reads_variables);
 mgs_val mgs_on(mgs_val element, int event, const char *function);   /* `on element.event {...}` */
 mgs_val mgs_store_get(const char *key);                          /* store.key */
 mgs_val mgs_store_set(const char *key, mgs_val value);              /* store.key = value */
@@ -112,6 +122,14 @@ void mgs_dispatch(const char *function, mgs_val element, mgs_val event);
 
 /* Call once per loop with the milliseconds since the last call. */
 void mgs_tick(uint32_t ms);
+
+/* Runs the bindings that something marked. ui_tick() calls it after the timers and a change of screen. */
+void mgs_bind_run(void);
+
+/* Tells the bindings that `obj` changed. NULL means that anything may have changed. Call it after C code sets a value that a binding
+ * reads, because the library's setters are quiet. Call it with NULL after C code changes the store or removes an element. It has the
+ * name and the meaning that it has in the runtime, so the same firmware code works with both. */
+void mg_rt_changed(mg_obj_t *obj);
 
 /* Asks ui.c to open a screen, or go back when the name is empty. ui.c defines it. */
 void ui_navigate_request(const char *name);

@@ -227,11 +227,6 @@ private slots:
 
     void checkMarksWhatTheCExportRefuses()
     {
-        // The parser stops at `bind`, so it gets its own script.
-        const auto o = ScriptCheck::check("var n = 1\nbind bar.value = n\n", { "bar" });
-        QCOMPARE(o.size(), 1);
-        QCOMPARE(o[0].line, 2);
-        QVERIFY(o[0].exportOnly);
         const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nappend(\"bar\", 5)\n", { "bar" });
         QVERIFY(!p.isEmpty());
         for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
@@ -240,20 +235,16 @@ private slots:
 
     void checkGoesOnAfterBind()
     {
-        // The statements after a `bind` are still checked.
-        const auto a = ScriptCheck::check("var n = 1\nbind bar.value = n\nnothing()\nother()", { "bar" });
+        // The statements after one that the export refuses are still checked.
+        const auto a = ScriptCheck::check("var n = 1\nappend(\"bar\", 5)\nnothing()\nother()", { "bar" });
         QCOMPARE(a.size(), 3);
         QCOMPARE(a[0].line, 2);
         QVERIFY(a[0].exportOnly);
         QCOMPARE(a[1].line, 3);
         QVERIFY(!a[1].exportOnly);
         QCOMPARE(a[2].line, 4);
-        const auto b = ScriptCheck::check("bind bar.value = n\nvar m = (\nnothing()", { "bar" });
-        QVERIFY(b.size() >= 2);
-        QCOMPARE(b[0].line, 1);
-        QVERIFY(b[0].exportOnly);
-        QCOMPARE(b[1].line, 2);                       // a syntax error after a bind
-        QVERIFY(!b[1].exportOnly);
+        // `bind` is part of the language, and the export supports it.
+        QVERIFY(ScriptCheck::check("var n = 1\nbind bar.value = n\n", { "bar" }).isEmpty());
         // `append` is checked in the code, and so it also goes on.
         const auto s = ScriptCheck::check("append(\"bar\", 5)\nnothing()", { "bar" });
         QCOMPARE(s.size(), 2);
@@ -262,7 +253,7 @@ private slots:
         // The export still refuses them.
         TsToC::ScriptSource src;
         src.screen = "s";
-        src.text = "bind bar.value = 1";
+        src.text = "append(\"bar\", 5)";
         QVERIFY(!TsToC::generate({ src }, { "s" }, { { "s", { { "bar", "bar" } } } }).ok);
         // Two syntax errors in one script are both reported, and the check stops there.
         const auto two = ScriptCheck::check("var a = (\nvar b = 1\nvar c = (", {});

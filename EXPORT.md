@@ -66,8 +66,10 @@ Studio supports the stable core of the language:
 - Elements that a script adds and removes, with `add`, `append`, `remove`, and
   `clear`. See [Add and remove elements](#add-and-remove-elements).
 
-Studio reports anything else with the file and line. `bind` isn't supported in
-C yet, because it watches elements at run time.
+- Members that follow an expression, with `bind`. See [Keep a member in step
+  with `bind`](#keep-a-member-in-step-with-bind).
+
+Studio reports anything else with the file and line.
 
 Keep these rules in mind:
 
@@ -187,14 +189,73 @@ the script writes out. Keep these rules in mind:
   pointers back, and gives 0. `append` also writes "append: the XML or the parent is wrong" to the log.
 - `remove` forgets the ids and the `on` handlers of the element and of everything in it.
   The pointers that you keep in your own C code aren't cleared, so clear them
-  yourself. A handle that a script kept in a variable can point to a new element
-  after the old one goes, so don't use a handle after you remove its element.
+  yourself. A deleted element's memory can belong to a new element later, so
+  don't keep an element in a variable across a `remove()`. The runtime has the
+  same rule.
 - A screen's root can't be removed. `remove` gives 0 for it.
 
 Programs that don't use these functions set `MG_SCRIPT_DYN` to 0 in `config.h`.
 The support code is 104 bytes of flash on a Cortex-M0+ with GCC 13 at `-Os`, and it
 uses no RAM. Each template is a function of its own: 96 to 228 bytes for templates
 of one to three elements.
+
+### Keep a member in step with `bind`
+
+`bind lab.text = slider.value * 2 + n` keeps a member true. The generated code
+evaluates the expression when the binding is made, and again when something that
+the expression reads changes. It writes the result only when it changed.
+
+```
+bind progress.value = slider.value
+bind panel.w = slider.value * 2 + width
+bind total.text = store.count
+```
+
+The generated code follows the runtime's engine, so a binding runs again when:
+
+- The user changes an element that it reads. The element sends a change event,
+  and the element's own `onchange` handler runs first.
+- A script writes a member of an element that it reads, with `el.member = v`,
+  `set()`, `show()`, `hide()`, `enable()`, or `disable()`.
+- Script code ran, and the expression reads a variable, an array, the `store`,
+  or calls a function. Any script code counts: the statements outside a function, a
+  handler, an `on` body, and a timer function. It counts even when the code fails.
+- Your C code calls `mg_rt_changed(obj)`. The library's setters, such as
+  `mg_slider_set()`, are quiet, so call it after you set a value that a binding
+  reads. Call `mg_rt_changed(NULL)` after C code changes the store or removes an
+  element.
+- An animation that a script started on an element that it reads ends. A binding
+  doesn't follow an animation frame by frame.
+
+The work happens in `ui_tick()`, after the timers and a change of screen. A binding
+that writes an element marks the bindings that read it, and they run in the next round.
+The rounds repeat until nothing is marked, up to 8 in one tick. Then the bindings
+that are still marked are dropped, and the log says "bind: loop dropped". Two
+bindings that settle on one answer, such as `bind a.x = b.y` and `bind b.y = a.x`, do.
+
+Keep these rules in mind:
+
+- A binding sees the global variables and the elements, not the locals of a function.
+  Studio reports a local when it builds. The target of `bind` can be a local.
+- A binding reads at most 3 different elements. If it reads more, the generated
+  code drops it, logs "bind: too many sources", and stops the script. The runtime does
+  the same.
+- Binding the same member again replaces the binding.
+- A binding whose element is gone is dropped, and the log says "bind: dropped". A script
+  that removes an element drops its bindings at once, so a new element with the same id
+  doesn't inherit them. After C code removes an element, call `mg_rt_changed(NULL)`.
+- A change of screen drops all the bindings.
+- `MG_SCRIPT_BINDS` is the number of bindings that can be live. Studio sets it to the
+  number of `bind` statements in the screen with the most, and at most 8, as in the
+  runtime. `MG_SCRIPT_WATCH` is the number of elements that the user's changes reach
+  (3 for each binding). It costs 12 bytes each. An element that doesn't fit works, except
+  that a change from the user doesn't run the binding.
+- `mg_rt_changed()` has the same name and meaning as in the runtime, so the same firmware
+  code works with both.
+
+Programs without a `bind` set `MG_SCRIPT_BINDS` to 0 in `config.h`. On a Cortex-M0+ with
+GCC 13 at `-Os`, the engine is about 1,340 bytes of flash and 560 bytes of RAM for 8
+bindings and 24 watched elements. Each binding is also a small function.
 
 ## Layout and styles
 

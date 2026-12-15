@@ -8,6 +8,9 @@
 # here, for a 32-bit display, and doesn't depend on the other CMake projects.
 cmake_minimum_required(VERSION 3.21)
 project(mgui_studio VERSION 0.1.0 LANGUAGES C CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 17)
@@ -95,7 +98,26 @@ target_link_libraries(studio_core PUBLIC Qt6::Widgets studio_mgui)
 # The headers are listed so that AUTOMOC sees header-only classes such as Session.
 file(GLOB UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h)
 add_dependencies(studio_core studio_bake)
-add_executable(mgui-studio WIN32 src/main.cpp ${UI_SOURCES} resources/studio.qrc)
+# The icon's drawings are the only source. A small program renders the .ico from them, so the file in the build
+# folder is never out of step. Only Windows has a program icon in the file itself.
+add_executable(studio_mkicon tools/mkicon.cpp)
+target_include_directories(studio_mkicon PRIVATE src)
+target_link_libraries(studio_mkicon PRIVATE Qt6::Gui Qt6::Svg)
+studio_deploy(studio_mkicon)
+set(STUDIO_ICO ${CMAKE_CURRENT_BINARY_DIR}/mgui-studio.ico)
+add_custom_command(OUTPUT ${STUDIO_ICO}
+    COMMAND ${STUDIO_RUN} QT_QPA_PLATFORM=offscreen $<TARGET_FILE:studio_mkicon>
+            ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/mgui-studio.svg ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/mgui-studio-small.svg ${STUDIO_ICO}
+    DEPENDS studio_mkicon resources/icon/mgui-studio.svg resources/icon/mgui-studio-small.svg VERBATIM)
+add_custom_target(studio_icon DEPENDS ${STUDIO_ICO})
+set(STUDIO_RC "")
+if(WIN32)
+    configure_file(resources/studio.rc.in ${CMAKE_CURRENT_BINARY_DIR}/studio.rc @ONLY)
+    set(STUDIO_RC ${CMAKE_CURRENT_BINARY_DIR}/studio.rc)
+endif()
+
+add_executable(mgui-studio WIN32 src/main.cpp ${UI_SOURCES} resources/studio.qrc ${STUDIO_RC})
+add_dependencies(mgui-studio studio_icon)
 target_link_libraries(mgui-studio PRIVATE studio_core Qt6::Svg)
 if(MSVC)
     target_compile_options(studio_core PRIVATE /W4 /permissive- /utf-8)
@@ -246,6 +268,10 @@ set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VA
 # and not of a library. It runs on Qt's offscreen platform, so no window shows.
 add_executable(test_window tests/window/test_window.cpp ${UI_SOURCES} resources/studio.qrc)
 add_dependencies(test_window studio_bake)
+if(WIN32)
+    add_dependencies(test_window studio_icon)
+    target_compile_definitions(test_window PRIVATE STUDIO_ICO_FILE="${STUDIO_ICO}")
+endif()
 target_compile_definitions(test_window PRIVATE MGUI_ROOT_DIR="${ROOT}")
 target_link_libraries(test_window PRIVATE studio_core Qt6::Test Qt6::Svg)
 if(MSVC)

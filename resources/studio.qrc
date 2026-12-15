@@ -19,12 +19,20 @@
     <file>icons/panel.svg</file>
     <file>icons/paste.svg</file>
     <file>icons/progress.svg</file>
+    <file>icons/column.svg</file>
+    <file>icons/grid.svg</file>
     <file>icons/redo.svg</file>
+    <file>icons/row.svg</file>
+    <file>icons/script.svg</file>
     <file>icons/save.svg</file>
     <file>icons/separator.svg</file>
     <file>icons/slider.svg</file>
+    <file>icons/style.svg</file>
+    <file>icons/tab.svg</file>
     <file>icons/textfield.svg</file>
     <file>icons/toggle.svg</file>
     <file>icons/undo.svg</file>
+    <file>icon/mgui-studio.svg</file>
+    <file>icon/mgui-studio-small.svg</file>
   </qresource>
 </RCC>

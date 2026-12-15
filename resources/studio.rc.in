@@ -1,0 +1,2 @@
+// The icon of the program file, for the Explorer and the taskbar. CMake fills in the path.
+IDI_APPICON ICON "@STUDIO_ICO@"

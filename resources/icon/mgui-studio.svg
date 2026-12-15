@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>mgui Studio</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1c20"/>
+      <stop offset="1" stop-color="#101114"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d4047"/>
+      <stop offset="1" stop-color="#25272c"/>
+    </linearGradient>
+  </defs>
+  <!-- Tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <!-- Traces running off the chip -->
+  <g stroke="#e8553a" stroke-opacity="0.4" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M92 44V28M140 44V28"/>
+    <path d="M116 44V34H100"/>
+    <path d="M44 92H28M44 140H28"/>
+    <path d="M44 116H34V100"/>
+    <path d="M212 92H228M212 116H222V132"/>
+    <path d="M92 212V228M140 212V222H156"/>
+  </g>
+  <!-- Pins -->
+  <g fill="#b9b3a5">
+    <rect x="87" y="44" width="10" height="24" rx="3"/><rect x="111" y="44" width="10" height="24" rx="3"/>
+    <rect x="135" y="44" width="10" height="24" rx="3"/><rect x="159" y="44" width="10" height="24" rx="3"/>
+    <rect x="87" y="188" width="10" height="24" rx="3"/><rect x="111" y="188" width="10" height="24" rx="3"/>
+    <rect x="135" y="188" width="10" height="24" rx="3"/><rect x="159" y="188" width="10" height="24" rx="3"/>
+    <rect x="44" y="87" width="24" height="10" rx="3"/><rect x="44" y="111" width="24" height="10" rx="3"/>
+    <rect x="44" y="135" width="24" height="10" rx="3"/><rect x="44" y="159" width="24" height="10" rx="3"/>
+    <rect x="188" y="87" width="24" height="10" rx="3"/><rect x="188" y="111" width="24" height="10" rx="3"/>
+    <rect x="188" y="135" width="24" height="10" rx="3"/><rect x="188" y="159" width="24" height="10" rx="3"/>
+  </g>
+  <!-- Chip body -->
+  <rect x="64" y="64" width="128" height="128" rx="18" fill="url(#chip)" stroke="#b9b3a5" stroke-width="5"/>
+  <!-- Screen with a tiny UI -->
+  <rect x="80" y="80" width="96" height="96" rx="9" fill="#0d0e10" stroke="#e8553a" stroke-opacity="0.5" stroke-width="2"/>
+  <rect x="90" y="90" width="36" height="16" rx="8" fill="#e8553a"/>
+  <circle cx="118" cy="98" r="6" fill="#ede8dc"/>
+  <rect x="90" y="119" width="76" height="7" rx="3.5" fill="#3d4047"/>
+  <rect x="90" y="119" width="46" height="7" rx="3.5" fill="#e8553a"/>
+  <circle cx="136" cy="122.5" r="8" fill="#ede8dc"/>
+  <rect x="90" y="142" width="50" height="22" rx="6" fill="#e8553a"/>
+  <rect x="148" y="148" width="18" height="10" rx="5" fill="#3d4047"/>
+</svg>

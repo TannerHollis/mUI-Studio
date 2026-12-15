@@ -56,6 +56,7 @@
 #include "ui/ScriptFindBar.h"
 #include "ui/ScriptPanel.h"
 #include "ui/StylePanel.h"
+#include "ui/AppIcon.h"
 #include "core/Schema.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
@@ -1006,6 +1007,85 @@ private slots:
         // A new rule shows in the list at once.
         m_win->m_doc->setText(byId("b")->parent->children[0], ".hot { bg: red } .warm { bg: orange }");
         QCOMPARE(model->stringList(), QStringList({ "hot", "warm" }));
+    }
+
+    // ---- the icon
+
+    void theIconLoadsAtEverySize()
+    {
+        const QString full = ":/icon/mgui-studio.svg", simple = ":/icon/mgui-studio-small.svg";
+        QImage previous;
+        for (int s : AppIcon::sizes()) {
+            const QImage img = AppIcon::render(full, simple, s);
+            QCOMPARE(img.size(), QSize(s, s));
+            QCOMPARE(qAlpha(img.pixel(0, 0)), 0);                       // a margin outside the tile
+            QCOMPARE(qAlpha(img.pixel(s / 2, s / 2)), 255);
+            // The vermilion accent is on show, even at 16 pixels.
+            int accent = 0;
+            for (int y = 0; y < s; ++y)
+                for (int x = 0; x < s; ++x) {
+                    const QRgb c = img.pixel(x, y);
+                    if (qRed(c) > 140 && qRed(c) > qGreen(c) + 50 && qRed(c) > qBlue(c) + 50) ++accent;
+                }
+            QVERIFY2(accent >= qMax(3, s * s / 100), qPrintable(QString("size %1: %2 accent pixels").arg(s).arg(accent)));
+            QVERIFY(!QIcon(QPixmap::fromImage(img)).isNull());
+            previous = img;
+        }
+        // The simple drawing is its own file, so the small sizes aren't the large one shrunk.
+        QVERIFY(AppIcon::render(simple, simple, 32) != AppIcon::render(full, full, 32));
+        // The window icon has each size.
+        const QList<QSize> got = AppIcon::icon().availableSizes();
+        QCOMPARE(got.size(), AppIcon::sizes().size());
+    }
+
+    void theIconReadsOnTheLightAndTheDarkTheme()
+    {
+        for (Theme::Mode mode : { Theme::Mode::Light, Theme::Mode::Dark }) {
+            ThemeManager::instance().setMode(mode, false);
+            const QColor ground = Theme::colors().window;
+            for (int s : { 16, 24, 32, 48 }) {
+                const QImage img = AppIcon::render(":/icon/mgui-studio.svg", ":/icon/mgui-studio-small.svg", s);
+                int differs = 0, drawn = 0;
+                for (int y = 0; y < s; ++y)
+                    for (int x = 0; x < s; ++x) {
+                        const QRgb c = img.pixel(x, y);
+                        if (qAlpha(c) < 200) continue;
+                        ++drawn;
+                        const int d = qMax(qAbs(qRed(c) - ground.red()), qMax(qAbs(qGreen(c) - ground.green()), qAbs(qBlue(c) - ground.blue())));
+                        if (d > 50) ++differs;
+                    }
+                // Most of the tile stands out from a light window. On a dark one the tile is close to the window, so the
+                // chip, its pins, and the accent have to carry it.
+                const int need = mode == Theme::Mode::Light ? drawn * 9 / 10 : drawn / 10;
+                QVERIFY2(differs >= need, qPrintable(QString("%1 theme, size %2: %3 of %4 pixels stand out")
+                                                         .arg(mode == Theme::Mode::Light ? "light" : "dark").arg(s).arg(differs).arg(drawn)));
+            }
+        }
+    }
+
+    void theProgramFileGetsAnIconWithEverySize()
+    {
+#ifdef STUDIO_ICO_FILE
+        QFile f(STUDIO_ICO_FILE);
+        QVERIFY2(f.open(QIODevice::ReadOnly), "the build didn't make the .ico");
+        const QByteArray b = f.readAll();
+        QVERIFY(b.size() > 6);
+        auto u16 = [&](int at) { return quint16(quint8(b[at]) | (quint8(b[at + 1]) << 8)); };
+        QCOMPARE(int(u16(2)), 1);                                       // an icon
+        QCOMPARE(int(u16(4)), int(AppIcon::sizes().size()));
+        for (int i = 0; i < AppIcon::sizes().size(); ++i) {
+            const int s = AppIcon::sizes()[i];
+            QCOMPARE(int(quint8(b[6 + 16 * i])), s >= 256 ? 0 : s);     // 0 stands for 256
+            const int size = int(u16(6 + 16 * i + 8)) | (int(u16(6 + 16 * i + 10)) << 16), at = int(u16(6 + 16 * i + 12)) | (int(u16(6 + 16 * i + 14)) << 16);
+            QImage png;
+            QVERIFY(png.loadFromData(b.mid(at, size), "PNG"));
+            QCOMPARE(png.width(), s);
+            // The frame is what the window gets.
+            QCOMPARE(png, AppIcon::render(":/icon/mgui-studio.svg", ":/icon/mgui-studio-small.svg", s).convertToFormat(png.format()));
+        }
+#else
+        QSKIP("The .ico is only made on Windows.");
+#endif
     }
 
     void hoverHelp()

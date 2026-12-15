@@ -40,6 +40,7 @@
 #include "ui/StylePanel.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
+#include "ui/AppIcon.h"
 #include "ui/Theme.h"
 #include "ui/ThemeManager.h"
 #include "ui/Toolbox.h"
@@ -901,9 +902,13 @@ void MainWindow::showPalette()
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(this, tr("About mgui Studio"),
+    QMessageBox box(this);
+    box.setWindowTitle(tr("About mgui Studio"));
+    box.setIconPixmap(AppIcon::icon().pixmap(64, 64));
+    box.setText(
                        tr("<b>mgui Studio</b><br>A visual editor for mgui user interfaces.<br><br>"
                           "The design surface draws with the same library that runs on your device."));
+    box.exec();
 }
 
 // ------------------------------------------------------------------- projects

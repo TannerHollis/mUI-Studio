@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QTimer>
 
+#include "ui/AppIcon.h"
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
 #include "ui/ThemeManager.h"
@@ -12,6 +13,7 @@ int main(int argc, char **argv)
     QApplication::setOrganizationName("mgui");
     QApplication::setApplicationName("mgui Studio");
     QApplication::setApplicationVersion("0.1.0");
+    QApplication::setWindowIcon(AppIcon::icon());
 
     QCommandLineParser parser;
     parser.addHelpOption();

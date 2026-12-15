@@ -1,0 +1,778 @@
+#include "core/StaticExporter.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QRegularExpression>
+#include <QSet>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "core/Document.h"
+#include "core/ElkToC.h"
+#include "core/Exporter.h"
+#include "core/XmlIO.h"
+
+namespace StaticExporter {
+namespace {
+
+struct Screen {
+    QString name;               // the file name without the extension
+    QString file;
+    Document doc;
+};
+
+QString ident(const QString &s)
+{
+    QString out;
+    for (QChar c : s) out += (c.unicode() < 128 && (c.isLetterOrNumber() || c == '_')) ? c : QLatin1Char('_');
+    if (out.isEmpty() || out[0].isDigit()) out.prepend(QLatin1Char('_'));
+    return out;
+}
+
+QString cString(const QString &s)
+{
+    QString out = QStringLiteral("\"");
+    for (char ch : s.toUtf8()) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (c == '"') out += QStringLiteral("\\\"");
+        else if (c == '\\') out += QStringLiteral("\\\\");
+        else if (c == '?') out += QStringLiteral("\\?");
+        else if (c >= 32 && c < 127) out += QChar(c);
+        else out += QStringLiteral("\\%1").arg(int(c), 3, 8, QLatin1Char('0'));
+    }
+    return out + QLatin1Char('"');
+}
+
+bool parseInt(const QString &s, int *out)
+{
+    static const QRegularExpression re(QStringLiteral("^-?[0-9]{1,7}$"));
+    if (!re.match(s).hasMatch()) return false;
+    const int v = s.toInt();
+    if (v > 1000000 || v < -1000000) return false;
+    *out = v;
+    return true;
+}
+
+bool parseColor(const QString &s, quint32 *out)
+{
+    if (s.startsWith(QLatin1Char('#'))) {
+        bool ok = false;
+        const QString h = s.mid(1);
+        const quint32 v = h.toUInt(&ok, 16);
+        if (!ok) return false;
+        if (h.size() == 6) { *out = v & 0xFFFFFF; return true; }
+        if (h.size() == 3) { *out = ((((v >> 8) & 15) * 17) << 16) | ((((v >> 4) & 15) * 17) << 8) | ((v & 15) * 17); return true; }
+        return false;
+    }
+    static const QHash<QString, quint32> names = {
+        { "black", 0x000000 }, { "white", 0xFFFFFF }, { "red", 0xD32F2F }, { "green", 0x388E3C }, { "blue", 0x1976D2 },
+        { "yellow", 0xFBC02D }, { "orange", 0xF57C00 }, { "purple", 0x7B1FA2 }, { "gray", 0x808080 }, { "grey", 0x808080 },
+        { "cyan", 0x00ACC1 }, { "magenta", 0xC2185B } };
+    auto it = names.find(s);
+    if (it == names.end()) return false;
+    *out = it.value();
+    return true;
+}
+
+// What a bare, true, 1 or yes attribute means to the runtime.
+bool parseBool(const Node *n, const QString &name, bool fallback)
+{
+    const Attr *a = n->find(name);
+    if (!a) return fallback;
+    const QString &v = a->value;
+    if (v.isEmpty() || v == QLatin1String("true") || v == QLatin1String("1") || v == QLatin1String("yes")) return true;
+    if (v == QLatin1String("false") || v == QLatin1String("0") || v == QLatin1String("no")) return false;
+    return fallback;
+}
+
+int attrInt(const Node *n, const QString &name, int fallback)
+{
+    int v;
+    return n->has(name) && parseInt(n->attr(name), &v) ? v : fallback;
+}
+
+QString hex(quint32 v) { return QString::asprintf("0x%06X", v); }
+
+bool writeText(const QString &path, const QString &text)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    f.write(text.toUtf8());
+    return true;
+}
+
+QString readTemplate(const QString &name)
+{
+    // Next to the program when installed, or in the source tree when built here.
+    const QStringList dirs = { QCoreApplication::applicationDirPath() + QStringLiteral("/templates"), QStringLiteral(STUDIO_TEMPLATE_DIR) };
+    for (const QString &d : dirs) {
+        QFile f(QDir(d).filePath(name));
+        if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.readAll());
+    }
+    return {};
+}
+
+// What the screens use, which decides what config.h turns on.
+struct Usage {
+    QSet<QString> tags;
+    bool style = false, border = false, shadow = false, opacity = false;
+};
+
+struct ScreenCode {
+    QString name, sid;
+    QString tables;             // handler tables, before the create function
+    QString body;               // the statements of the create function
+    QStringList globals;        // declarations of the id pointers, and the style blocks
+    QStringList publicIds;      // the id pointers that ui.h declares
+    QStringList ids;            // the ids, in order
+    int count = 0;              // the number of elements
+};
+
+class Builder {
+public:
+    Builder(const Project &p, const StaticExportOptions &o, StaticExportReport &r) : m_p(p), m_o(o), m_r(r) {}
+
+    void run()
+    {
+        if (!m_p.isOpen()) { m_r.errors << QObject::tr("Open a project first."); return; }
+        m_r.outputDir = QDir(m_p.resolve(m_p.outputDir)).filePath(QStringLiteral("c"));
+        if (m_p.screens.isEmpty()) { m_r.errors << QObject::tr("The project has no screens."); return; }
+        if (!loadScreens()) return;
+        for (const Resource &res : m_p.resources) m_res.insert(res.name, &res);
+
+        collectScripts();
+        if (!m_r.errors.isEmpty()) return;
+        if (!generateScripts()) return;
+
+        for (const auto &s : m_screens) buildScreen(*s);
+        if (!m_r.errors.isEmpty()) return;
+
+        if (m_o.exportAssets) {
+            const ExportReport er = Exporter::run(m_p);
+            for (const QString &e : er.errors) m_r.errors << e;
+            for (const QString &w : er.warnings) m_r.warnings << w;
+            if (!er.ok) return;
+            m_assets = er.assets;
+            m_assetsHeader = er.headerPath;
+        }
+        if (!writeAll()) return;
+        m_r.ok = m_r.errors.isEmpty();
+    }
+
+private:
+    // ---- loading
+
+    bool loadScreens()
+    {
+        QSet<QString> names;
+        for (const QString &rel : m_p.screens) {
+            auto s = std::make_unique<Screen>();
+            s->file = m_p.resolve(rel);
+            s->name = QFileInfo(s->file).completeBaseName();
+            QString err;
+            if (!XmlIO::load(s->doc, s->file, &err)) { m_r.errors << QStringLiteral("%1: %2").arg(rel, err); continue; }
+            if (names.contains(ident(s->name))) { m_r.errors << QObject::tr("Two screens are named “%1”.").arg(s->name); continue; }
+            names.insert(ident(s->name));
+            m_screens.push_back(std::move(s));
+        }
+        return m_r.errors.isEmpty();
+    }
+
+    // ---- scripts
+
+    void collectScripts()
+    {
+        for (const auto &s : m_screens) {
+            std::function<void(const Node *)> walk = [&](const Node *n) {
+                for (const Node *c : n->children) {
+                    if (!c->isElement()) continue;
+                    if (c->tag == QLatin1String("script")) {
+                        const QString type = c->attr(QStringLiteral("type"));
+                        if (!type.isEmpty() && type != QLatin1String("javascript") && type != QLatin1String("js") && type != QLatin1String("text/javascript"))
+                            m_r.errors << QObject::tr("%1: A script has type “%2”. Only Elk (JavaScript) is supported.").arg(s->name, type);
+                        ElkToC::ScriptSource src;
+                        src.screen = s->name;
+                        src.text = c->text;
+                        src.file = QFileInfo(s->file).fileName();
+                        m_scripts.append(src);
+                    } else {
+                        walk(c);
+                    }
+                }
+            };
+            walk(s->doc.root());
+        }
+    }
+
+    bool generateScripts()
+    {
+        if (m_scripts.isEmpty()) return true;
+        QStringList names;
+        for (const auto &s : m_screens) names << s->name;
+        m_script = ElkToC::generate(m_scripts, names, m_o.floatScripts);
+        for (const QString &e : m_script.errors) m_r.errors << e;
+        for (const QString &w : m_script.warnings) m_r.warnings << w;
+        m_hasScripts = m_script.ok;
+        m_r.natives = m_script.natives;
+        return m_script.ok;
+    }
+
+    // ---- one screen's widgets
+
+    QString fontRef(const QString &value)
+    {
+        auto it = m_res.find(value);
+        if (it == m_res.end() || (*it)->kind != Resource::Kind::Font) {
+            m_r.errors << QObject::tr("%1: “%2” isn't a font resource.").arg(m_cur, value);
+            return {};
+        }
+        m_usedRes.insert(value);
+        return QStringLiteral("&ui_font_%1").arg(ident(value));
+    }
+
+    // A position or size: a number, or a percentage of the parent's extent.
+    static QString dim(const QString &v, const QString &parentExtent, const QString &fallback)
+    {
+        if (v.isEmpty()) return fallback;
+        int n;
+        if (v.endsWith(QLatin1Char('%'))) {
+            return parseInt(v.chopped(1), &n) ? QStringLiteral("(%1 * %2 / 100)").arg(parentExtent).arg(n) : fallback;
+        }
+        return parseInt(v, &n) ? QString::number(n) : fallback;
+    }
+
+    void buildScreen(Screen &s)
+    {
+        m_cur = s.name;
+        ScreenCode sc;
+        sc.name = s.name;
+        sc.sid = ident(s.name);
+        const Node *root = s.doc.root();
+        if (!root || root->tag != QLatin1String("mgui")) {
+            m_r.errors << QObject::tr("%1: The root element must be <mgui>.").arg(s.name);
+            return;
+        }
+        QSet<QString> seen;
+        int counter = 0;
+
+        std::function<void(const Node *, const QString &)> visit = [&](const Node *n, const QString &parent) {
+            const QString v = QStringLiteral("o%1").arg(++counter);
+            const int serial = counter;
+            const QString tag = n->tag;
+            m_usage.tags.insert(tag);
+            QString &c = sc.body;
+            auto L = [&](const QString &line) { c += QStringLiteral("    ") + line + QLatin1Char('\n'); };
+            bool fitText = false;
+            const bool isRoot = tag == QLatin1String("mgui");
+
+            if (isRoot) {
+                L(QStringLiteral("%1 = mg_obj_new(%2, &mg_plain_class, sizeof(mg_obj_t));").arg(v, parent));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mg_obj_set_size(%1, mg_obj_screen_rect(%2).w, mg_obj_screen_rect(%2).h);").arg(v, parent));
+                L(QStringLiteral("ui_%1_root = %2;").arg(sc.sid, v));
+            } else if (tag == QLatin1String("panel")) {
+                L(QStringLiteral("%1 = mg_panel_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("label")) {
+                L(QStringLiteral("%1 = mg_label_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                const QString al = n->attr(QStringLiteral("align")), wr = n->attr(QStringLiteral("wrap"));
+                if (!al.isEmpty()) L(QStringLiteral("mg_label_set_align(%1, %2);").arg(v, al == QLatin1String("center") ? "MG_TEXT_CENTER" : al == QLatin1String("right") ? "MG_TEXT_RIGHT" : "MG_TEXT_LEFT"));
+                if (!wr.isEmpty()) L(QStringLiteral("mg_label_set_wrap(%1, %2);").arg(v, wr == QLatin1String("words") ? "MG_WRAP_WORDS" : wr == QLatin1String("ellipsis") ? "MG_WRAP_ELLIPSIS" : "MG_WRAP_NONE"));
+                fitText = !n->text.trimmed().isEmpty();
+            } else if (tag == QLatin1String("button")) {
+                L(QStringLiteral("%1 = mg_button_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                fitText = !n->text.trimmed().isEmpty();
+            } else if (tag == QLatin1String("checkbox")) {
+                L(QStringLiteral("%1 = mg_checkbox_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (parseBool(n, QStringLiteral("checked"), false)) L(QStringLiteral("mg_checkbox_set(%1, true);").arg(v));
+            } else if (tag == QLatin1String("toggle")) {
+                L(QStringLiteral("%1 = mg_toggle_create(%2);").arg(v, parent));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (parseBool(n, QStringLiteral("on"), false)) L(QStringLiteral("mg_toggle_set(%1, true);").arg(v));
+            } else if (tag == QLatin1String("slider")) {
+                const int mn = attrInt(n, QStringLiteral("min"), 0), mx = attrInt(n, QStringLiteral("max"), 100);
+                if (mx <= mn) { m_r.errors << QObject::tr("%1: A slider's max must be greater than its min.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mg_slider_create(%2, %3, %4);").arg(v, parent).arg(mn).arg(mx));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mg_slider_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), mn)));
+            } else if (tag == QLatin1String("progress")) {
+                L(QStringLiteral("%1 = mg_progress_create(%2);").arg(v, parent));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mg_progress_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), 0)));
+            } else if (tag == QLatin1String("separator")) {
+                L(QStringLiteral("%1 = mg_separator_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("textfield")) {
+                const int cap = attrInt(n, QStringLiteral("capacity"), 64);
+                if (cap <= 0 || cap >= 4096) { m_r.errors << QObject::tr("%1: A text field's capacity must be 1 to 4095.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mg_textfield_create(%2, %3);").arg(v, parent).arg(cap));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (n->has(QStringLiteral("text"))) L(QStringLiteral("mg_textfield_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
+            } else if (tag == QLatin1String("image")) {
+                const QString src = n->attr(QStringLiteral("src"));
+                auto it = m_res.find(src);
+                if (it == m_res.end() || (*it)->kind != Resource::Kind::Image) {
+                    m_r.errors << QObject::tr("%1: An image names “%2”, which isn't an image resource.").arg(s.name, src);
+                    return;
+                }
+                m_usedRes.insert(src);
+                L(QStringLiteral("%1 = mg_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
+            } else {
+                m_r.errors << QObject::tr("%1: <%2> isn't supported in exported C code.").arg(s.name, tag);
+                return;
+            }
+            if (!isRoot && tag != QLatin1String("label") && tag != QLatin1String("checkbox") && tag != QLatin1String("toggle") && tag != QLatin1String("slider") &&
+                tag != QLatin1String("progress") && tag != QLatin1String("textfield"))
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+
+            // The common attributes, in the order that the runtime applies them.
+            const QString pw = QStringLiteral("mg_obj_screen_rect(%1).w").arg(parent), ph = QStringLiteral("mg_obj_screen_rect(%1).h").arg(parent);
+            const QString x = dim(n->attr(QStringLiteral("x")), pw, QStringLiteral("%1->rect.x").arg(v));
+            const QString y = dim(n->attr(QStringLiteral("y")), ph, QStringLiteral("%1->rect.y").arg(v));
+            const QString w = dim(n->attr(QStringLiteral("w")), pw, QStringLiteral("mg_obj_screen_rect(%1).w").arg(v));
+            const QString h = dim(n->attr(QStringLiteral("h")), ph, QStringLiteral("mg_obj_screen_rect(%1).h").arg(v));
+            L(QStringLiteral("mg_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
+            L(QStringLiteral("mg_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
+            if (parseBool(n, QStringLiteral("hidden"), false)) L(QStringLiteral("mg_obj_set_hidden(%1, true);").arg(v));
+            if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mg_obj_set_enabled(%1, false);").arg(v));
+            if (n->has(QStringLiteral("opacity"))) {
+                int o = 0;
+                const QString a = n->attr(QStringLiteral("opacity"));
+                bool ok;
+                if (a.endsWith(QLatin1Char('%'))) { ok = parseInt(a.chopped(1), &o); o = 255 * o / 100; } else ok = parseInt(a, &o);
+                if (ok) {
+                    m_usage.opacity = true;
+                    L(QStringLiteral("#if MG_CFG_OPACITY"));
+                    L(QStringLiteral("mg_obj_set_opacity(%1, %2);").arg(v).arg(qBound(0, o, 255)));
+                    L(QStringLiteral("#endif"));
+                }
+            }
+            if (n->has(QStringLiteral("font"))) {
+                const QString f = fontRef(n->attr(QStringLiteral("font")));
+                if (!f.isEmpty()) L(QStringLiteral("mg_obj_set_font(%1, %2);").arg(v, f));
+            }
+
+            // the id
+            const QString id = n->attr(QStringLiteral("id"));
+            if (!id.isEmpty()) {
+                if (seen.contains(id)) { m_r.errors << QObject::tr("%1: The id “%2” is used twice.").arg(s.name, id); return; }
+                seen.insert(id);
+                const QString sym = QStringLiteral("ui_%1_%2").arg(sc.sid, ident(id));
+                if (!sc.publicIds.contains(sym)) {
+                    sc.publicIds << sym;
+                    sc.globals << QStringLiteral("mg_obj_t *%1;").arg(sym);
+                    sc.ids << id;
+                }
+                L(QStringLiteral("%1 = %2;").arg(sym, v));
+            }
+
+            // handlers
+            static const char *const attrs[3] = { "onclick", "onchange", "onsubmit" };
+            QString names[3];
+            bool anyHandler = false;
+            for (int i = 0; i < 3; ++i) {
+                names[i] = n->attr(QLatin1String(attrs[i]));
+                anyHandler = anyHandler || !names[i].isEmpty();
+            }
+            if (anyHandler) {
+                QString scripts, hooks;
+                for (int i = 0; i < 3; ++i) {
+                    const QString &hn = names[i];
+                    const bool isScript = !hn.isEmpty() && m_script.functions.contains(hn);
+                    scripts += (isScript ? cString(hn) : QStringLiteral("0")) + (i < 2 ? ", " : "");
+                    if (!hn.isEmpty() && !isScript) {
+                        static const QRegularExpression ok(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*$"));
+                        if (!ok.match(hn).hasMatch()) { m_r.errors << QObject::tr("%1: “%2” can't be a C function name.").arg(s.name, hn); return; }
+                        if (!m_hooks.contains(hn)) m_hooks << hn;
+                        hooks += QStringLiteral("ui_on_%1").arg(hn);
+                    } else {
+                        hooks += QStringLiteral("0");
+                    }
+                    if (i < 2) hooks += QStringLiteral(", ");
+                }
+                const QString table = QStringLiteral("k_%1_h%2").arg(sc.sid).arg(serial);
+                sc.tables += QStringLiteral("static const ui_handlers_t %1 = { %2, { %3 }, { %4 } };\n")
+                                 .arg(table, id.isEmpty() ? QStringLiteral("\"\"") : cString(id), scripts, hooks);
+                L(QStringLiteral("mg_obj_set_callback(%1, ui_dispatch, (void *)&%2);").arg(v, table));
+            }
+
+            // Style attributes, as the runtime applies them.
+            static const char *const styleKeys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
+            bool anyStyle = false;
+            for (const char *k : styleKeys) anyStyle = anyStyle || n->has(QLatin1String(k));
+            if (anyStyle) {
+                m_usage.style = true;
+                const QString st = QStringLiteral("st_%1_%2").arg(sc.sid).arg(serial);
+                sc.globals << QStringLiteral("static mg_style_t %1;").arg(st);
+                L(QStringLiteral("#if MG_CFG_OBJ_STYLE"));
+                L(QStringLiteral("%1 = *mg_obj_style(%2);").arg(st, v));
+                quint32 col;
+                if (n->has(QStringLiteral("bg")) && parseColor(n->attr(QStringLiteral("bg")), &col)) {
+                    L(QStringLiteral("%1.accent = %1.accent_hover = %2;").arg(st, hex(col)));
+                    if (tag == QLatin1String("panel")) {
+                        L(QStringLiteral("%1.surface = %2;").arg(st, hex(col)));
+                        L(QStringLiteral("mg_panel_set_color(%1, %2);").arg(v, hex(col)));
+                    }
+                }
+                if (n->has(QStringLiteral("color")) && parseColor(n->attr(QStringLiteral("color")), &col)) {
+                    L(QStringLiteral("%1.text = %2;").arg(st, hex(col)));
+                    if (tag == QLatin1String("button")) L(QStringLiteral("%1.surface = %2;").arg(st, hex(col)));
+                }
+                if (n->has(QStringLiteral("radius"))) L(QStringLiteral("%1.radius = (uint8_t)%2;").arg(st).arg(attrInt(n, QStringLiteral("radius"), 0)));
+                {   // The runtime always recomputes the border color, so an inherited border follows the text color.
+                    m_usage.border = true;
+                    L(QStringLiteral("#if MG_CFG_BORDER"));
+                    if (n->has(QStringLiteral("border"))) L(QStringLiteral("%1.border = (uint8_t)%2;").arg(st).arg(attrInt(n, QStringLiteral("border"), 0)));
+                    const bool bc = n->has(QStringLiteral("border-color")) && parseColor(n->attr(QStringLiteral("border-color")), &col);
+                    L(QStringLiteral("%1.border_color = %2;").arg(st, bc ? hex(col) : QStringLiteral("(%1.border ? %1.text : 0)").arg(st)));
+                    L(QStringLiteral("#endif"));
+                }
+                if (n->has(QStringLiteral("shadow"))) {
+                    m_usage.shadow = true;
+                    L(QStringLiteral("#if MG_CFG_SHADOW"));
+                    L(QStringLiteral("%1.shadow = (uint8_t)%2; %1.shadow_dy = 2; %1.shadow_alpha = 90; %1.shadow_color = 0;").arg(st).arg(attrInt(n, QStringLiteral("shadow"), 0)));
+                    L(QStringLiteral("#endif"));
+                }
+                L(QStringLiteral("mg_obj_set_style(%1, &%2);").arg(v, st));
+                L(QStringLiteral("#endif"));
+            }
+
+            // Text content arrives when the element closes, after its style, so it fits with the final font.
+            if (fitText) {
+                const bool isButton = tag == QLatin1String("button");
+                const QString text = cString(n->text.trimmed());
+                L(QStringLiteral("%1(%2, %3);").arg(isButton ? "mg_button_set_text" : "mg_label_set_text", v, text));
+                L(QStringLiteral("ui_fit(%1, %2, %3, %4, %5, %6);").arg(v).arg(n->has(QStringLiteral("w")) ? 1 : 0)
+                      .arg(n->has(QStringLiteral("h")) ? 1 : 0).arg(isButton ? 16 : 0).arg(isButton ? 8 : 0).arg(text));
+            }
+
+            // The runtime ignores unknown attributes too. Say so.
+            static const QSet<QString> known = { "id", "x", "y", "w", "h", "hidden", "disabled", "opacity", "font", "bg", "color", "radius",
+                "border", "border-color", "shadow", "onclick", "onchange", "onsubmit", "text", "align", "wrap", "checked", "on", "min",
+                "max", "value", "capacity", "src" };
+            for (const Attr &a : n->attrs)
+                if (!known.contains(a.name)) m_r.warnings << QObject::tr("%1: <%2> has an attribute “%3” that the exported code ignores.").arg(s.name, tag, a.name);
+
+            for (const Node *ch : n->children)
+                if (ch->isElement() && ch->tag != QLatin1String("script")) visit(ch, v);
+        };
+
+        visit(root, QStringLiteral("mg_screen()"));
+        sc.count = counter;
+        m_codes.append(sc);
+    }
+
+    // ---- the files
+
+    QString assetInit(const Resource &r) const
+    {
+        for (const PlacedAsset &a : m_assets) {
+            if (a.name.compare(r.name, Qt::CaseInsensitive) != 0) continue;
+            const MemoryRegion *m = m_p.memory(a.memory);
+            const QString macro = r.kind == Resource::Kind::Font ? QStringLiteral("MG_FONT") : QStringLiteral("MG_IMAGE");
+            const QString addr = QString::asprintf("0x%08Xu", a.address);
+            if (m && m->kind == MemoryRegion::Kind::Mapped) return QStringLiteral("%1_MEM((const uint8_t *)%2)").arg(macro, addr);
+            return QStringLiteral("%1_EXT(%2)").arg(macro, addr);
+        }
+        return {};
+    }
+
+    bool writeAll()
+    {
+        const QString dir = m_r.outputDir;
+        auto put = [&](const QString &name, const QString &text) {
+            if (!writeText(QDir(dir).filePath(name), text)) { m_r.errors << QObject::tr("Can't write %1.").arg(name); return false; }
+            m_r.files << name;
+            return true;
+        };
+
+        QString assetsC = QStringLiteral("/* Generated by mgui Studio. Do not edit. */\n#include \"ui_assets.h\"\n\n");
+        QString assetsH = QStringLiteral("/* Generated by mgui Studio. Do not edit. The resources that the screens use. */\n#ifndef UI_ASSETS_H\n#define UI_ASSETS_H\n\n#include \"mgui/mgui.h\"\n\n");
+        for (const Resource &r : m_p.resources) {
+            const bool font = r.kind == Resource::Kind::Font;
+            const QString sym = QStringLiteral("ui_%1_%2").arg(font ? "font" : "image", ident(r.name));
+            const QString type = font ? QStringLiteral("mg_font_t") : QStringLiteral("mg_image_t");
+            const QString init = assetInit(r);
+            if (init.isEmpty()) {
+                if (m_usedRes.contains(r.name)) m_r.errors << QObject::tr("The resource “%1” has no place in memory. Give it a memory in its properties.").arg(r.name);
+                continue;
+            }
+            assetsH += QStringLiteral("extern const %1 %2;\n").arg(type, sym);
+            assetsC += QStringLiteral("const %1 %2 = %3;\n").arg(type, sym, init);
+        }
+        assetsH += QStringLiteral("\n#endif\n");
+        if (!m_r.errors.isEmpty()) return false;
+        if (!put(QStringLiteral("ui_assets.h"), assetsH) || !put(QStringLiteral("ui_assets.c"), assetsC)) return false;
+        if (!m_assetsHeader.isEmpty()) {
+            const QString target = QDir(dir).filePath(QStringLiteral("assets.h"));
+            QFile::remove(target);
+            if (QFile::copy(m_assetsHeader, target)) m_r.files << QStringLiteral("assets.h");
+        }
+
+        if (m_hasScripts) {
+            const QString mgsH = readTemplate(QStringLiteral("mgs.h")), mgsC = readTemplate(QStringLiteral("mgs.c"));
+            if (mgsH.isEmpty() || mgsC.isEmpty()) { m_r.errors << QObject::tr("Studio's script support files are missing from this build."); return false; }
+            if (!put(QStringLiteral("mgs.h"), mgsH) || !put(QStringLiteral("mgs.c"), mgsC) || !put(QStringLiteral("ui_script.h"), m_script.header) ||
+                !put(QStringLiteral("ui_script.c"), m_script.code))
+                return false;
+        }
+
+        if (!put(QStringLiteral("config.h"), configH()) || !put(QStringLiteral("ui.h"), uiH()) || !put(QStringLiteral("ui.c"), uiC()) ||
+            !put(QStringLiteral("ui_hooks.h"), hooksH()) || !put(QStringLiteral("ui_port.h"), portH()) || !put(QStringLiteral("README.txt"), readme()))
+            return false;
+        // The port is the application's after the first export, so it is never overwritten.
+        if (!QFile::exists(QDir(dir).filePath(QStringLiteral("ui_port.c")))) {
+            if (!put(QStringLiteral("ui_port.c"), portCText())) return false;
+        }
+        m_r.hooks = m_hooks;
+        return true;
+    }
+
+    QString fmtMacro() const
+    {
+        const QString f = m_p.display.format;
+        if (f == QLatin1String("mono1")) return QStringLiteral("MG_FMT_MONO1");
+        if (f == QLatin1String("gray4")) return QStringLiteral("MG_FMT_GRAY4");
+        if (f == QLatin1String("gray8")) return QStringLiteral("MG_FMT_GRAY8");
+        if (f == QLatin1String("rgb888")) return QStringLiteral("MG_FMT_RGB888");
+        if (f == QLatin1String("argb8888")) return QStringLiteral("MG_FMT_ARGB8888");
+        return QStringLiteral("MG_FMT_RGB565");
+    }
+
+    bool hasExternal() const
+    {
+        for (const MemoryRegion &m : m_p.memories)
+            if (m.kind == MemoryRegion::Kind::External) return true;
+        return false;
+    }
+
+    QString configH() const
+    {
+        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield" };
+        static const QStringList unused = { "RADIO", "LISTBOX", "COMBOBOX", "SCROLLBAR", "TOOLTIP", "GRID", "FLEX", "TEXTAREA", "ARC", "SPINNER", "ROLLER", "CHART", "SCROLLVIEW" };
+        QString c;
+        c += QStringLiteral("/* Generated by mgui Studio from the project's settings and from what its screens use.\n"
+                            " * Studio writes this file again on every export, so change the project and not this file. */\n"
+                            "#ifndef UI_CONFIG_H\n#define UI_CONFIG_H\n\n");
+        c += QStringLiteral("/* The display: %1 x %2, %3. */\n").arg(m_p.display.width).arg(m_p.display.height).arg(m_p.display.format);
+        c += QStringLiteral("#define MG_CFG_FORMAT %1\n").arg(fmtMacro());
+        if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MG_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
+        c += QStringLiteral("#define MG_PROJECT_WIDTH %1\n#define MG_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
+
+        c += QStringLiteral("\n/* The widgets that the screens use. */\n");
+        for (const QString &w : widgets) c += QStringLiteral("#define MG_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
+        c += QStringLiteral("\n/* The widgets that Studio doesn't place yet. */\n");
+        for (const QString &w : unused) c += QStringLiteral("#define MG_USE_%1 0\n").arg(w);
+
+        c += QStringLiteral("\n/* Drawing features. */\n");
+        c += QStringLiteral("#define MG_CFG_OBJ_STYLE %1\n#define MG_CFG_BORDER %2\n#define MG_CFG_SHADOW %3\n#define MG_CFG_OPACITY %4\n#define MG_CFG_GRADIENT 0\n")
+                 .arg(m_usage.style ? 1 : 0).arg(m_usage.border ? 1 : 0).arg(m_usage.shadow ? 1 : 0).arg(m_usage.opacity ? 1 : 0);
+
+        const bool anim = m_script.features.contains(QStringLiteral("anim"));
+        c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MG_CFG_ANIM %1\n#define MG_CFG_STATE_ANIM %1\n#define MG_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
+
+        bool argb = false, pal = false, alpha = false, rle = false, kern = false;
+        for (const Resource &r : m_p.resources) {
+            if (r.kind == Resource::Kind::Font) { kern = kern || r.kerning; continue; }
+            argb = argb || r.imageType == QLatin1String("argb");
+            pal = pal || r.imageType.startsWith(QLatin1Char('p'));
+            alpha = alpha || r.imageType == QLatin1String("native-alpha");
+            rle = rle || r.rle;
+        }
+        c += QStringLiteral("\n/* The image and font formats that the resources use. */\n");
+        c += QStringLiteral("#define MG_CFG_IMG_ARGB %1\n#define MG_CFG_IMG_PALETTE %2\n#define MG_CFG_IMG_ALPHA %3\n#define MG_CFG_IMG_RLE %4\n")
+                 .arg(argb ? 1 : 0).arg(pal ? 1 : 0).arg(alpha ? 1 : 0).arg(rle ? 1 : 0);
+        c += QStringLiteral("#define MG_CFG_IMG_SCALE 0\n#define MG_CFG_IMG_NINE 0\n#define MG_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
+
+        c += QStringLiteral("\n/* Input features that the screens don't use. */\n#define MG_CFG_KINETIC 0\n#define MG_CFG_LONG_PRESS 0\n#define MG_CFG_SWIPE 0\n#define MG_CFG_MULTITOUCH 0\n");
+
+        c += QStringLiteral("\n/* Scripts. */\n");
+        if (m_hasScripts) {
+            int timers = m_o.scriptTimers;
+            if (timers < 0) timers = m_script.features.contains(QStringLiteral("timers")) ? 4 : 0;
+            const bool nav = m_script.features.contains(QStringLiteral("nav"));
+            c += QStringLiteral("#define MG_SCRIPT_FLOAT %1\n#define MG_SCRIPT_TIMERS %2\n#define MG_SCRIPT_NAV %3\n").arg(m_o.floatScripts ? 1 : 0).arg(timers).arg(nav ? 1 : 0);
+        } else {
+            c += QStringLiteral("/* The screens have no scripts. */\n");
+        }
+        c += QStringLiteral("\n#endif\n");
+        return c;
+    }
+
+    QString uiH() const
+    {
+        QString h;
+        h += QStringLiteral("/* Generated by mgui Studio. Do not edit. */\n#ifndef UI_H\n#define UI_H\n\n#include \"mgui/mgui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mg_display_t *display);\n\n");
+        h += QStringLiteral("/* Shows a screen by name. Returns false if there is no such screen. */\nbool ui_show(const char *screen);\n\n");
+        h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mg_refresh_step() or mg_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
+        h += QStringLiteral("/* The screens, in the order of the project. */\n");
+        for (const ScreenCode &s : m_codes) h += QStringLiteral("#define UI_SCREEN_%1 \"%2\"\n").arg(s.sid.toUpper(), s.name);
+        h += QStringLiteral("\n/* The elements that have an id. A pointer is NULL while its screen isn't shown. */\n");
+        for (const ScreenCode &s : m_codes)
+            for (const QString &g : s.globals)
+                if (!g.startsWith(QLatin1String("static"))) h += QStringLiteral("extern %1\n").arg(g);
+        h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
+        return h;
+    }
+
+    QString hooksH() const
+    {
+        QString h;
+        h += QStringLiteral("/* Generated by mgui Studio. Do not edit.\n *\n * The functions that you write. */\n#ifndef UI_HOOKS_H\n#define UI_HOOKS_H\n\n#include \"mgui/mgui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        h += QStringLiteral("/* Event handlers that a screen names and no script defines. The library calls each\n * one from mg_input_pointer() and the other input functions. */\n");
+        for (const QString &n : m_hooks) h += QStringLiteral("void ui_on_%1(mg_obj_t *obj, mg_event_t event);\n").arg(n);
+        if (m_hooks.isEmpty()) h += QStringLiteral("/* No handler needs your code. */\n");
+        h += QStringLiteral("\n/* Functions that scripts call with call(\"name\", argument). The argument is text, and\n * the return value goes back to the script as a number. */\n");
+        for (const QString &n : m_script.natives) h += QStringLiteral("int32_t %1(const char *argument);\n").arg(ElkToC::nativeName(n));
+        if (m_script.natives.isEmpty()) h += QStringLiteral("/* No script calls your code. */\n");
+        h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
+        return h;
+    }
+
+    QString portH() const
+    {
+        QString h;
+        h += QStringLiteral("/* Generated by mgui Studio. Do not edit.\n *\n * The functions that only your board can provide. They are in ui_port.c, which Studio\n * writes once and never overwrites. */\n#ifndef UI_PORT_H\n#define UI_PORT_H\n\n#include \"mgui/mgui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        h += QStringLiteral("/* Starts sending a band of pixels to the display and returns at once. When the\n * transfer ends, call mg_display_flush_done(), usually from the DMA interrupt. */\nvoid ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len);\n\n");
+        h += QStringLiteral("/* Called while the library waits. Put the CPU to sleep here, or leave it empty. */\nvoid ui_port_idle(void *ctx);\n\n");
+        if (hasExternal())
+            h += QStringLiteral("/* Starts reading `len` bytes at `addr` of external memory into `dst` and returns at\n * once. Then call mg_storage_read_done(). The addresses are the ones in assets.h. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len);\n\n");
+        h += QStringLiteral("/* Fills in the display description for this project. */\nvoid ui_port_display(mg_display_t *display);\n");
+        h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
+        return h;
+    }
+
+    QString portCText() const
+    {
+        QString c;
+        c += QStringLiteral("/* The board side of the user interface. Fill in the bodies marked TODO.\n *\n * Studio wrote this file once. It never overwrites it, so your changes are safe. */\n#include \"ui_port.h\"\n\n#include \"config.h\"\n\n");
+        c += QStringLiteral("/* TODO: send one band to the display. A band is `area->h` rows of `MG_STRIDE(area->w)`\n * bytes. Set the display's window to `area` and start the transfer. */\n"
+                            "void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)\n{\n    (void)ctx; (void)area; (void)pixels; (void)len;\n"
+                            "    /* lcd_set_window(area->x, area->y, area->w, area->h); */\n    /* spi_dma_start(pixels, len); */\n"
+                            "    mg_display_flush_done();    /* Remove this line when the DMA interrupt calls it. */\n}\n\n");
+        c += QStringLiteral("void ui_port_idle(void *ctx)\n{\n    (void)ctx;\n    /* __WFI(); */\n}\n\n");
+        if (hasExternal())
+            c += QStringLiteral("/* TODO: read from your external memory. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)\n{\n    (void)ctx; (void)addr;\n"
+                                "    /* qspi_read(addr, dst, len); */\n    for (uint32_t i = 0; i < len; i++) ((uint8_t *)dst)[i] = 0;\n    mg_storage_read_done();\n}\n\n");
+        c += QStringLiteral("void ui_port_display(mg_display_t *d)\n{\n    d->width = MG_PROJECT_WIDTH;\n    d->height = MG_PROJECT_HEIGHT;\n    d->band_lines = 16;\n"
+                            "    d->double_buffer = true;\n    d->flush = ui_port_flush;\n    d->idle = ui_port_idle;\n}\n");
+        return c;
+    }
+
+    QString readme() const
+    {
+        QString r;
+        r += QStringLiteral("Generated by mgui Studio.\n\nThis folder holds the user interface of the project as C code.\n\n"
+                            "Build it\n  1. Compile the library: src/*.c and src/widgets/*.c, with the library's include/ folder on the include path.\n"
+                            "  2. Add these files to your project: ui.c, ui_assets.c");
+        if (m_hasScripts) r += QStringLiteral(", ui_script.c, mgs.c");
+        r += QStringLiteral(", and ui_port.c.\n  3. Compile everything with -DMG_CONFIG_FILE=\\\"config.h\\\" and this folder on the include path.\n\n"
+                            "Write\n  - ui_port.c: the display, and external memory if the project uses it. Studio never overwrites this file.\n");
+        if (!m_hooks.isEmpty() || !m_script.natives.isEmpty()) r += QStringLiteral("  - The functions in ui_hooks.h: handlers that your screens name, and functions that scripts call.\n");
+        r += QStringLiteral("\nRun it\n  mg_display_t display = {0};\n  ui_port_display(&display);\n  ui_init(&display);\n  for (;;) { ui_tick(elapsed_ms); mg_refresh_step(); }\n\n"
+                            "Program the .bin files in the project's output folder at the addresses in assets.h.\n");
+        return r;
+    }
+
+    QString defaultFont() const
+    {
+        for (const Resource &r : m_p.resources)
+            if (r.kind == Resource::Kind::Font && !assetInit(r).isEmpty()) return QStringLiteral("ui_font_%1").arg(ident(r.name));
+        return {};
+    }
+
+    QString uiC() const
+    {
+        QString c;
+        c += QStringLiteral("/* Generated by mgui Studio. Do not edit. */\n#include \"ui.h\"\n\n#include <string.h>\n\n#include \"config.h\"\n#include \"ui_assets.h\"\n#include \"ui_hooks.h\"\n");
+        c += m_hasScripts ? QStringLiteral("#include \"ui_script.h\"\n#define UI_SCRIPTS 1\n") : QStringLiteral("#define UI_SCRIPTS 0\n");
+        c += QStringLiteral("\ntypedef void (*ui_hook_t)(mg_obj_t *obj, mg_event_t event);\n"
+                            "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
+                            "/* Sends a click, a change, or a submit to the script function or the hook that the\n * element names. */\n"
+                            "static void ui_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
+                            "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n#if UI_SCRIPTS\n    if (h->script[i]) {\n"
+                            "        for (const mgs_entry_t *e = ui_script_functions; e->name; e++)\n"
+                            "            if (!strcmp(e->name, h->script[i])) { mgs_run(e->fn, mgs_str(h->id), mgs_num(i)); return; }\n    }\n#endif\n    (void)obj;\n}\n\n");
+        c += QStringLiteral("/* A widget that sizes itself to its text gets that size again when the text arrives,\n * unless the screen fixed the size. */\n"
+                            "static void ui_fit(mg_obj_t *o, int fixed_w, int fixed_h, int extra_w, int extra_h, const char *text)\n{\n"
+                            "    const mg_font_t *font = mg_obj_style(o)->font;\n    mg_rect_t r = mg_obj_screen_rect(o);\n"
+                            "    int w = fixed_w ? r.w : mg_text_width(font, text) + extra_w;\n    int h = fixed_h ? r.h : mg_font_height(font) + extra_h;\n"
+                            "    mg_obj_set_size(o, (int16_t)w, (int16_t)h);\n}\n\n");
+
+        for (const ScreenCode &s : m_codes) {
+            c += QStringLiteral("/* ---- screen \"%1\" */\n\nstatic mg_obj_t *ui_%2_root;\n").arg(s.name, s.sid);
+            for (const QString &g : s.globals) c += g + QLatin1Char('\n');
+            c += QLatin1Char('\n') + s.tables + QLatin1Char('\n');
+            if (m_hasScripts) {
+                c += QStringLiteral("static const mgs_id_t k_%1_ids[] = {\n").arg(s.sid);
+                for (const QString &id : s.ids) c += QStringLiteral("    { %1, &ui_%2_%3 },\n").arg(cString(id), s.sid, ident(id));
+                c += QStringLiteral("    { 0, 0 }\n};\n\n");
+            }
+            c += QStringLiteral("static bool %1_create(void)\n{\n").arg(s.sid);
+            if (s.count > 0) {
+                QStringList vars;
+                for (int i = 1; i <= s.count; ++i) vars << QStringLiteral("*o%1 = NULL").arg(i);
+                c += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
+            }
+            c += s.body + QStringLiteral("    return true;\n}\n\n");
+            c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mg_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
+            for (const QString &g : s.globals)
+                if (!g.startsWith(QLatin1String("static"))) c += QStringLiteral("    %1 = NULL;\n").arg(QString(g).remove(QStringLiteral("mg_obj_t *")).chopped(1));
+            c += QStringLiteral("}\n\n");
+        }
+
+        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    void (*script)(void);\n    const void *ids;\n} ui_screen_t;\n\n"
+                            "static const ui_screen_t k_screens[] = {\n");
+        for (const ScreenCode &s : m_codes)
+            c += QStringLiteral("    { %1, %2_create, %2_destroy, %3, %4 },\n").arg(cString(s.name), s.sid, m_hasScripts ? ElkToC::initName(s.name) : QStringLiteral("0"), m_hasScripts ? QStringLiteral("k_%1_ids").arg(s.sid) : QStringLiteral("0"));
+        c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
+                            "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
+                            "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
+                            "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n#if UI_SCRIPTS\n    mgs_timers_reset();\n#endif\n"
+                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_set_ids((const mgs_id_t *)s->ids);\n    if (s->script) mgs_run_init(s->script);\n#endif\n    return true;\n}\n\n"
+                            "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
+        const QString font = defaultFont();
+        if (hasExternal())
+            c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mg_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
+        c += QStringLiteral("bool ui_init(const mg_display_t *display)\n{\n    if (!mg_init(display)) return false;\n    mg_style_dark();                 /* The look that Studio shows. Use mg_style_light() or mg_style_mono() to change it. */\n");
+        if (hasExternal()) c += QStringLiteral("    if (!mg_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
+        if (!font.isEmpty()) c += QStringLiteral("    mg_style()->font = &%1;\n").arg(font);
+        c += QStringLiteral("    return ui_open(&k_screens[0]);\n}\n\n");
+        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mg_tick(ms);\n#if UI_SCRIPTS\n    mgs_tick(ms);\n#if MG_SCRIPT_NAV\n    {\n        const char *page = mgs_take_navigation();\n"
+                            "        if (page && *page) {\n            const ui_screen_t *s = ui_find(page);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
+                            "        } else if (page && g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#endif\n}\n");
+        return c;
+    }
+
+    const Project &m_p;
+    const StaticExportOptions &m_o;
+    StaticExportReport &m_r;
+    std::vector<std::unique_ptr<Screen>> m_screens;
+    QHash<QString, const Resource *> m_res;
+    QSet<QString> m_usedRes;
+    QList<ElkToC::ScriptSource> m_scripts;
+    ElkToC::Result m_script;
+    bool m_hasScripts = false;
+    Usage m_usage;
+    QStringList m_hooks;
+    QList<ScreenCode> m_codes;
+    QList<PlacedAsset> m_assets;
+    QString m_assetsHeader, m_cur;
+};
+
+}  // namespace
+
+StaticExportReport run(const Project &project, const StaticExportOptions &options)
+{
+    StaticExportReport r;
+    Builder(project, options, r).run();
+    return r;
+}
+
+}  // namespace StaticExporter

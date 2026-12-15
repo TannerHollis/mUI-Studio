@@ -1,0 +1,22 @@
+<?mgui-studio width="320" height="240" format="argb8888"?>
+<mgui>
+  <label id="status" x="10" y="10" w="200" h="20" text="Ready"/>
+  <slider id="level" x="10" y="40" w="200" h="16" min="0" max="100" value="30" onchange="level_changed"/>
+  <image id="pic" x="230" y="10" src="logo" opacity="50%"/>
+  <button id="back" x="10" y="80" w="80" h="28" onclick="go_back">Back</button>
+  <script>
+    let count = 0;
+    let level_changed = function(id, ev) {
+      let v = get("level", "value");
+      set("status", "text", "Level " + str(v));
+      call("backlight", v);
+    };
+    let go_back = function(id, ev) { back(); };
+    let blink = function() {
+      count += 1;
+      set("status", "hidden", count % 2);
+    };
+    every(500, "blink");
+    animate("status", "x", 60, 300, "out");
+  </script>
+</mgui>

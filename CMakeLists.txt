@@ -55,7 +55,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Exporter.cpp src/core/ElkParser.cpp src/core/ElkToC.cpp)
+    src/core/Project.cpp src/core/Exporter.cpp src/core/ElkParser.cpp src/core/ElkToC.cpp src/core/StaticExporter.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -117,3 +117,48 @@ if(MSVC)
     target_compile_definitions(script_runtime_test PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME script_runtime COMMAND script_runtime_test)
+
+# ------------------------------------------------------ export to C and check it
+
+add_executable(studio_export_c tools/export_c.cpp)
+target_link_libraries(studio_export_c PRIVATE studio_core)
+target_compile_definitions(studio_core PRIVATE STUDIO_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/templates")
+if(WIN32)
+    add_custom_command(TARGET mgui-studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/templates $<TARGET_FILE_DIR:mgui-studio>/templates VERBATIM)
+endif()
+
+# Exports tests/export as C, compiles that code with a copy of the library that
+# uses the generated config.h, and runs it. The next test compares its frame
+# with what the canvas draws.
+set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
+set(EXPORT_C ${EXPORT_DIR}/build/c)
+file(MAKE_DIRECTORY ${EXPORT_DIR})
+foreach(f main.xml settings.xml)
+    configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
+endforeach()
+configure_file(tests/export/fixture.mguiproj.in ${EXPORT_DIR}/fixture.mguiproj @ONLY)
+set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/mgs.c ${EXPORT_C}/config.h)
+add_custom_command(OUTPUT ${EXPORT_FILES}
+    COMMAND ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR};$ENV{PATH}" "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
+            $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    VERBATIM)
+add_library(export_mgui STATIC ${MGUI_CORE})
+target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
+target_compile_definitions(export_mgui PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+add_custom_target(export_c DEPENDS ${EXPORT_FILES})
+add_dependencies(export_mgui export_c)
+add_executable(export_test tests/export/harness.c ${EXPORT_FILES})
+target_include_directories(export_test PRIVATE ${EXPORT_C})
+target_compile_definitions(export_test PRIVATE "BIN_PATH=\"${EXPORT_DIR}/build/qspi.bin\"")
+target_link_libraries(export_test PRIVATE export_mgui)
+if(MSVC)
+    target_compile_definitions(export_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(export_mgui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(export_mgui PRIVATE /W3)
+endif()
+add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw)
+set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
+target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw")
+set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED export_frame)

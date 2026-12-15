@@ -107,7 +107,7 @@ quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QSt
         if (savedTotal <= kPackedLoaderBytes)
             rep.warnings << QObject::tr("Packing isn't worth it here: it saves %1 bytes, and the loader that reads a packed document costs about %2 bytes of flash. "
                                         "It pays off above about %3 bytes of documents.")
-                                .arg(savedTotal).arg(kPackedLoaderBytes).arg(2600);
+                                .arg(savedTotal).arg(kPackedLoaderBytes).arg(kPackedBreakEvenBytes);
     }
     bin.close();
     return pos;

@@ -11,6 +11,7 @@
 
 #include "core/Project.h"
 
+// One font or image, as the export placed it in a memory.
 struct PlacedAsset {
     QString name;
     QString memory;
@@ -18,6 +19,7 @@ struct PlacedAsset {
     quint32 size = 0;
 };
 
+// How full one memory is after an export.
 struct MemoryUse {
     QString name;
     quint32 base = 0;
@@ -37,9 +39,14 @@ struct PlacedDocument {
     bool packed = false;        // it starts with the packed header
 };
 
-// The flash that `mg_rt_load_packed()` and its decoder cost on a Cortex-M0+, from docs/COMPRESSED_DOCUMENTS.md.
-constexpr int kPackedLoaderBytes = 922;
+// The flash that `mg_rt_load_packed()` and its decoder cost on a Cortex-M0+, as the runtime's size test
+// `size_ts_packed_m0` measures it. See docs/COMPRESSED_DOCUMENTS.md. If the runtime's figures change, change these two
+// numbers and nothing else: the warning, the dialog, and the tests read them.
+constexpr int kPackedLoaderBytes = 1016;
+// The size of documents above which packing saves more than the loader costs.
+constexpr int kPackedBreakEvenBytes = 2900;
 
+// What `Exporter::run()` did: whether it worked, what went wrong, and where everything is.
 struct ExportReport {
     bool ok = false;
     QStringList log;                // what happened, in order
@@ -54,13 +61,15 @@ struct ExportReport {
 
 namespace Exporter {
 
-// Finds mg_bake next to the program, or in `MGUI_BAKE` if that is set.
+// Finds mg_bake next to the program, or in `MGUI_BAKE` if that is set. Returns an empty string if there is none.
 QString bakerPath();
 
 // The arguments that bake one resource, the same for the export and for the size in the memory map.
 QStringList bakerArguments(const Resource &resource, const QString &sourcePath, const QString &bakerFormat,
                            const QString &outC, const QString &outBin);
 
+// Bakes every resource, places them, and writes the `.bin` files and `assets.h` to the output folder. It blocks the
+// calling thread while each baker runs. Studio calls it from the GUI thread, and the project must not change meanwhile.
 ExportReport run(const Project &project);
 
 }  // namespace Exporter

@@ -10,7 +10,9 @@ the result as C code or as documents for the runtime.
 
 This guide takes you from a new build to a working export. For the details of
 the C export, see [Export a project as C code](../EXPORT.md). For the document
-format and the script language, see the [runtime documentation](../../docs/RUNTIME.md).
+format, see [Runtime](../../docs/RUNTIME.md). For the script language and the tags,
+see the [script language reference](../../docs/RUNTIME_LANGUAGE.md) and the
+[tags and attributes reference](../../docs/RUNTIME_TAGS.md).
 
 ## Before you begin
 
@@ -118,6 +120,8 @@ Inside a row or a column, a child has no **Left** and **Top**. Studio shows
 **Grow**, **Margin**, and **Self** instead. Inside a grid, a child has **Row**,
 **Col**, **Row span**, **Col span**, and **Cell**.
 
+For the rules that the runtime follows, see [Lay out a document](../../docs/RUNTIME_TAGS.md#lay-out-a-document).
+
 To reorder the children of a row or a column, drag a child along the row. A line
 shows where it lands. To add an element at a specific place, drop it where you
 want it. Resizing a child changes only its width and height.
@@ -138,6 +142,8 @@ live in the `<style>` element of a screen.
 3. Select an element, and type a class name in its **Class** property. Studio
    suggests the classes that your rules define.
 
+For the rules that the runtime accepts, see [Style a document](../../docs/RUNTIME.md#style-a-document).
+
 A rule can set `bg`, `color`, `radius`, `border`, `border-color`, and `shadow`.
 An attribute on the element itself wins over a rule. The panel names the rules
 that the runtime would skip, such as a selector that isn't a tag or a class, and
@@ -145,7 +151,9 @@ a property that a rule can't set. The canvas applies your rules as you type.
 
 ## Write a script
 
-A screen can have one script, in the language of the runtime.
+A screen can have one script, in the language of the runtime. The
+[script language reference](../../docs/RUNTIME_LANGUAGE.md) describes every
+function and member.
 
 1. Choose **View > Script**, and then click **Add a script**.
 2. Write functions and statements. A function that an element names in
@@ -196,8 +204,9 @@ If your program loads screens when it runs, store the screens as documents:
 
 1. Choose **Project > Project Properties**, and open the **Output** tab.
 2. In **Store screens as documents in**, choose the memory that holds them.
-3. To save space, select **Compress the documents**. The decoder takes about 920
-   bytes of flash, so compression pays off above about 2.6 KB of documents.
+3. To save space, select **Compress the documents**. The decoder takes about 1,016
+   bytes of flash, so compression pays off above about 2.9 KB of documents. See
+   [Packed documents](../../docs/RUNTIME.md#packed-documents).
 4. Press F7.
 
 Studio writes the screens into the `.bin` file of that memory, and `assets.h`

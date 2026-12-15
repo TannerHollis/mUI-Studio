@@ -21,6 +21,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include "core/Exporter.h"
 #include "render/Quantizer.h"
 
 namespace ProjectUi {
@@ -157,7 +158,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->pack->setEnabled(!project->documentMemory.isEmpty());
     connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { u->pack->setEnabled(!u->docMemory->currentData().toString().isEmpty()); });
     of->addRow(QString(), u->pack);
-    auto *dh = new QLabel(tr("For a program that loads its screens at run time. Compressing saves space, but the program needs the decoder, which is about 920 bytes of flash. It pays off above about 2.6 KB of documents. The build output says how much it saved."));
+    auto *dh = new QLabel(tr("For a program that loads its screens at run time. Compressing saves space, but the program needs the decoder, which is about %1 bytes of flash. It pays off above about %2 KB of documents. The build output says how much it saved.").arg(kPackedLoaderBytes).arg(kPackedBreakEvenBytes / 1000.0, 0, 'f', 1));
     dh->setObjectName("dockHint");
     dh->setWordWrap(true);
     of->addRow(QString(), dh);

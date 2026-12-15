@@ -4,7 +4,7 @@
 
 #include <QTreeWidget>
 
-#include "ui/Session.h"
+#include "core/Session.h"
 
 class Outline : public QTreeWidget {
     Q_OBJECT

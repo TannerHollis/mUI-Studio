@@ -5,10 +5,11 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QTabBar>
+#include <QUndoGroup>
 
 #include "core/Document.h"
 #include "core/Project.h"
-#include "ui/Session.h"
+#include "core/Session.h"
 
 class DesignCanvas;
 class Toolbox;
@@ -44,11 +45,12 @@ private:
 
     bool maybeSave();
     bool maybeSaveAll();                    // the shown screen, and every other screen with unsaved edits
-    void resetTabs(const QString &key);     // closes every tab, and opens one for `key` unless it is empty
+    Document *adopt(const QString &key, Document *d);
+    void showDoc(const QString &key);
+    void release(Document *d);
+    Document *loadDocument(const QString &path);
+    void replaceAll(Document *d);          // closes every document, and shows `d` instead
     int tabFor(const QString &key) const;
-    void clearTabs();
-    void stashShown();                      // remembers the shown screen's unsaved edits
-    bool loadShown(const QString &key);     // shows a screen, with its unsaved edits if it has some
     void switchTo(int index);
     void closeTab(int index);
     void newDocument();
@@ -86,7 +88,9 @@ private:
     void fit();
     Node *targetContainer() const;
 
-    Document m_doc;
+    QUndoGroup m_undoGroup;
+    QHash<QString, Document *> m_docs;       // every open document, by screen path. The key of a file that isn't a screen is empty.
+    Document *m_doc = nullptr;                // the one that is shown
     Project m_project;
     Session m_session;
     DesignCanvas *m_canvas = nullptr;
@@ -99,9 +103,6 @@ private:
     QDockWidget *m_buildDock = nullptr;
     QString m_screen;                       // the open screen, relative to the project
     QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
-    // The screens that are open but not shown. A screen with unsaved edits keeps them here as XML.
-    struct Cached { QString xml; bool dirty = false; };
-    QHash<QString, Cached> m_cache;
     bool m_switching = false;
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;

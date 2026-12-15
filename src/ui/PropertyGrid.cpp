@@ -53,12 +53,12 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
 
     connect(session, &Session::selectionChanged, this, &PropertyGrid::rebuild);
     connect(session->project(), &Project::changed, this, &PropertyGrid::rebuild);
-    connect(session->doc(), &Document::structureChanged, this, &PropertyGrid::rebuild);
-    connect(session->doc(), &Document::attrChanged, this, [this](Node *n, const QString &name) {
+    connect(session, &Session::structureChanged, this, &PropertyGrid::rebuild);
+    connect(session, &Session::attrChanged, this, [this](Node *n, const QString &name) {
         if (n == m_session->selected() && name != QLatin1String("id")) refreshValues();
         else if (n == m_session->selected()) refreshValues();
     });
-    connect(session->doc(), &Document::textChanged, this, [this] { refreshValues(); });
+    connect(session, &Session::textChanged, this, [this] { refreshValues(); });
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
         for (const Row &r : std::as_const(m_rows))
             if (now && r.editor && (now == r.editor || r.editor->isAncestorOf(now))) { showHelp(&r.def); return; }

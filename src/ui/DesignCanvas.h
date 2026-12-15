@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "render/Renderer.h"
-#include "ui/Session.h"
+#include "core/Session.h"
 
 class DesignCanvas : public QWidget {
     Q_OBJECT

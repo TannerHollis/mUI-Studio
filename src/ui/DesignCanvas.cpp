@@ -26,9 +26,8 @@ DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent),
     m_timer.setInterval(0);
     connect(&m_timer, &QTimer::timeout, this, [this] { if (m_dirty) renderNow(); });
 
-    Document *doc = session->doc();
-    connect(doc, &Document::changed, this, &DesignCanvas::scheduleRender);
-    connect(doc, &Document::deviceChanged, this, [this] { updateGeometry(); resize(sizeHint()); });
+    connect(session, &Session::changed, this, &DesignCanvas::scheduleRender);
+    connect(session, &Session::deviceChanged, this, [this] { updateGeometry(); resize(sizeHint()); });
     connect(session, &Session::selectionChanged, this, [this] { update(); });
     renderNow();
 }

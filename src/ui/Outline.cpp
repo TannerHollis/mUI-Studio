@@ -18,9 +18,8 @@ Outline::Outline(Session *session, QWidget *parent) : QTreeWidget(parent), m_ses
     setDragDropMode(QAbstractItemView::InternalMove);
     setSelectionMode(QAbstractItemView::SingleSelection);
 
-    Document *doc = session->doc();
-    connect(doc, &Document::structureChanged, this, &Outline::rebuild);
-    connect(doc, &Document::attrChanged, this, [this](Node *n, const QString &name) {
+    connect(session, &Session::structureChanged, this, &Outline::rebuild);
+    connect(session, &Session::attrChanged, this, [this](Node *n, const QString &name) {
         if (name != QLatin1String("id")) return;
         if (auto *it = itemFor(n->uid)) it->setText(0, label(n));
     });

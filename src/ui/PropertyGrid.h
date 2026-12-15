@@ -8,7 +8,7 @@
 #include <functional>
 
 #include "core/Schema.h"
-#include "ui/Session.h"
+#include "core/Session.h"
 
 class PropertyGrid : public QWidget {
     Q_OBJECT

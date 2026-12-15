@@ -26,6 +26,7 @@ public:
     void start();
 
 signals:
+    // The colors changed. Draw again, and set any style sheet again.
     void themeChanged();
 
 private:

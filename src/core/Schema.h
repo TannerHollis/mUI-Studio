@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <utility>
 
+// What kind of value a property holds, which decides the editor that the property grid shows.
 enum class PropType {
     Text,           // free text
     Integer,
@@ -22,6 +23,7 @@ enum class PropType {
     Handler         // the name of an event handler
 };
 
+// One property of a tag, which is one attribute that the property grid edits.
 struct PropDef {
     QString name;               // the attribute name
     QString label;              // what the property grid shows
@@ -34,6 +36,7 @@ struct PropDef {
     QString help;
 };
 
+// One tag: how the toolbox shows it, and what a new element of it starts with.
 struct TagDef {
     QString tag;
     QString title;              // "Button"
@@ -53,18 +56,23 @@ struct TagDef {
 
 namespace Schema {
 
+// Every tag that Studio knows, in the order of the toolbox.
 const QList<TagDef> &tags();
+// Finds a tag. Returns nullptr if Studio doesn't know it.
 const TagDef *find(const QString &tag);
 
 // The common properties first, then the tag's own.
 // `parentTag` is the tag of the element's parent. A child of a row, column or grid has no position of its own, and
 // has the properties that the layout reads.
 QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag = {});
+// True if the tag is a row, a column, or a grid.
 bool placesChildren(const QString &tag);
+// Finds one property of a tag, in the common properties too. Returns nullptr if there is none.
 const PropDef *property(const QString &tag, const QString &name);
 // The per-child properties, with the parents that they apply to.
 const QList<PropDef> &childProperties();
 
-QStringList categories();           // in display order
+// The names of the property groups, in the order that the property grid shows them.
+QStringList categories();
 
 }  // namespace Schema

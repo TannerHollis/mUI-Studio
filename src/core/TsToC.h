@@ -13,6 +13,7 @@
 
 namespace TsToC {
 
+// One script and where it came from.
 struct ScriptSource {
     QString screen;             // the screen that the script belongs to
     QString text;
@@ -26,6 +27,7 @@ struct ElementId {
     QString symbol;
 };
 
+// What `generate()` made. If `errors` isn't empty, `code` and `header` aren't complete.
 struct Result {
     bool ok = false;
     QStringList errors;                     // "file:line: message"
@@ -39,10 +41,14 @@ struct Result {
 
 // `screens` lists every screen in order, so that each gets a script, even an
 // empty one. `ids` lists the elements of each screen.
+// Turns the scripts into C. It has no state, so it may run on any thread, and the editor runs it on every change.
 Result generate(const QList<ScriptSource> &sources, const QStringList &screens, const QHash<QString, QList<ElementId>> &ids);
 
-QString cIdent(const QString &name);                // a name that is safe in C
-QString scriptSymbol(const QString &screen);        // ui_script_<screen>
-QString nativeName(const QString &name);            // ui_native_<name>
+// Turns a name into one that is safe in C.
+QString cIdent(const QString &name);
+// The name of the script object of a screen, `ui_script_<screen>`.
+QString scriptSymbol(const QString &screen);
+// The name of the C function that `call("name")` runs, `ui_native_<name>`.
+QString nativeName(const QString &name);
 
 }  // namespace TsToC

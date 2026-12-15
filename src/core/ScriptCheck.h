@@ -21,8 +21,10 @@ struct Problem {
     bool exportOnly = false;    // fine for the runtime, but the C export refuses it
 };
 
-// `ids` are the ids of the elements on the screen. A problem comes with one line, so a
-// script with two problems on a line gives two entries.
+// Checks a script. `ids` are the ids of the elements on the screen. `otherScreens` is what `idsOfOtherScreens()`
+// returned, and it lets the check tell an id on another screen from an id that no screen has. A problem comes with one
+// line, so a script with two problems on a line gives two entries. Every call runs the transpiler, so call it from the
+// GUI thread after the user stops typing.
 QList<Problem> check(const QString &script, const QStringList &ids,
                     const QHash<QString, QString> &otherScreens = {});
 

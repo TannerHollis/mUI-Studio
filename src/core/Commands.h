@@ -8,6 +8,7 @@
 
 #include "core/Document.h"
 
+// The ids that let `mergeWith()` join edits of the same kind into one undo step.
 enum CommandId { CmdSetAttr = 1, CmdSetText = 2, CmdMove = 3 };
 
 // Edits to the same property within this many milliseconds become one undo step.
@@ -15,6 +16,8 @@ constexpr qint64 kMergeWindowMs = 1500;
 
 // Stores uids, not pointers, so that a command stays valid after a node is
 // removed and brought back.
+// Sets or removes one attribute. Typing in a field merges into one step. Use all the commands in this file from the GUI
+// thread only.
 class SetAttrCommand : public QUndoCommand {
 public:
     SetAttrCommand(Document *doc, Node *node, QString name, std::optional<QString> value, bool bare = false);
@@ -32,6 +35,7 @@ private:
     qint64 m_time;
 };
 
+// Sets the text of an element, such as the rules of a style element or the code of a script.
 class SetTextCommand : public QUndoCommand {
 public:
     SetTextCommand(Document *doc, Node *node, QString text);
@@ -63,6 +67,7 @@ private:
     bool m_owned = true;
 };
 
+// Takes `node` out of its parent. The command keeps it, so that Undo puts it back.
 class RemoveCommand : public QUndoCommand {
 public:
     RemoveCommand(Document *doc, Node *node);
@@ -94,7 +99,9 @@ private:
 
 namespace Edit {
 
-// Convenience wrappers that build the command and push it.
+// Convenience wrappers that build the command and push it on the undo stack of the document.
+
+// Sets an attribute, or removes it if `value` holds nothing. `text` names the step in the Edit menu.
 void setAttr(Document *doc, Node *node, const QString &name, const std::optional<QString> &value,
              const QString &text = {});
 // Sets several attributes as one undo step, such as x and y while dragging.
@@ -103,8 +110,11 @@ void setAttrs(Document *doc, Node *node, const QList<std::pair<QString, std::opt
 // Adds an element at `pos`, or at the end of the parent if `pos` doesn't matter. In a row, column or grid, the layout
 // places it, so it gets no x and y. `index` is its place among the children, or -1 for the end.
 Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos, int index = -1);
+// Removes the nodes as one undo step.
 void remove(Document *doc, const QList<Node *> &nodes);
+// Copies a node and its children next to it, with new ids, and returns the copy.
 Node *duplicate(Document *doc, Node *node);
+// Moves a node into `newParent` at `newIndex`, as one undo step.
 void move(Document *doc, Node *node, Node *newParent, int newIndex);
 
 }  // namespace Edit

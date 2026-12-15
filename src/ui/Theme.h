@@ -8,6 +8,7 @@
 
 class QApplication;
 
+// Every color that Studio paints with, for one theme.
 struct ThemeColors {
     QColor window;          // tool windows and chrome
     QColor editor;          // the editing surface and text boxes
@@ -54,11 +55,13 @@ void save(Mode mode);
 
 }  // namespace Theme
 
+// Call these from the GUI thread only.
 namespace Icons {
 
 // Loads a glyph from the resources and paints it in `color`, so that one set
 // of drawings serves both themes. Pass an invalid color for the theme text color.
 QIcon get(const QString &name, const QColor &color = QColor());
+// The same glyph as a pixmap of `size` device-independent pixels, drawn for a screen with the pixel ratio `dpr`.
 QPixmap pixmap(const QString &name, int size, const QColor &color, qreal dpr);
 
 }  // namespace Icons

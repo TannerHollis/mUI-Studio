@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QSyntaxHighlighter>
 
+// Qt calls it from the GUI thread when the text changes.
 class ScriptHighlighter : public QSyntaxHighlighter {
     Q_OBJECT
 public:

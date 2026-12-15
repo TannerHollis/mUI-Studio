@@ -40,7 +40,9 @@ the `c` folder inside the project's output folder.
 ## Scripts in C
 
 Write scripts in the language of the runtime, in a `<script type="tinyscript">`
-element. Studio turns each screen's script into C, so the device doesn't run an
+element. The [script language reference](../docs/RUNTIME_LANGUAGE.md) describes the
+language, and [The subset for a static export](../docs/RUNTIME_EXPORT.md) lists what
+the export accepts. Studio turns each screen's script into C, so the device doesn't run an
 interpreter. A script behaves the same way in C as it does in the runtime.
 
 Studio supports the stable core of the language:
@@ -82,6 +84,10 @@ Keep these rules in mind:
   runtime.
 
 ## Layout and styles
+
+For the attributes of each tag, see the [tags and attributes
+reference](../docs/RUNTIME_TAGS.md). For the order in which the runtime applies
+rules, see [Style a document](../docs/RUNTIME.md#style-a-document).
 
 The elements `row`, `column`, and `grid` export as flex and grid containers. Each
 child gets its `grow`, `margin`, and `self` values, or its place in the grid, in

@@ -16,6 +16,7 @@
 class ScriptAssist;
 class ScriptHighlighter;
 
+// Create it and use it from the GUI thread only.
 class ScriptEdit : public QPlainTextEdit {
     Q_OBJECT
 public:
@@ -27,22 +28,32 @@ public:
     // Underlines the lines that have a problem. Hover over one to read it. They stay until you
     // call this again. An `exportOnly` problem is a warning, in another color.
     void setProblems(const QList<ScriptCheck::Problem> &problems);
+    // The problems that `setProblems()` was given.
     QList<ScriptCheck::Problem> problems() const { return m_problems; }
+    // The text of the problems on a line, counting from 1, or an empty string if it has none.
     QString problemAt(int line) const;
 
     // The ids of the elements on the open screen, so they get a color.
     void setIds(const QSet<QString> &ids);
     // What the completion and the help know about the screen.
     void setScope(const ScriptIntel::Scope &scope);
+    // The completion list and the hint of this editor.
     ScriptAssist *assist() const { return m_assist; }
+    // The width of the line numbers column. The gutter widget calls the next two.
     int gutterWidth() const;
+    // Draws the line numbers and the marks for problems.
     void paintGutter(QPaintEvent *event);
+    // Selects the line that was clicked in the gutter.
     void gutterPressed(QMouseEvent *event);
 
 signals:
+    // Ctrl+F (`replace` is false) or Ctrl+H (true) was pressed.
     void findRequested(bool replace);
+    // Ctrl+G was pressed.
     void goToLineRequested();
+    // F3 (`backward` is false) or Shift+F3 (true) was pressed.
     void findNextRequested(bool backward);
+    // Esc was pressed and the completion list had nothing to close.
     void escapePressed();
 
 public:

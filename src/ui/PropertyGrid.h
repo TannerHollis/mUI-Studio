@@ -10,9 +10,11 @@
 #include "core/Schema.h"
 #include "core/Session.h"
 
+// Create it and use it from the GUI thread only. Every edit is an undo step on the document.
 class PropertyGrid : public QWidget {
     Q_OBJECT
 public:
+    // Shows the properties of the element that `session` has selected, and follows its selection and its edits.
     explicit PropertyGrid(Session *session, QWidget *parent = nullptr);
 
 private:

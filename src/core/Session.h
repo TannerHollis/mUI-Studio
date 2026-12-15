@@ -10,18 +10,24 @@
 // The widgets connect to the session and not to a Document, so that the editor
 // can show another screen without every widget connecting again. The session
 // passes on the signals of the document that is open.
+// Create it and use it from the GUI thread only.
 class Session : public QObject {
     Q_OBJECT
 public:
+    // `doc` may be null. The session doesn't own either one.
     Session(Document *doc, Project *project, QObject *parent = nullptr) : QObject(parent), m_project(project)
     {
         if (doc) attach(doc);
     }
 
+    // The screen that is shown, or nullptr.
     Document *doc() const { return m_doc; }
+    // The open project. It is always there, but it may not be open.
     Project *project() const { return m_project; }
+    // The selected element, or nullptr. The session keeps the uid, so the pointer is never stale.
     Node *selected() const { return (m_doc && m_uid) ? m_doc->find(m_uid) : nullptr; }
 
+    // Selects an element, or clears the selection if `node` is null. Emits `selectionChanged()` if it changed.
     void select(Node *node)
     {
         const quint64 uid = node ? node->uid : 0;
@@ -44,8 +50,11 @@ public:
     }
 
 signals:
+    // The selection changed. `node` is null if nothing is selected.
     void selectionChanged(Node *node);
+    // Another screen is shown. The other signals follow it, so a view that only needs those can ignore this one.
     void documentChanged();
+    // The signals below pass on those of the document that is shown.
     void attrChanged(Node *node, const QString &name);
     void textChanged(Node *node);
     void structureChanged();

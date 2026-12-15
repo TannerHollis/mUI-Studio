@@ -18,21 +18,26 @@
 #include "core/Document.h"
 #include "core/Project.h"
 
+// One drawn frame and what the runtime said about it.
 struct RenderResult {
     QImage image;                       // device pixels, one image pixel per device pixel
     QHash<quint64, QRect> rects;        // screen rectangle of each element, by uid
     QStringList problems;               // what the runtime reported
 };
 
+// Draws documents. GUI thread only, because the library has one global screen.
 class Renderer : public QObject {
     Q_OBJECT
 public:
+    // The one renderer.
     static Renderer &instance();
 
     // The project whose images and fonts the canvas draws. Pass null for none. The renderer
     // bakes each resource the first time it is needed, and again when its file or settings change.
     void setProject(const Project *project) { m_project = project; }
 
+    // Draws the document at its device size and returns the frame and the rectangle of every element. A resource that
+    // is still baking is drawn when it is ready, and `assetsChanged()` says so.
     RenderResult render(const Document &doc);
 
     // Loads a packed document the way a device does, with `mg_rt_load_packed()` from memory, and draws it.

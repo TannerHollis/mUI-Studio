@@ -6,11 +6,12 @@
 #include "core/MemoryMap.h"
 #include "core/Project.h"
 
-// Edits the display, the memories and the output folder.
+// Edits the display, the memories, and the output, and writes them into the project when the user accepts. Use it
+// from the GUI thread only.
 class ProjectPropertiesDialog : public QDialog {
     Q_OBJECT
 public:
-    // `page` is 0 for the display, 1 for the memories.
+    // `page` is 0 for the display, 1 for the memories, and 2 for the output.
     ProjectPropertiesDialog(Project *project, int page, QWidget *parent = nullptr);
 
 private:
@@ -21,11 +22,13 @@ private:
     Project *m_project;
 };
 
-// Edits one resource. Returns the result with resource().
+// Edits one font or image. Call `resource()` after `exec()` returns `Accepted`. Use it from the GUI thread only.
 class ResourceDialog : public QDialog {
     Q_OBJECT
 public:
+    // `initial` fills the fields. `isNew` is true when the user is adding a resource, which lets the name follow the file.
     ResourceDialog(Project *project, const Resource &initial, bool isNew, QWidget *parent = nullptr);
+    // The resource that the fields describe.
     Resource resource() const;
 
 private:
@@ -40,6 +43,8 @@ private:
 };
 
 namespace ProjectUi {
-quint32 parseSize(const QString &text, bool *ok = nullptr);   // "8M", "512K", "0x1000"
-QString formatSize(quint32 bytes);                             // "8 MB"
+// Reads a size such as "8M", "512K", or "0x1000". Sets `ok` to false, and returns 0, if the text isn't a size.
+quint32 parseSize(const QString &text, bool *ok = nullptr);
+// Writes a size such as "8 MB".
+QString formatSize(quint32 bytes);
 }

@@ -6,10 +6,13 @@
 
 #include "core/Session.h"
 
+// Create it and use it from the GUI thread only.
 class Outline : public QTreeWidget {
     Q_OBJECT
 public:
+    // Shows the elements of the screen of `session`, and follows its selection and its edits.
     explicit Outline(Session *session, QWidget *parent = nullptr);
+    // Builds the tree again from the document.
     void rebuild();
 
 protected:

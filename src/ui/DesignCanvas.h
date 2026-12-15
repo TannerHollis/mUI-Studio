@@ -10,6 +10,7 @@
 #include "render/Renderer.h"
 #include "core/Session.h"
 
+// Create it and use it from the GUI thread only.
 class DesignCanvas : public QWidget {
     friend class WindowTest;               // tests/window drops tags onto it
     Q_OBJECT
@@ -22,16 +23,24 @@ public:
     QRect rectOf(const Node *node) const;
     const QStringList &problems() const { return m_render.problems; }
 
+    // The size of the screen at the current zoom, with a margin.
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
 signals:
+    // The scale changed.
     void zoomChanged(int zoom);
+    // The pointer moved over the screen, to `device` in device pixels, or left it (`inside` is false).
     void pointerMoved(QPoint device, bool inside);
+    // A new frame is ready, so the rectangles have changed.
     void rendered();
+    // The user asked for the context menu at this place on the screen of the display.
     void contextMenuWanted(const QPoint &globalPos);
 
 protected:
+    // Qt calls these for the tooltip, painting, the mouse, the keyboard, and dragging. Each one is documented where it is
+    // defined, in DesignCanvas.cpp.
+
     bool event(QEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;

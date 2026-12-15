@@ -7,8 +7,11 @@
 
 namespace Quantizer {
 
-QStringList formats();                      // "rgb565", "rgb888", "argb8888", "gray8", "gray4", "mono1"
-QString displayName(const QString &format); // "RGB565 (16-bit color)"
+// The display formats that Studio supports: "rgb565", "rgb888", "argb8888", "gray8", "gray4", and "mono1".
+QStringList formats();
+// The name for a menu, such as "RGB565 (16-bit color)".
+QString displayName(const QString &format);
+// Reduces `image` in place to the colors of `format`. Any thread may call it, on its own image.
 void apply(QImage &image, const QString &format);
 
 }  // namespace Quantizer

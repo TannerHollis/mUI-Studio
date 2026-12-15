@@ -13,6 +13,7 @@
 
 #include "core/Document.h"
 
+// A memory of the device that holds assets, such as an internal flash or an external chip.
 struct MemoryRegion {
     enum class Kind { Mapped, External };   // Mapped: the CPU reads it as memory. External: a storage hook reads it.
     QString name;                           // a C identifier, such as "flash" or "qspi"
@@ -22,6 +23,7 @@ struct MemoryRegion {
     quint32 align = 4;                      // assets start on multiples of this, such as a flash sector
 };
 
+// A font or an image that the project bakes into a memory.
 struct Resource {
     enum class Kind { Image, Font };
     QString name;                           // a C identifier, and the name that a document uses
@@ -39,6 +41,7 @@ struct Resource {
     bool kerning = true;
 };
 
+// The display that the screens run on.
 struct DisplayConfig {
     int width = 320;
     int height = 240;
@@ -49,16 +52,25 @@ struct DisplayConfig {
     QString bakerFormat() const { return format == QLatin1String("rgb565") && swapBytes ? QStringLiteral("rgb565swap") : format; }
 };
 
+// The open project: its settings, screens, and resources. Create it and use it from the GUI thread only. The
+// background bakers read a copy of it (see MemoryMap.h) and never the project itself.
 class Project : public QObject {
     Q_OBJECT
 public:
+    // Makes a project that isn't open.
     explicit Project(QObject *parent = nullptr);
 
+    // True once `create()` or `load()` has given the project a file.
     bool isOpen() const { return !m_path.isEmpty(); }
+    // The `.mguiproj` file, or an empty string if no project is open.
     const QString &path() const { return m_path; }
+    // The folder of the project file. Relative paths in the project start here.
     QString dir() const;
+    // The name shown in the Project Explorer.
     QString name() const { return m_name; }
+    // Renames the project and marks it as changed.
     void setName(const QString &name) { m_name = name; touch(); }
+    // True if there are changes that `save()` hasn't written.
     bool isModified() const { return m_modified; }
 
     // Everything in a project that a person edits, as one value. A project edit is the change from
@@ -73,11 +85,14 @@ public:
         QString documentMemory;
         bool packDocuments = false;
     };
+    // Returns the current settings as one value.
     State state() const;
+    // Puts the settings back, as Undo and Redo do. Emits `changed()`.
     void restore(const State &state);
 
     // Runs `change` on this project and records it for Undo and Redo as one step called `text`.
     void edit(const QString &text, const std::function<void(Project &)> &change);
+    // The undo history of the project settings. A screen has its own.
     QUndoStack *undo() { return &m_undo; }
 
     DisplayConfig display;
@@ -94,21 +109,31 @@ public:
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.
     void create(const QString &path, const QString &name);
+    // Reads a project file. Returns false, and says why in `error`, if the file is missing or isn't a project.
     bool load(const QString &path, QString *error);
+    // Writes the project file. Returns false, and says why in `error`, if it can't write it.
     bool save(QString *error);
+    // Forgets the project, and emits `opened()`.
     void close();
+    // Marks the project as changed and emits `changed()`.
     void touch() { m_modified = true; emit changed(); }
 
-    QString resolve(const QString &relative) const;     // to an absolute path
+    // Turns a path that is relative to the project file into an absolute path.
+    QString resolve(const QString &relative) const;
+    // Turns an absolute path into one that is relative to the project file.
     QString relativeTo(const QString &absolute) const;
+    // Finds a memory by name. Returns nullptr if there is none.
     MemoryRegion *memory(const QString &name);
     const MemoryRegion *memory(const QString &name) const;
+    // Finds a resource by name. Returns nullptr if there is none.
     Resource *resource(const QString &name);
 
     // Problems that would stop an export, in plain words. Empty means fine.
     QStringList validate() const;
 
+    // True if `s` is a valid C identifier, which names of memories and resources must be.
     static bool isIdentifier(const QString &s);
+    // The text of the project file for `p`.
     static QString toXml(const Project &p);
 
 signals:

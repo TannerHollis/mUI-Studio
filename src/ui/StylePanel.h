@@ -11,11 +11,14 @@ class QStackedWidget;
 class QTimer;
 class Session;
 
+// Create it and use it from the GUI thread only.
 class StylePanel : public QWidget {
     Q_OBJECT
 public:
+    // Shows the rules of the screen of `session`, and follows its selection and its edits.
     explicit StylePanel(Session *session, QWidget *parent = nullptr);
 
+    // The text box that holds the rules.
     QPlainTextEdit *editor() const { return m_edit; }
     // The style element on show, or null.
     Node *style() const;
@@ -25,6 +28,7 @@ public:
     QString problemText() const;
 
 signals:
+    // The panel wants to be seen, for example because the user selected a style element.
     void showRequested();
 
 private:

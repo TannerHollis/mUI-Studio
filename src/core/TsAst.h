@@ -13,9 +13,11 @@
 
 namespace Ts {
 
+// The classes here are plain data with no state of their own, so build and read a tree on one thread at a time.
 struct Expr;
 using ExprPtr = std::unique_ptr<Expr>;
 
+// One expression. Which fields it uses depends on `kind`.
 struct Expr {
     // Name:   a variable, an array (without brackets), a constant, or an element id.
     // Index:  `text[a]`, an element of an array.
@@ -35,6 +37,7 @@ struct Stmt;
 using StmtPtr = std::unique_ptr<Stmt>;
 using Block = std::vector<StmtPtr>;
 
+// One statement. Which fields it uses depends on `kind`.
 struct Stmt {
     // Var:       `var name = values[0]`
     // Assign:    `name = values`, or `name[index] = values` for an array
@@ -59,10 +62,12 @@ struct Stmt {
     QStringList params;
 };
 
+// A whole script.
 struct Program {
     Block statements;
 };
 
+// One mistake in a script.
 struct Error {
     int line = 0;
     QString message;

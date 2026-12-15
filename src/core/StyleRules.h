@@ -11,14 +11,17 @@
 
 class Node;
 
+// None of these functions keeps state, so any thread may call them.
 namespace StyleRules {
 
+// One rule of a style sheet.
 struct Rule {
     QString selector;                           // "button" or ".danger"
     QList<QPair<QString, QString>> decls;       // in order
     int line = 1;                               // where its selector starts, for messages
 };
 
+// One thing wrong in a style sheet, with the line that it is on.
 struct Problem {
     int line = 1;
     QString text;

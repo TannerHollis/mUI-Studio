@@ -13,6 +13,7 @@
 #include <QString>
 #include <QStringList>
 
+// The functions here keep no state, so any thread may call them. The editor calls them from the GUI thread on each key.
 namespace ScriptIntel {
 
 // What the screen has, as the editor knows it.
@@ -20,8 +21,10 @@ struct Scope {
     QHash<QString, QString> elements;       // id -> tag
 };
 
+// What an entry in the completion list is, which decides its icon and its order.
 enum class ItemKind { Keyword, Function, Method, Member, Element, Variable, Event, Constant };
 
+// One entry of the completion list.
 struct Item {
     QString label;
     QString insert;             // what replaces the typed word. It ends in "()" for a call.
@@ -47,12 +50,14 @@ struct Context {
     bool handlerEvent = false;          // `on base.` takes an event
 };
 
+// Looks at the text before `position` and says what kind of word you are typing.
 Context contextAt(const QString &text, int position);
 
 // What can complete the word at the cursor, best first.
 QList<Item> complete(const QString &text, int position, const Scope &scope);
 
 // The call that the cursor is inside.
+// A call that the cursor is inside, for the signature hint.
 struct Call {
     bool valid = false;
     QString name;
@@ -64,18 +69,20 @@ struct Call {
     bool runtimeOnly = false;
 };
 
+// Finds the call that `position` is inside. `valid` is false if it is in none, or in a call that the language doesn't have.
 Call callAt(const QString &text, int position);
 
 // "set(element, member, value)", with optional parameters in brackets.
 QString signatureText(const Call &call);
 
-// Help for the word at `position`: a title and a sentence. Empty if there is none.
+// Help for a word: a title and a sentence.
 struct Help {
     QString title;
     QString doc;
     bool isEmpty() const { return title.isEmpty(); }
 };
 
+// Help for the word at `position`. Empty if there is none.
 Help helpAt(const QString &text, int position, const Scope &scope);
 
 }  // namespace ScriptIntel

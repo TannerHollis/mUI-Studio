@@ -21,19 +21,24 @@ public:
 
     bool listVisible() const;
     QStringList listedLabels() const;
-    // The words in the list, with the one selected first.
+    // The row that is selected, from 0.
     int currentRow() const;
 
     // Shows the list for the word at the cursor. With `force`, it also shows when no letter
     // has been typed yet, as for Ctrl+Space.
     void showCompletion(bool force);
+    // Hides the list.
     void hideList();
     // Hides the list and the hint.
     void hideAll();
     // Puts the selected item in the text.
+    // Returns true if there was an item to put.
     bool accept();
+    // Selects the row that is `rows` below the selected one, or above it if `rows` is negative.
     void move(int rows);
+    // Shows or hides the signature hint for the call that the cursor is in.
     void updateHint();
+    // The text of the hint, or an empty string if it is hidden.
     QString hintText() const;
 
     // For tests: where the list is, which row is at its top, its viewport, the middle of a row in it, and its style.

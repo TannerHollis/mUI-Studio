@@ -21,9 +21,11 @@ struct MapInput {
     QString bakerFormat;
     QString baseDir;
 
+    // Copies what the map needs from an open project.
     static MapInput of(const Project &project);
 };
 
+// One resource or document in a memory.
 struct MapEntry {
     enum Kind { Image, Font, Document } kind = Image;
     QString name;
@@ -33,6 +35,7 @@ struct MapEntry {
     QString error;                      // why the baker failed, if it did
 };
 
+// One memory with what goes in it.
 struct MapMemory {
     QString name;
     quint32 base = 0;
@@ -44,9 +47,12 @@ struct MapMemory {
     quint32 free() const { return used < capacity ? capacity - used : 0; }
 };
 
+// The shared planner. Use it from the GUI thread only: it starts the baker with `QProcess`, which reports back through
+// the event loop, so nothing runs on another thread and nothing needs a lock.
 class MemoryMap : public QObject {
     Q_OBJECT
 public:
+    // The one planner, so that a size that the baker told once is remembered by every dialog.
     static MemoryMap &instance();
 
     // The layout. A size that isn't known yet starts a bake and is marked pending.

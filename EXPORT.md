@@ -91,6 +91,10 @@ a screen uses them.
   that has `open="true"`. The code opens it when the screen opens. Name the
   handler in `onchoice`, and read `who.choice` inside it: the number of the
   button, starting at 0, or -1 for Esc. A dialog deletes itself when the user
-  answers, so its `id` points to nothing afterward. Studio skips a closed dialog
-  and warns you, because exported code can't add elements at run time.
+  answers, so the exported code sets its `id` pointer, such as `ui_main_ask`, to
+  `NULL` right after your handler runs. Check the pointer before you use it in your
+  own code. A script that names the closed dialog gets the error “no such element”,
+  and a script that kept a handle to it gets 0 and an error from `get()`. Studio
+  skips a closed dialog and warns you, because exported code can't add elements
+  at run time.
 

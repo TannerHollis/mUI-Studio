@@ -9,6 +9,7 @@
 #include "assets.h"
 #include "ui.h"
 #include "ui_hooks.h"
+#include "mgs.h"
 #include "ui_port.h"
 
 #ifndef BIN_PATH
@@ -17,6 +18,12 @@
 
 static uint32_t g_frame[MG_PROJECT_WIDTH * MG_PROJECT_HEIGHT];
 static FILE *g_bin;
+static char g_log[256];
+
+static void on_log(const char *text)
+{
+    strncat(g_log, text, sizeof g_log - strlen(g_log) - 1);
+}
 
 void ui_on_on_ok(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; }
 int32_t ui_native_backlight(const char *argument) { return atoi(argument); }
@@ -65,6 +72,20 @@ int main(int argc, char **argv)
         if (!f) return 1;
         fwrite(g_frame, sizeof g_frame, 1, f);
         fclose(f);
+
+        /* Answer the dialog with Esc. Its handler runs while the dialog exists. Then the dialog
+         * and every pointer to it are gone, and a script that names it later gets an error
+         * and not a deleted object. */
+        mgs_set_log(on_log);
+        if (!ui_widgets_ask || !mg_obj_valid(ui_widgets_ask)) { fprintf(stderr, "the dialog isn't open\n"); return 1; }
+        mg_input_key(MG_KEY_ESC);
+        ui_tick(1);
+        ui_tick(1);
+        mg_refresh();
+        if (ui_widgets_ask) { fprintf(stderr, "the pointer to the closed dialog is still set\n"); return 1; }
+        ui_tick(20);                                   /* the script's timer reads the dialog */
+        if (!strstr(g_log, "no such element")) { fprintf(stderr, "a script read a closed dialog without an error: [%s]\n", g_log); return 1; }
+        mg_refresh();
     }
 
     /* The second screen has scripts. It must open and survive a tick. */

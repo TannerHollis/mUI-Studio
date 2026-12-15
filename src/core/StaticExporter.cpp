@@ -447,6 +447,7 @@ private:
                     m_usage.nav = true;
                 }
             }
+            if (tag == QLatin1String("dialog")) anyHandler = true;       // it always clears its pointers when it closes
             if (anyHandler) {
                 QString scripts, hooks;
                 const QHash<QString, int> fns = m_script.functions.value(s.name);
@@ -472,7 +473,14 @@ private:
                 const QString table = QStringLiteral("k_%1_h%2").arg(sc.sid).arg(serial);
                 sc.tables += QStringLiteral("static const ui_handlers_t %1 = { %2, { %3 }, { %4 } };\n")
                                  .arg(table, id.isEmpty() ? QStringLiteral("\"\"") : cString(id), scripts, hooks);
-                L(QStringLiteral("mg_obj_set_callback(%1, ui_dispatch, (void *)&%2);").arg(v, table));
+                if (tag == QLatin1String("dialog")) {
+                    const QString wrap = QStringLiteral("k_%1_d%2").arg(sc.sid).arg(serial);
+                    const QString idPtr = id.isEmpty() ? QStringLiteral("NULL") : QStringLiteral("&ui_%1_%2").arg(sc.sid, ident(id));
+                    sc.tables += QStringLiteral("static const ui_dialog_t %1 = { &%2, %3, &pop_%4_%5 };\n").arg(wrap, table, idPtr, sc.sid).arg(serial);
+                    L(QStringLiteral("mg_obj_set_callback(%1, ui_dialog_dispatch, (void *)&%2);").arg(v, wrap));
+                } else {
+                    L(QStringLiteral("mg_obj_set_callback(%1, ui_dispatch, (void *)&%2);").arg(v, table));
+                }
             }
 
             // Style attributes, as the runtime applies them.
@@ -779,6 +787,14 @@ private:
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
                             "#if UI_NAV\n    if (h->script[i][0] == '@') {\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
                             "#if UI_SCRIPTS\n    mgs_dispatch(h->script[i], (mgs_val)obj, (mgs_val)i);\n#endif\n    (void)obj;\n}\n\n");
+        if (m_usage.tags.contains(QStringLiteral("dialog")))
+            c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
+                                " * exists, so that it can read `who.choice`, and then clears the pointers to it, so that\n"
+                                " * nothing reads a deleted dialog afterward. */\n"
+                                "typedef struct { const ui_handlers_t *handlers; mg_obj_t **id; mg_obj_t **popup; } ui_dialog_t;\n\n"
+                                "static void ui_dialog_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
+                                "    ui_dispatch(obj, ev, (void *)d->handlers);\n    if (ev != MG_EV_CLICKED) return;\n"
+                                "    if (d->id) *d->id = NULL;\n    *d->popup = NULL;\n}\n\n");
         c += QStringLiteral("/* A widget that sizes itself to its text gets that size again when the text arrives,\n * unless the screen fixed the size. */\n"
                             "static void ui_fit(mg_obj_t *o, int fixed_w, int fixed_h, int extra_w, int extra_h, const char *text)\n{\n"
                             "    const mg_font_t *font = mg_obj_style(o)->font;\n    mg_rect_t r = mg_obj_screen_rect(o);\n"

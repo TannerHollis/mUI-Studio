@@ -111,7 +111,7 @@ mgs_val mgs_elem(const char *id)
     if (g_script && g_script->ids)
         for (const mgs_id_t *e = g_script->ids; e->id; e++)
             if (!strcmp(e->id, id)) {
-                if (*e->obj) return (mgs_val)*e->obj;
+                if (*e->obj && mg_obj_valid(*e->obj)) return (mgs_val)*e->obj;      /* a dialog deletes itself */
                 break;
             }
     return hard("script: no such element");
@@ -122,12 +122,21 @@ mgs_val mgs_find(mgs_val id)
     const char *name = str_of(id);
     if (name && g_script && g_script->ids)
         for (const mgs_id_t *e = g_script->ids; e->id; e++)
-            if (!strcmp(e->id, name)) return *e->obj ? (mgs_val)*e->obj : 0;
+            if (!strcmp(e->id, name)) return (*e->obj && mg_obj_valid(*e->obj)) ? (mgs_val)*e->obj : 0;
     return 0;
 }
 
-/* The properties of an element. This mirrors rt/src/mg_rt_props.c, so a script
- * sees the same members in the exported code as it does in the runtime. */
+/* The members of an element. This mirrors rt/src/mg_rt_props.c, so a script
+ * sees the same members in the exported code as it does in the runtime.
+ *
+ * It covers these rows of rt/src/mg_rt_schema.c, the runtime's table of members:
+ *   every tag:  x, y, w, h, hidden, enabled, opacity (write-only)
+ *   label:      text          textfield:  text         button: text (write-only)
+ *   checkbox:   checked       toggle:     checked      slider: value
+ *   progress:   value (write-only)
+ *   tabview:    selected      dialog:     choice (read-only)
+ * Add a row here when the table gains a member that the widgets support, and a
+ * test in studio/tests/test_core.cpp compares Studio's attributes with the table. */
 
 typedef enum { P_NONE, P_NUM, P_STR } prop_kind_t;
 

@@ -37,6 +37,7 @@
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
 #include "ui/ScriptPanel.h"
+#include "ui/StylePanel.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
 #include "ui/Theme.h"
@@ -389,6 +390,14 @@ void MainWindow::createDocks()
     addDockWidget(Qt::BottomDockWidgetArea, m_scriptDock);
     tabifyDockWidget(m_buildDock, m_scriptDock);
     m_scriptDock->hide();
+    m_styleDock = new QDockWidget(tr("Styles"), this);
+    m_styleDock->setObjectName("styles");
+    m_stylePanel = new StylePanel(&m_session);
+    m_styleDock->setWidget(m_stylePanel);
+    addDockWidget(Qt::BottomDockWidgetArea, m_styleDock);
+    tabifyDockWidget(m_scriptDock, m_styleDock);
+    m_styleDock->hide();
+    connect(m_stylePanel, &StylePanel::showRequested, this, [this] { m_styleDock->show(); m_styleDock->raise(); });
     connect(m_scriptPanel, &ScriptPanel::showRequested, this, [this] { m_scriptDock->show(); m_scriptDock->raise(); });
 
     resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
@@ -401,6 +410,7 @@ void MainWindow::createDocks()
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_buildDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_scriptDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(1), m_styleDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
 }

@@ -53,6 +53,8 @@
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptFindBar.h"
 #include "ui/ScriptPanel.h"
+#include "ui/StylePanel.h"
+#include "core/Schema.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
 
@@ -925,6 +927,50 @@ private slots:
         QVERIFY(row.contains("Gap") && row.contains("Justify") && row.contains("Fit content"));
         const QStringList free = labels(byId("f"));
         QVERIFY(free.contains("Left") && !free.contains("Grow"));
+    }
+
+    // ---- style rules in the window
+
+    void styleRulesAreEditedAndDrawnByTheCanvas()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><button id='b' x='20' y='20' w='100' h='40' class='hot'>Go</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->renderNow();
+        const QPoint inside = cv->rectOf(byId("b")).topLeft() + QPoint(4, 4);
+        const QRgb plain = cv->m_render.image.pixel(inside.x(), inside.y());
+
+        // A screen without rules offers to add them. They go first in the document.
+        StylePanel *panel = m_win->m_stylePanel;
+        auto *add = panel->findChild<QPushButton *>("addStyle");
+        QVERIFY(add);
+        QTest::mouseClick(add, Qt::LeftButton);
+        Node *style = panel->style();
+        QVERIFY(style && style->tag == "style");
+        QCOMPARE(m_win->m_doc->root()->children[0], style);
+
+        // Typing changes the document as an undoable step, and the canvas draws the class.
+        panel->editor()->setPlainText(".hot { bg: #FF0000 }");
+        QCOMPARE(style->text, QString(".hot { bg: #FF0000 }"));
+        cv->renderNow();
+        const QRgb hot = cv->m_render.image.pixel(inside.x(), inside.y());
+        QVERIFY2(hot != plain && qRed(hot) > 200 && qGreen(hot) < 60, qPrintable(QString::number(hot, 16)));
+
+        // A rule that the runtime would skip is named.
+        panel->editor()->setPlainText("buton { radius: 4 }\n.hot { size: 3 }");
+        panel->checkNow();
+        QVERIFY2(panel->problemText().contains("Line 1: “buton” isn't a tag"), qPrintable(panel->problemText()));
+        QVERIFY2(panel->problemText().contains("Line 2: A rule can't set “size”"), qPrintable(panel->problemText()));
+
+        // Undo takes the typing back (edits in a moment collapse into one step), and the panel follows. Redo brings it again.
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(panel->editor()->toPlainText(), QString());
+        m_win->m_doc->undo()->redo();
+        QCOMPARE(panel->editor()->toPlainText(), QString("buton { radius: 4 }\n.hot { size: 3 }"));
+        // The property grid offers the class, and the style element has no properties of its own.
+        QVERIFY(Schema::property("button", "class"));
+        QVERIFY(Schema::propertiesFor("style").isEmpty());
     }
 
     void hoverHelp()

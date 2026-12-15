@@ -42,6 +42,7 @@ QList<PropDef> commonProps()
                   events = QStringLiteral("Events");
     return {
         P("id", "Name", PropType::Text, design, {}, "A name for scripts and for exported code."),
+        P("class", "Class", PropType::Text, design, {}, "Class names separated by spaces. The rules in the style element of the screen set the look from them."),
         P("x", "Left", PropType::Dimension, layout, "0", "Distance from the left of the parent. A number or a percentage."),
         P("y", "Top", PropType::Dimension, layout, "0", "Distance from the top of the parent. A number or a percentage."),
         P("w", "Width", PropType::Dimension, layout, {}, "A number or a percentage. Empty sizes the element to fit."),
@@ -161,6 +162,12 @@ QList<TagDef> makeTags()
     grid.defaults = { { "rows", "28,28" }, { "cols", "1fr,1fr" }, { "gap", "8" } };
     t << grid;
 
+    // The rules of a screen. They have a panel of their own, and they aren't in the toolbox.
+    TagDef style{ "style", "Style rules", {}, "Rules that set the look of every element with a tag or a class.", QSize() };
+    style.hasText = true;
+    style.textLabel = QStringLiteral("Rules");
+    t << style;
+
     TagDef keyboard{ "keyboard", "Keyboard", "Common", "An on-screen keyboard that types into the focused element.", QSize(160, 0) };
     t << keyboard;
 
@@ -186,6 +193,7 @@ const TagDef *find(const QString &tag)
 
 QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag)
 {
+    if (tag == QLatin1String("style")) return {};         // only its rules, which have their own panel
     QList<PropDef> out = commonProps();
     const bool placed = placesChildren(parentTag);
     if (placed) {

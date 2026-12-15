@@ -18,6 +18,7 @@ class PropertyGrid;
 class ProjectExplorer;
 class BuildPanel;
 class ScriptPanel;
+class StylePanel;
 class QDockWidget;
 class QScrollArea;
 class QMenu;
@@ -108,6 +109,8 @@ private:
     QDockWidget *m_buildDock = nullptr;
     QDockWidget *m_scriptDock = nullptr;
     ScriptPanel *m_scriptPanel = nullptr;
+    QDockWidget *m_styleDock = nullptr;
+    StylePanel *m_stylePanel = nullptr;
     QString m_screen;                       // the open screen, relative to the project
     QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
     bool m_switching = false;

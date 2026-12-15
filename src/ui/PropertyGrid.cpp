@@ -264,7 +264,7 @@ void PropertyGrid::rebuild()
     }
     if (n->tag == "mgui") {      // the root has no position, size or events of its own
         props.removeIf([](const PropDef &p) {
-            return p.category == "Layout" || p.category == "Events" || p.name == "id" || p.name == "hidden" ||
+            return p.category == "Layout" || p.category == "Events" || p.name == "id" || p.name == "class" || p.name == "hidden" ||
                    p.name == "disabled" || p.name == "opacity";
         });
     }

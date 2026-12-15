@@ -654,6 +654,31 @@ private slots:
         QVERIFY(bar->isHidden());
     }
 
+    // Saves a picture of the editor with a problem and the list open, for a person to look at.
+    // It runs only when STUDIO_SHOT names a file.
+    void pictureOfTheEditor()
+    {
+        const QString path = qEnvironmentVariable("STUDIO_SHOT");
+        if (path.isEmpty()) QSKIP("set STUDIO_SHOT to a file name to save the picture");
+        ThemeManager::instance().setMode(Theme::Mode::Dark, false);
+        ScriptEdit edit;
+        edit.resize(640, 330);
+        ScriptIntel::Scope scope;
+        scope.elements = { { "bar", "progress" }, { "ok", "button" }, { "ask", "dialog" } };
+        edit.setScope(scope);
+        edit.setIds({ "bar", "ok", "ask" });
+        edit.show();
+        edit.setPlainText("var count = 0\n\n# Keep the bar in step with the slider.\nfunc level_changed(who, event) {\n    var v = who.value\n    bar.value = v\n    ok.text = \"Level \"\n    nothing(v)\n    on ok.click { count = count + 1 }\n}\n\nbar.");
+        edit.setProblems(ScriptCheck::check(edit.toPlainText(), { "bar", "ok", "ask" }));
+        QTextCursor c = edit.textCursor();
+        c.movePosition(QTextCursor::End);
+        edit.setTextCursor(c);
+        edit.assist()->showCompletion(true);
+        QVERIFY(edit.assist()->listVisible());
+        QTest::qWait(100);
+        QVERIFY(edit.grab().save(path));
+    }
+
     void editorGoesToALine()
     {
         ScriptEdit edit;

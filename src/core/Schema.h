@@ -7,6 +7,7 @@
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <utility>
 
 enum class PropType {
     Text,           // free text
@@ -43,6 +44,9 @@ struct TagDef {
     QString defaultText;
     QString textLabel = QStringLiteral("Text");
     QList<PropDef> props;       // the properties of this tag alone
+    bool popup = false;         // the runtime centers it, so it has no position or size
+    QList<std::pair<QString, QString>> defaults;   // attributes that a new element gets; "%1" is the child number
+    QStringList children;       // tags of the children that a new element gets
 };
 
 namespace Schema {

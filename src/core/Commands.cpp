@@ -137,11 +137,23 @@ Node *add(Document *doc, Node *parent, const QString &tag, QPoint pos)
     if (!def) return nullptr;
     Node *n = new Node(tag);
     n->attrs.append({ "id", doc->uniqueId(tag), false });
-    n->attrs.append({ "x", QString::number(pos.x()), false });
-    n->attrs.append({ "y", QString::number(pos.y()), false });
-    if (def->defaultSize.width() > 0) n->attrs.append({ "w", QString::number(def->defaultSize.width()), false });
-    if (def->defaultSize.height() > 0) n->attrs.append({ "h", QString::number(def->defaultSize.height()), false });
+    if (!def->popup) {
+        n->attrs.append({ "x", QString::number(pos.x()), false });
+        n->attrs.append({ "y", QString::number(pos.y()), false });
+        if (def->defaultSize.width() > 0) n->attrs.append({ "w", QString::number(def->defaultSize.width()), false });
+        if (def->defaultSize.height() > 0) n->attrs.append({ "h", QString::number(def->defaultSize.height()), false });
+    }
+    for (const auto &d : def->defaults) n->attrs.append({ d.first, QString(d.second).replace("%1", "1"), false });
     if (def->hasText) n->text = def->defaultText;
+    int number = 0;
+    for (const QString &childTag : def->children) {
+        const TagDef *cd = Schema::find(childTag);
+        auto *child = new Node(childTag);
+        ++number;
+        if (cd) for (const auto &d : cd->defaults) child->attrs.append({ d.first, QString(d.second).replace("%1", QString::number(number)), false });
+        child->parent = n;
+        n->children.append(child);
+    }
     doc->undo()->push(new InsertCommand(doc, parent, int(parent->children.size()), n,
                                         QObject::tr("Add %1").arg(def->title)));
     return n;

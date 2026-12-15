@@ -157,6 +157,12 @@ static prop_kind_t prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #if MG_USE_TOGGLE
     if (!strcmp(n, "checked") && mg_is_toggle(o)) { *num = mg_toggle_on(o); return P_NUM; }
 #endif
+#if MG_USE_TABVIEW
+    if (!strcmp(n, "selected") && mg_is_tabview(o)) { *num = mg_tabview_selected(o); return P_NUM; }
+#endif
+#if MG_USE_DIALOG
+    if (!strcmp(n, "choice") && mg_is_dialog(o)) { *num = mg_dialog_choice(o); return P_NUM; }
+#endif
 #if MG_USE_SLIDER
     if (!strcmp(n, "value") && mg_is_slider(o)) { *num = mg_slider_value(o); return P_NUM; }
 #endif
@@ -180,6 +186,11 @@ static bool prop_set_num(mg_obj_t *o, const char *n, int32_t v)
 #endif
 #if MG_USE_TOGGLE
         if (mg_is_toggle(o)) { mg_toggle_set(o, v != 0); return true; }
+#endif
+        return false;
+    } else if (!strcmp(n, "selected")) {
+#if MG_USE_TABVIEW
+        if (mg_is_tabview(o)) { mg_tabview_select(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v)); return true; }
 #endif
         return false;
     } else if (!strcmp(n, "value")) {

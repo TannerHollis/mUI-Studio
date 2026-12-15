@@ -102,6 +102,16 @@ Node *DesignCanvas::hitTestIn(Node *n, const QPoint &p) const
 {
     if (!n->isElement()) return nullptr;
     if (n->attr("hidden") == QLatin1String("true")) return nullptr;
+    // Only the selected page of a tab view is on show, so the others can't be hit.
+    if (n->tag == QLatin1String("tab") && n->parent && n->parent->tag == QLatin1String("tabview")) {
+        int shown = 0, index = 0;
+        for (const Node *sib : n->parent->children) {
+            if (sib == n) break;
+            index += sib->tag == QLatin1String("tab");
+        }
+        shown = n->parent->attr("selected", "0").toInt();
+        if (index != shown) return nullptr;
+    }
     const QRect r = rectOf(n);
     for (int i = int(n->children.size()) - 1; i >= 0; --i)
         if (Node *hit = hitTestIn(n->children[i], p)) return hit;

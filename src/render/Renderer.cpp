@@ -23,6 +23,7 @@ const mg_rt_tag_t *const g_tags[] = {
     &mg_rt_tag_mgui,    &mg_rt_tag_panel,    &mg_rt_tag_label,    &mg_rt_tag_button,
     &mg_rt_tag_checkbox, &mg_rt_tag_toggle,  &mg_rt_tag_slider,   &mg_rt_tag_progress,
     &mg_rt_tag_separator, &mg_rt_tag_textfield, &mg_rt_tag_image,
+    &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
 };
 
 void flushNothing(void *, const mg_rect_t *, const uint8_t *, uint32_t) {}
@@ -87,6 +88,7 @@ bool Renderer::prepare(int w, int h)
     mg_style()->font = &g_font;
     mg_rt_register(g_tags, uint8_t(sizeof g_tags / sizeof g_tags[0]));
     mg_rt_set_resolver(resolve, nullptr);
+    mg_rt_set_preview(true);       // draw every dialog open, so you can design it
     m_w = w;
     m_h = h;
     m_ready = true;

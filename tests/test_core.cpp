@@ -7,6 +7,10 @@
 #include "core/XmlIO.h"
 #include "render/Renderer.h"
 
+extern "C" {
+#include "mgui/mg_rt_schema.h"
+}
+
 class CoreTest : public QObject {
     Q_OBJECT
 private slots:
@@ -141,6 +145,43 @@ private slots:
         const QRgb px = r.image.pixel(5, 5);
         QVERIFY(qRed(px) == qGreen(px) && qGreen(px) == qBlue(px));
         QVERIFY(qRed(px) == 0 || qRed(px) == 255);
+    }
+
+    // The runtime's table is the list of what a document can say. Studio adds
+    // labels and defaults to it, but it can't offer a property the runtime lacks.
+    void everyPropertyIsInTheRuntimeTable()
+    {
+        auto inTable = [](const QString &tag, const QString &name) {
+            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
+                const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+                if (QLatin1String(r->name) == name && (QLatin1String(r->tag) == QLatin1String("*") || QLatin1String(r->tag) == tag))
+                    return true;
+            }
+            return false;
+        };
+        for (const TagDef &t : Schema::tags()) {
+            QVERIFY2(mg_rt_schema_has_tag(t.tag.toUtf8().constData()), qPrintable(t.tag));
+            for (const PropDef &p : Schema::propertiesFor(t.tag)) {
+                if (p.name == QLatin1String("text") && t.hasText) continue;     // the element's text content
+                QVERIFY2(inTable(t.tag, p.name), qPrintable(t.tag + "." + p.name));
+            }
+        }
+    }
+
+    void aTabViewStartsWithTabsAndADialogHasNoPosition()
+    {
+        Document doc;
+        Node *tabs = Edit::add(&doc, doc.root(), "tabview", QPoint(4, 4));
+        QCOMPARE(tabs->children.size(), 2);
+        QCOMPARE(tabs->children[0]->attr("title"), QString("Tab 1"));
+        QCOMPARE(tabs->children[1]->attr("title"), QString("Tab 2"));
+        Node *dlg = Edit::add(&doc, doc.root(), "dialog", QPoint(4, 4));
+        QVERIFY(!dlg->has("x") && !dlg->has("w"));
+        QCOMPARE(dlg->attr("open"), QString("true"));
+        for (const PropDef &p : Schema::propertiesFor("dialog")) QVERIFY(p.name != "x" && p.name != "w");
+        doc.undo()->undo();
+        QCOMPARE(doc.root()->children.size(), 1);
+        QCOMPARE(doc.root()->children[0]->children.size(), 2);     // the tab view kept its tabs
     }
 };
 

@@ -1,0 +1,19 @@
+<?mgui-studio width="320" height="240" format="argb8888"?>
+<mgui>
+  <tabview id="tabs" x="10" y="10" w="300" h="110" selected="1" onchange="tab_changed">
+    <tab title="Home"><label x="8" y="8" text="Welcome"/></tab>
+    <tab title="Settings">
+      <toggle id="dark" x="8" y="8"/>
+      <label x="60" y="8" text="Dark mode"/>
+    </tab>
+  </tabview>
+  <keyboard id="keys" x="10" y="130" w="300" h="100"/>
+  <dialog id="ask" title="Save?" message="Keep your changes?" buttons="Cancel,Save" open="true" onchoice="picked"/>
+  <script type="tinyscript"><![CDATA[
+var last = 0
+
+func tab_changed(who, ev) { last = who.selected }
+
+func picked(who, ev) { last = who.choice }
+]]></script>
+</mgui>

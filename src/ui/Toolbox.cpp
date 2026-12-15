@@ -37,6 +37,7 @@ void Toolbox::rebuild()
         groups.insert(g, item);
     }
     for (const TagDef &t : Schema::tags()) {
+        if (t.group.isEmpty()) continue;       // a tab is added with its tab view
         auto *item = new QTreeWidgetItem(groups.value(t.group), { t.title });
         item->setIcon(0, Icons::get(t.tag));
         item->setData(0, Qt::UserRole, t.tag);

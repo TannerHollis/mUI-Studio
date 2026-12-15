@@ -130,6 +130,7 @@ struct ScreenCode {
     QString body;               // the statements of the create function
     QStringList globals;        // declarations of the id pointers, and the style blocks
     QStringList publicIds;      // the id pointers that ui.h declares
+    QStringList popups;         // the pointers to dialogs, which the screen deletes when it closes
     QStringList ids;            // the ids, in order
     int count = 0;              // the number of elements
 };
@@ -282,6 +283,7 @@ private:
             const int serial = counter;
             const QString tag = n->tag;
             m_usage.tags.insert(tag);
+            if (tag == QLatin1String("tabview")) m_usage.tags.insert(QStringLiteral("panel"));
             QString &c = sc.body;
             auto L = [&](const QString &line) { c += QStringLiteral("    ") + line + QLatin1Char('\n'); };
             bool fitText = false;
@@ -339,6 +341,32 @@ private:
                 }
                 m_usedRes.insert(src);
                 L(QStringLiteral("%1 = mg_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
+            } else if (tag == QLatin1String("keyboard")) {
+                L(QStringLiteral("%1 = mg_keyboard_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("tabview")) {
+                L(QStringLiteral("%1 = mg_tabview_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("tab")) {
+                if (!n->parent || n->parent->tag != QLatin1String("tabview")) { m_r.errors << QObject::tr("%1: A <tab> belongs inside a <tabview>.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mg_tabview_add(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("title")))));
+            } else if (tag == QLatin1String("dialog")) {
+                if (!parseBool(n, QStringLiteral("open"), false)) {
+                    m_r.warnings << QObject::tr("%1: The dialog “%2” is closed, and exported code can't open it, so it isn't exported.").arg(s.name, n->attr(QStringLiteral("id")));
+                    return;
+                }
+                const QStringList names = (n->has(QStringLiteral("buttons")) && !n->attr(QStringLiteral("buttons")).isEmpty() ? n->attr(QStringLiteral("buttons")) : QStringLiteral("OK")).split(QLatin1Char(','));
+                if (names.size() > 6) { m_r.errors << QObject::tr("%1: A dialog has at most 6 buttons.").arg(s.name); return; }
+                QStringList quoted;
+                for (const QString &b : names) quoted << cString(b);
+                m_usage.tags.insert(QStringLiteral("label"));
+                m_usage.tags.insert(QStringLiteral("button"));
+                L(QStringLiteral("{"));
+                L(QStringLiteral("    static const char *const names[] = { %1 };").arg(quoted.join(QStringLiteral(", "))));
+                L(QStringLiteral("    %1 = mg_dialog_create(%2, %3, names, %4);").arg(v, cString(n->attr(QStringLiteral("title"))), cString(n->attr(QStringLiteral("message")))).arg(names.size()));
+                L(QStringLiteral("}"));
+                const QString pop = QStringLiteral("pop_%1_%2").arg(sc.sid).arg(serial);
+                sc.globals << QStringLiteral("static mg_obj_t *%1;").arg(pop);
+                sc.popups << pop;
+                L(QStringLiteral("%1 = %2;").arg(pop, v));
             } else {
                 m_r.errors << QObject::tr("%1: <%2> isn't supported in exported C code.").arg(s.name, tag);
                 return;
@@ -353,8 +381,10 @@ private:
             const QString y = dim(n->attr(QStringLiteral("y")), ph, QStringLiteral("%1->rect.y").arg(v));
             const QString w = dim(n->attr(QStringLiteral("w")), pw, QStringLiteral("mg_obj_screen_rect(%1).w").arg(v));
             const QString h = dim(n->attr(QStringLiteral("h")), ph, QStringLiteral("mg_obj_screen_rect(%1).h").arg(v));
-            L(QStringLiteral("mg_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
-            L(QStringLiteral("mg_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
+            if (tag != QLatin1String("dialog")) {      // the runtime centers a dialog
+                L(QStringLiteral("mg_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
+                L(QStringLiteral("mg_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
+            }
             if (parseBool(n, QStringLiteral("hidden"), false)) L(QStringLiteral("mg_obj_set_hidden(%1, true);").arg(v));
             if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mg_obj_set_enabled(%1, false);").arg(v));
             if (n->has(QStringLiteral("opacity"))) {
@@ -395,6 +425,11 @@ private:
             for (int i = 0; i < 3; ++i) {
                 names[i] = n->attr(QLatin1String(attrs[i]));
                 anyHandler = anyHandler || !names[i].isEmpty();
+            }
+            // A dialog sends its answer as a click, and names its handler `onchoice`.
+            if (tag == QLatin1String("dialog") && names[0].isEmpty()) {
+                names[0] = n->attr(QStringLiteral("onchoice"));
+                anyHandler = anyHandler || !names[0].isEmpty();
             }
             // `goto="screen"` and `back` are a click handler that needs no script, as in the runtime.
             if (names[0].isEmpty()) {
@@ -493,12 +528,14 @@ private:
             // The runtime ignores unknown attributes too. Say so.
             static const QSet<QString> known = { "id", "x", "y", "w", "h", "hidden", "disabled", "opacity", "font", "bg", "color", "radius",
                 "border", "border-color", "shadow", "onclick", "onchange", "onsubmit", "text", "align", "wrap", "checked", "on", "min",
-                "max", "value", "capacity", "src" };
+                "max", "value", "capacity", "src", "selected", "title", "message", "buttons", "open", "onchoice", "goto", "back" };
             for (const Attr &a : n->attrs)
                 if (!known.contains(a.name)) m_r.warnings << QObject::tr("%1: <%2> has an attribute “%3” that the exported code ignores.").arg(s.name, tag, a.name);
 
             for (const Node *ch : n->children)
                 if (ch->isElement() && ch->tag != QLatin1String("script")) visit(ch, v);
+            if (tag == QLatin1String("tabview") && attrInt(n, QStringLiteral("selected"), 0) > 0)
+                L(QStringLiteral("mg_tabview_select(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("selected"), 0)));
         };
 
         visit(root, QStringLiteral("mg_screen()"));
@@ -592,7 +629,7 @@ private:
 
     QString configH() const
     {
-        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield" };
+        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard" };
         static const QStringList unused = { "RADIO", "LISTBOX", "COMBOBOX", "SCROLLBAR", "TOOLTIP", "GRID", "FLEX", "TEXTAREA", "ARC", "SPINNER", "ROLLER", "CHART", "SCROLLVIEW" };
         QString c;
         c += QStringLiteral("/* Generated by mgui Studio from the project's settings and from what its screens use.\n"
@@ -760,6 +797,7 @@ private:
             }
             c += s.body + QStringLiteral("    return true;\n}\n\n");
             c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mg_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
+            for (const QString &p : s.popups) c += QStringLiteral("    if (%1 && mg_obj_valid(%1)) mg_obj_delete(%1);\n    %1 = NULL;\n").arg(p);
             for (const QString &g : s.globals)
                 if (!g.startsWith(QLatin1String("static"))) c += QStringLiteral("    %1 = NULL;\n").arg(QString(g).remove(QStringLiteral("mg_obj_t *")).chopped(1));
             c += QStringLiteral("}\n\n");

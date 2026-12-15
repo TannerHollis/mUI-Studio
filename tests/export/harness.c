@@ -57,6 +57,16 @@ int main(int argc, char **argv)
     fwrite(g_frame, sizeof g_frame, 1, f);
     fclose(f);
 
+    /* The third screen has a tab view, a keyboard, and an open dialog. */
+    if (argc > 2) {
+        if (!ui_show("widgets")) { fprintf(stderr, "ui_show widgets failed\n"); return 1; }
+        mg_refresh();
+        f = fopen(argv[2], "wb");
+        if (!f) return 1;
+        fwrite(g_frame, sizeof g_frame, 1, f);
+        fclose(f);
+    }
+
     /* The second screen has scripts. It must open and survive a tick. */
     if (!ui_show("settings")) { fprintf(stderr, "ui_show failed\n"); return 1; }
     ui_tick(600);

@@ -6,6 +6,9 @@
     <file>icons/copy.svg</file>
     <file>icons/cut.svg</file>
     <file>icons/delete.svg</file>
+    <file>icons/dialog.svg</file>
+    <file>icons/keyboard.svg</file>
+    <file>icons/tabview.svg</file>
     <file>icons/device.svg</file>
     <file>icons/fit.svg</file>
     <file>icons/image.svg</file>

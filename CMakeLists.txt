@@ -159,7 +159,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml)
+foreach(f main.xml settings.xml widgets.xml)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 configure_file(tests/export/fixture.mguiproj.in ${EXPORT_DIR}/fixture.mguiproj @ONLY)
@@ -167,7 +167,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
 add_library(export_mgui STATIC ${MGUI_CORE})
 target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -183,9 +183,9 @@ if(MSVC)
     target_compile_definitions(export_mgui PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(export_mgui PRIVATE /W3)
 endif()
-add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw)
+add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
-target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw")
+target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED export_frame)
 
 # ----------------------------------------------- the main window, driven by a test

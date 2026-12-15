@@ -2,6 +2,8 @@
 
 #include <QHash>
 
+#include <algorithm>
+
 namespace {
 
 PropDef P(QString name, QString label, PropType type, QString category, QString fallback = {},
@@ -62,7 +64,7 @@ QList<PropDef> commonProps()
 
 QList<TagDef> makeTags()
 {
-    const QString data = QStringLiteral("Data");
+    const QString data = QStringLiteral("Data"), behavior = QStringLiteral("Behavior");
     QList<TagDef> t;
 
     TagDef panel{ "panel", "Panel", "Containers", "A rectangle that holds other elements.", QSize(120, 80), true };
@@ -93,8 +95,7 @@ QList<TagDef> makeTags()
     t << slider;
 
     TagDef progress{ "progress", "Progress bar", "Common", "Shows how far something has got.", QSize(120, 12), false, false };
-    progress.props = { Int("min", "Minimum", data, 0, -32768, 32767), Int("max", "Maximum", data, 100, -32768, 32767),
-                       Int("value", "Value", data, 40, -32768, 32767) };
+    progress.props = { Int("value", "Value", data, 40, 0, 100, "The runtime draws a progress bar from 0 to 100.") };
     t << progress;
 
     TagDef field{ "textfield", "Text field", "Common", "A box where the user types.", QSize(140, 0), false, false };
@@ -108,6 +109,31 @@ QList<TagDef> makeTags()
 
     TagDef separator{ "separator", "Separator", "Containers", "A thin dividing line.", QSize(120, 1), false, false };
     t << separator;
+
+    TagDef tabview{ "tabview", "Tab view", "Containers", "Tabs above pages. Each tab holds the elements of its page.", QSize(200, 120), true };
+    tabview.props = { Int("selected", "Selected tab", data, 0, 0, 255, "The number of the tab that shows first, starting at 0.") };
+    tabview.children = { "tab", "tab" };
+    t << tabview;
+
+    TagDef tab{ "tab", "Tab", {}, "A page of a tab view. Put its elements inside it.", QSize(), true };
+    tab.props = { P("title", "Title", PropType::Text, "Appearance", "Tab") };
+    tab.defaults = { { "title", "Tab %1" } };
+    t << tab;
+
+    TagDef dialog{ "dialog", "Dialog", "Common", "A message box that opens in the middle of the screen.", QSize() };
+    dialog.popup = true;
+    dialog.props = {
+        P("title", "Title", PropType::Text, "Appearance", {}),
+        P("message", "Message", PropType::Text, "Appearance", {}),
+        P("buttons", "Buttons", PropType::Text, data, "OK", "Button names, separated by commas. Up to 6 fit."),
+        P("open", "Open", PropType::Boolean, behavior, "false", "A dialog is closed until it is open. Studio draws every dialog open."),
+        P("onchoice", "On choice", PropType::Handler, "Events", {}, "Runs when the user answers. Read who.choice for the button number, or -1 for Esc."),
+    };
+    dialog.defaults = { { "title", "Title" }, { "message", "Message" }, { "buttons", "OK" }, { "open", "true" } };
+    t << dialog;
+
+    TagDef keyboard{ "keyboard", "Keyboard", "Common", "An on-screen keyboard that types into the focused element.", QSize(160, 0) };
+    t << keyboard;
 
     return t;
 }
@@ -132,7 +158,12 @@ const TagDef *find(const QString &tag)
 QList<PropDef> propertiesFor(const QString &tag)
 {
     QList<PropDef> out = commonProps();
-    if (const TagDef *t = find(tag)) out += t->props;
+    const TagDef *t = find(tag);
+    if (t && t->popup) {
+        static const QStringList layout = { "x", "y", "w", "h" };
+        out.erase(std::remove_if(out.begin(), out.end(), [](const PropDef &p) { return layout.contains(p.name); }), out.end());
+    }
+    if (t) out += t->props;
     return out;
 }
 

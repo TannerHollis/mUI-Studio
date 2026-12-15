@@ -1,8 +1,8 @@
 // Checks that the exported C code draws what the canvas draws.
 //
 // CMake builds the fixture project into C, compiles it with the library, and
-// runs it. The run leaves its framebuffer in a file. This test renders the same
-// screen with the runtime and compares the pixels.
+// runs it. The run leaves its framebuffers in files. This test renders the same
+// screens with the runtime and compares the pixels.
 #include <QtTest>
 
 #include "core/Document.h"
@@ -12,15 +12,21 @@
 class ExportTest : public QObject {
     Q_OBJECT
 private slots:
-    void exportedCodeDrawsTheCanvas()
+    void exportedCodeDrawsTheCanvas() { compare("main.xml", EXPORT_RENDER_RAW); }
+
+    // A tab view, a keyboard, and a dialog that the canvas draws open.
+    void tabsKeyboardAndDialogMatch() { compare("widgets.xml", EXPORT_WIDGETS_RAW); }
+
+private:
+    static void compare(const char *screen, const char *rawPath)
     {
         Document doc;
         QString err;
-        QVERIFY2(XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/main.xml"), &err), qPrintable(err));
+        QVERIFY2(XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/") + QLatin1String(screen), &err), qPrintable(err));
         const RenderResult want = Renderer::instance().render(doc);
         QVERIFY(!want.image.isNull());
 
-        QFile f(QStringLiteral(EXPORT_RENDER_RAW));
+        QFile f(QString::fromUtf8(rawPath));
         QVERIFY2(f.open(QIODevice::ReadOnly), "the exported program didn't write its frame");
         const QByteArray raw = f.readAll();
         QCOMPARE(raw.size(), 320 * 240 * 4);
@@ -36,8 +42,8 @@ private slots:
                     ++different;
                 }
         if (different) {
-            got.save(QStringLiteral(EXPORT_RENDER_RAW ".exported.png"));
-            ref.save(QStringLiteral(EXPORT_RENDER_RAW ".canvas.png"));
+            got.save(QString::fromUtf8(rawPath) + QStringLiteral(".exported.png"));
+            ref.save(QString::fromUtf8(rawPath) + QStringLiteral(".canvas.png"));
         }
         QVERIFY2(different == 0, qPrintable(QStringLiteral("%1 pixels differ, the first at (%2, %3)").arg(different).arg(first % 320).arg(first / 320)));
     }

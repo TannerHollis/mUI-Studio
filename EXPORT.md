@@ -57,7 +57,6 @@ Studio reports anything else with the file and line. These aren't supported in
 C yet, because they build or watch elements at run time: `append`, `remove`,
 `bind`, `on`, `store`, and the element methods `add`, `remove`, and `clear`.
 
-Keep these rules in mind:
 
 - **Each screen has its own names.** A screen starts with a clean script, as it
   does in the runtime.
@@ -76,3 +75,21 @@ Keep these rules in mind:
 - Text that `begin()` and `print` build, and text that a script reads from an
   element, live in buffers of `MG_SCRIPT_TEXT` bytes (96 by default), as in the
   runtime.
+
+## Tab views, dialogs, and the keyboard
+
+Three more elements export as C, and `config.h` turns on their widgets only when
+a screen uses them.
+
+- **`tabview` and `tab`.** Each `tab` is a page, and the elements inside it are
+  the content of the page. The `selected` attribute picks the tab that shows
+  first. A script reads and writes `tabs.selected`, and `onchange` runs when the
+  user picks a tab.
+- **`keyboard`.** It types into the element that has the focus.
+- **`dialog`.** Studio draws every dialog open on the canvas, and exports a dialog
+  that has `open="true"`. The code opens it when the screen opens. Name the
+  handler in `onchoice`, and read `who.choice` inside it: the number of the
+  button, starting at 0, or -1 for Esc. A dialog deletes itself when the user
+  answers, so its `id` points to nothing afterward. Studio skips a closed dialog
+  and warns you, because exported code can't add elements at run time.
+

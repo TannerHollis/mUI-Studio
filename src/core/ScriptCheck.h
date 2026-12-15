@@ -1,0 +1,25 @@
+// Checks one script as the user types, with the same transpiler that the C
+// export uses, so the editor reports what the export would.
+//
+// A problem is either a mistake in the script, or a feature that the runtime
+// has but the static C export doesn't, such as `bind`. The second kind is only
+// a problem if you export C, so the editor shows it as a warning.
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace ScriptCheck {
+
+struct Problem {
+    int line = 1;               // counting from 1
+    QString message;
+    bool exportOnly = false;    // fine for the runtime, but the C export refuses it
+};
+
+// `ids` are the ids of the elements on the screen. A problem comes with one line, so a
+// script with two problems on a line gives two entries.
+QList<Problem> check(const QString &script, const QStringList &ids);
+
+}  // namespace ScriptCheck

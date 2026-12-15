@@ -5,6 +5,7 @@
 #include "core/Document.h"
 #include "core/Schema.h"
 #include "core/XmlIO.h"
+#include "core/ScriptCheck.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -195,6 +196,42 @@ private slots:
         QCOMPARE(marked("somethingElse", ids), QStringList());
         // A name that starts with a keyword is not the keyword.
         QCOMPARE(marked("variable = 1"), QStringList({ "num:1" }));
+    }
+
+    // ---- the script check
+
+    void checkFindsMistakesWithLines()
+    {
+        QVERIFY(ScriptCheck::check("var n = 1\nn = n + 1\n", {}).isEmpty());
+        QVERIFY(ScriptCheck::check("", {}).isEmpty());
+        const auto p = ScriptCheck::check("var n = 1\nnothing()\nvar m = 2", {});
+        QCOMPARE(p.size(), 1);
+        QCOMPARE(p[0].line, 2);
+        QVERIFY(!p[0].exportOnly);
+        QVERIFY(p[0].message.contains("nothing"));
+        // A syntax error carries its line too.
+        const auto s = ScriptCheck::check("var a = 1\nvar b = (2\n", {});
+        QVERIFY(!s.isEmpty());
+        QCOMPARE(s[0].line, 2);
+    }
+
+    void checkMarksWhatTheCExportRefuses()
+    {
+        // The parser stops at `on` and `bind`, so each gets its own script.
+        const auto o = ScriptCheck::check("var n = 1\non bar.click { n = 2 }\n", { "bar" });
+        QCOMPARE(o.size(), 1);
+        QCOMPARE(o[0].line, 2);
+        QVERIFY(o[0].exportOnly);
+        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nstore.volume = 30\n", { "bar" });
+        QVERIFY(!p.isEmpty());
+        for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
+        QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
+    }
+
+    void checkKnowsTheElementsOfTheScreen()
+    {
+        QVERIFY(ScriptCheck::check("bar.value = 5", { "bar" }).isEmpty());
+        QVERIFY(!ScriptCheck::check("baz.value = 5", { "bar" }).isEmpty());
     }
 
     void rendererFollowsDeviceChanges()

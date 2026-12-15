@@ -12,6 +12,7 @@ class Node;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QTimer;
 class ScriptEdit;
 class Session;
 
@@ -31,6 +32,13 @@ signals:
 private:
     void retarget();
     void refreshIds();
+    void updateTitle();
+
+public:
+    // Checks the script now. The panel also checks a moment after the last change.
+    void checkNow();
+
+private:
     void showText(const QString &text);
     void typed();
     void addScript();
@@ -41,4 +49,7 @@ private:
     QStackedWidget *m_stack;
     ScriptEdit *m_edit;
     QLabel *m_title;
+    QTimer *m_checkTimer;
+    QString m_kind;
+    QStringList m_ids;
 };

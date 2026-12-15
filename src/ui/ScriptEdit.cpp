@@ -2,9 +2,11 @@
 // (src/dialogs/CodeBlockTextEdit.cpp). See ScriptEdit.h.
 #include "ui/ScriptEdit.h"
 
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QTextBlock>
+#include <QToolTip>
 
 #include "ui/ScriptHighlighter.h"
 #include "ui/ThemeManager.h"
@@ -100,6 +102,15 @@ void ScriptEdit::paintGutter(QPaintEvent *event)
             f.setBold(number == current);
             p.setFont(f);
             p.setPen(number == current ? c.text : c.gutterText);
+            bool hasError = false, hasWarning = false;
+            for (const ScriptCheck::Problem &pr : m_problems)
+                if (pr.line == number + 1) (pr.exportOnly ? hasWarning : hasError) = true;
+            if (hasError || hasWarning) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(hasError ? c.error : c.warning);
+                p.drawEllipse(QPoint(7, top + fontMetrics().height() / 2), 3, 3);
+                p.setPen(number == current ? c.text : c.gutterText);
+            }
             p.drawText(0, top, m_gutter->width() - 8, fontMetrics().height(), Qt::AlignRight | Qt::AlignVCenter,
                        QString::number(number + 1));
         }
@@ -148,9 +159,9 @@ void ScriptEdit::applyTheme()
     m_gutter->update();
 }
 
-void ScriptEdit::setMarks(const QList<QTextEdit::ExtraSelection> &marks)
+void ScriptEdit::setProblems(const QList<ScriptCheck::Problem> &problems)
 {
-    m_marks = marks;
+    m_problems = problems;
     refreshSelections();
 }
 
@@ -181,7 +192,16 @@ void ScriptEdit::refreshSelections()
         }
         break;
     }
-    all += m_marks;
+    for (const ScriptCheck::Problem &p : m_problems) {
+        const QTextBlock block = document()->findBlockByNumber(p.line - 1);
+        if (!block.isValid()) continue;
+        QTextEdit::ExtraSelection mark;
+        mark.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        mark.format.setUnderlineColor(p.exportOnly ? c.warning : c.error);
+        mark.cursor = QTextCursor(block);
+        mark.cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        if (mark.cursor.hasSelection()) all << mark;
+    }
     setExtraSelections(all);
     m_gutter->update();
 }
@@ -403,3 +423,25 @@ bool ScriptEdit::handleClosingBrace()
 }
 
 void ScriptEdit::setIds(const QSet<QString> &ids) { m_highlighter->setIds(ids); }
+
+// What the problems on a line say, one to a row, or nothing.
+QString ScriptEdit::problemAt(int line) const
+{
+    QStringList lines;
+    for (const ScriptCheck::Problem &p : m_problems)
+        if (p.line == line) lines << (p.exportOnly ? tr("C export: %1") : QStringLiteral("%1")).arg(p.message);
+    return lines.join(QLatin1Char('\n'));
+}
+
+bool ScriptEdit::event(QEvent *e)
+{
+    if (e->type() == QEvent::ToolTip) {
+        const auto *help = static_cast<QHelpEvent *>(e);
+        const QTextCursor c = cursorForPosition(help->pos());
+        const QString tip = problemAt(c.blockNumber() + 1);
+        if (tip.isEmpty()) QToolTip::hideText();
+        else QToolTip::showText(help->globalPos(), tip, this);
+        return true;
+    }
+    return QPlainTextEdit::event(e);
+}

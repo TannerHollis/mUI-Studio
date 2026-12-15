@@ -5,9 +5,11 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "core/Commands.h"
+#include "core/ScriptCheck.h"
 #include "core/Document.h"
 #include "core/Session.h"
 #include "ui/ScriptEdit.h"
@@ -56,6 +58,11 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
     m_stack->addWidget(empty);
     connect(add, &QPushButton::clicked, this, &ScriptPanel::addScript);
 
+    m_checkTimer = new QTimer(this);
+    m_checkTimer->setSingleShot(true);
+    m_checkTimer->setInterval(350);
+    connect(m_checkTimer, &QTimer::timeout, this, &ScriptPanel::checkNow);
+    connect(m_edit, &QPlainTextEdit::textChanged, m_checkTimer, qOverload<>(&QTimer::start));
     connect(m_edit, &QPlainTextEdit::textChanged, this, &ScriptPanel::typed);
     connect(m_session, &Session::selectionChanged, this, [this](Node *n) {
         if (n && n->tag == QLatin1String("script") && n->uid != m_uid) emit showRequested();
@@ -101,7 +108,8 @@ void ScriptPanel::retarget()
         return;
     }
     m_stack->setCurrentIndex(0);
-    m_title->setText(tr("Script  ·  %1").arg(shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"))));
+    m_kind = shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"));
+    updateTitle();
     if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
         m_uid = shown->uid;
         showText(shown->text);
@@ -155,5 +163,24 @@ void ScriptPanel::refreshIds()
         for (Node *c : n->children) walk(c);
     };
     if (m_session->doc()) walk(m_session->doc()->root());
+    m_ids = ids.values();
     m_edit->setIds(ids);
+    m_checkTimer->start();
+}
+
+void ScriptPanel::checkNow()
+{
+    m_checkTimer->stop();
+    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids) : QList<ScriptCheck::Problem>());
+    updateTitle();
+}
+
+void ScriptPanel::updateTitle()
+{
+    int errors = 0, warnings = 0;
+    for (const ScriptCheck::Problem &p : m_edit->problems()) (p.exportOnly ? warnings : errors)++;
+    QString t = tr("Script  ·  %1").arg(m_kind);
+    if (errors) t += tr("  ·  %n error(s)", nullptr, errors);
+    if (warnings) t += tr("  ·  %n for C export", nullptr, warnings);
+    m_title->setText(t);
 }

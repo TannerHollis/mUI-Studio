@@ -18,6 +18,7 @@
 #include <QDropEvent>
 #include <cmath>
 #include <functional>
+#include <QLabel>
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextLayout>
@@ -481,6 +482,29 @@ private slots:
         const QColor dark = edit.document()->firstBlock().layout()->formats()[0].format.foreground().color();
         ThemeManager::instance().setMode(Theme::Mode::Light, false);
         QVERIFY(edit.document()->firstBlock().layout()->formats()[0].format.foreground().color() != dark);
+    }
+
+    void scriptProblemsAreMarkedAndSummarized()
+    {
+        select("a.xml");
+        ScriptPanel *panel = m_win->m_scriptPanel;
+        if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
+        ScriptEdit *edit = panel->editor();
+        edit->setPlainText("var n = 1\nnothing()\nother()");
+        panel->checkNow();
+        QVERIFY(edit->problems().size() >= 2);
+        QVERIFY(edit->problemAt(2).contains("nothing"));
+        QVERIFY(edit->problemAt(1).isEmpty());
+        QVERIFY(!edit->extraSelections().isEmpty());
+        // The title counts them, and a fixed script clears them.
+        QVERIFY(panel->findChild<QLabel *>("scriptTitle")->text().contains("error"));
+        edit->setPlainText("var n = 1");
+        panel->checkNow();
+        QVERIFY(edit->problems().isEmpty());
+        QVERIFY(!panel->findChild<QLabel *>("scriptTitle")->text().contains("error"));
+        // Typing checks by itself, after a short wait.
+        edit->setPlainText("nothing()");
+        QTRY_VERIFY_WITH_TIMEOUT(!edit->problems().isEmpty(), 2000);
     }
 
     void editorGoesToALine()

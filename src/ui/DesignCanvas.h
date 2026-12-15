@@ -22,8 +22,6 @@ public:
     int fitZoom(const QSize &viewport) const;
     QRect rectOf(const Node *node) const;
     const QStringList &problems() const { return m_render.problems; }
-    // What the canvas drew last, in the display format of the document.
-    const QImage &frame() const { return m_render.image; }
 
     // The size of the screen at the current zoom, with a margin.
     QSize sizeHint() const override;

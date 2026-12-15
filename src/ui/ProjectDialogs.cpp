@@ -22,7 +22,6 @@
 #include <QVBoxLayout>
 
 #include "core/Exporter.h"
-#include "core/Toolchain.h"
 #include "render/Quantizer.h"
 
 namespace ProjectUi {
@@ -52,7 +51,7 @@ QString formatSize(quint32 b)
 // ------------------------------------------------------------------ properties
 
 struct ProjectPropertiesDialog::Ui {
-    QLineEdit *name, *output, *compiler;
+    QLineEdit *name, *output;
     QSpinBox *w, *h;
     QComboBox *format;
     QCheckBox *swap, *pack;
@@ -149,22 +148,6 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *oh = new QLabel(tr("Relative to the project file. Studio writes the .bin files and assets.h here."));
     oh->setObjectName("dockHint");
     of->addRow(QString(), oh);
-    // The compiler for "Check against device". It is a setting of this computer, not of the project.
-    u->compiler = new QLineEdit(Toolchain::configuredPath());
-    u->compiler->setPlaceholderText(tr("Automatic"));
-    auto *browse = new QPushButton(tr("Browse…"));
-    connect(browse, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, tr("Choose a C compiler"), u->compiler->text());
-        if (!f.isEmpty()) u->compiler->setText(f);
-    });
-    auto *cr = new QHBoxLayout;
-    cr->addWidget(u->compiler, 1);
-    cr->addWidget(browse);
-    of->addRow(tr("C compiler"), cr);
-    auto *ch = new QLabel(tr("For “Check against device”, which builds your exported code and runs it on this computer. Leave it empty to let Studio look for one: the CC variable, then gcc or clang on the PATH, then Visual Studio. This is a setting of this computer, not of the project."));
-    ch->setObjectName("dockHint");
-    ch->setWordWrap(true);
-    of->addRow(QString(), ch);
     u->docMemory = new QComboBox;
     u->docMemory->addItem(tr("Don't export documents"), QString());
     for (const MemoryRegion &m : project->memories) u->docMemory->addItem(m.name, m.name);
@@ -243,7 +226,6 @@ void ProjectPropertiesDialog::apply()
         QMessageBox::warning(this, windowTitle(), problems.join('\n'));
         return;
     }
-    Toolchain::setConfiguredPath(u->compiler->text().trimmed());
     m_project->edit(tr("Change project properties"), [&](Project &p) {
         p.setName(u->name->text().trimmed());
         p.display.width = u->w->value();

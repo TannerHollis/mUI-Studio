@@ -198,37 +198,6 @@ code needs no parser and no script interpreter on the device. For what you
 compile and what you write yourself, see
 [Export a project as C code](../EXPORT.md).
 
-### Check against device
-
-The canvas can differ from the device by one step where a pixel blends two colors
-(see [Canvas and device differences](../EXPORT.md#canvas-and-device-differences)).
-To see the difference for your own screen, choose **Project > Check Against Device**
-(F9). Studio exports the open screen for the display format of your project, builds
-it with the mgui library and a small program that stands in for the board, runs the
-program, and shows the frame that it draws.
-
-The **Device** pane shows one of three pictures, at the zoom of the canvas, and it
-scrolls with the canvas:
-
-- **Canvas** is what the editor draws.
-- **Device** is the frame from the exported code.
-- **Difference** is the device frame, dimmed, with each pixel that differs in red.
-
-Under the picture, the pane counts the pixels that differ and gives the largest
-difference in one channel. The check runs in the background, and you can keep
-editing. A new check cancels the one that runs. If the screen and the project
-haven't changed, the result comes from a cache and appears at once.
-
-The check needs a C compiler on your computer. Studio looks for one in this order:
-
-1. The path in **Project Properties > Output > C compiler**.
-2. The `CC` environment variable.
-3. `cl`, `gcc`, `clang`, or `cc` on the `PATH`.
-4. Visual Studio, which Studio finds with `vswhere`.
-
-If Studio finds none, the pane says so and tells you how to set one. Nothing else in
-Studio needs a compiler.
-
 ### Export documents for the runtime
 
 If your program loads screens when it runs, store the screens as documents:
@@ -275,7 +244,6 @@ Studio remembers your choice.
 | Command palette | Ctrl+Shift+P |
 | Build resources | F7 |
 | Export C code | F8 |
-| Check against device | F9 |
 | Move the selection by 1 or 10 pixels | Arrow keys, Shift+arrow keys |
 | Cancel a drag, or clear the selection | Esc |
 | Exit | Alt+F4 |

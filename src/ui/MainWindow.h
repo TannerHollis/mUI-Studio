@@ -83,7 +83,6 @@ private:
     void showDeviceDialog();
     void showPalette();
     void showAbout();
-    void checkAgainstDevice();
 
     // Projects
     void newProject();
@@ -115,9 +114,6 @@ private:
     PropertyGrid *m_props = nullptr;
     ProjectExplorer *m_explorer = nullptr;
     BuildPanel *m_buildPanel = nullptr;
-    class DevicePanel *m_devicePanel = nullptr;
-    QDockWidget *m_deviceDock = nullptr;
-    QAction *aCheckDevice = nullptr;
     QDockWidget *m_buildDock = nullptr;
     QDockWidget *m_scriptDock = nullptr;
     ScriptPanel *m_scriptPanel = nullptr;

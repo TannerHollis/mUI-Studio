@@ -161,7 +161,3 @@ They can differ by one step where a pixel *blends* two colors:
 
 If you need the exact pixels of such a screen, use the device. For 32-bit
 displays, the canvas and the device are identical.
-
-To see the difference for a screen, use **Project > Check Against Device** in Studio
-(F9). It builds the exported code for your display with a C compiler and shows the
-device frame next to the canvas. See [Check against device](docs/GUIDE.md#check-against-device).

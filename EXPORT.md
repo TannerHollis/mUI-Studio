@@ -12,7 +12,7 @@ the `c` folder inside the project's output folder.
 | --- | --- |
 | `config.h` | The library features that your screens use, and nothing else. Studio writes it again on every export. |
 | `ui.c`, `ui.h` | The widget tree of each screen, `ui_init()`, `ui_show()`, and `ui_tick()`. Elements with an `id` are global pointers such as `ui_main_title`. |
-| `ui_script.c`, `ui_script.h` | Your Elk scripts, turned into C. |
+| `ui_script.c`, `ui_script.h` | Your scripts, turned into C. One script per screen, with names of its own. |
 | `mgs.c`, `mgs.h` | A small support layer for the scripts. |
 | `ui_assets.c`, `assets.h` | Your fonts and images, at the addresses where Studio placed them. |
 | `ui_hooks.h` | The functions that you write. |
@@ -39,16 +39,40 @@ the `c` folder inside the project's output folder.
 
 ## Scripts in C
 
-Studio supports the part of Elk that works without a heap: numbers, text,
-booleans, `let`, functions at the top level, `if`, `for`, `break`, `continue`,
-and the script functions `get`, `set`, `str`, `log`, `call`, `after`, `every`,
-`cancel`, `animate`, `navigate`, and `back`. Studio reports anything else with
-the file and line.
+Write scripts in the language of the runtime, in a `<script type="tinyscript">`
+element. Studio turns each screen's script into C, so the device doesn't run an
+interpreter. A script behaves the same way in C as it does in the runtime.
 
-- `after()` and `every()` take the name of the handler as a string, so that
-  Studio can find it at export time.
-- `append()` and `remove()` aren't supported yet.
-- In **Project Properties > Output**, turn off floating-point numbers for a chip
-  without an FPU. Then numbers are 32-bit integers, and `7 / 2` is 3.
-- Text that a script builds lives in a small buffer that each handler gets
-  again. Change `MG_SCRIPT_ARENA` and `MG_SCRIPT_STRVAR` if you need more.
+Studio supports the stable core of the language:
+
+- Integers, strings, and arrays with a length that you write as a number.
+- `var`, `func`, `if`, `elseif`, `else`, `while`, `return`, and `print`.
+- Elements by id, with their members (`status.text = "Ready"`) and the methods
+  `show()`, `hide()`, `enable()`, `disable()`, and `animate()`.
+- The functions `get`, `set`, `find`, `begin`, `text`, `log`, `call`, `navigate`,
+  `back`, `animate`, `after`, `every`, and `cancel`.
+- The `goto` and `back` attributes, which need no script.
+
+Studio reports anything else with the file and line. These aren't supported in
+C yet, because they build or watch elements at run time: `append`, `remove`,
+`bind`, `on`, `store`, and the element methods `add`, `remove`, and `clear`.
+
+Keep these rules in mind:
+
+- **Each screen has its own names.** A screen starts with a clean script, as it
+  does in the runtime.
+- **A function can't use its caller's variables.** The runtime lets a function
+  see the variables of the function that calls it. C can't, so Studio stops with
+  an error and tells you to pass the value as an argument.
+- **Call a function only after the script defines it.** A statement outside any
+  function runs when the screen opens, in order.
+- **`after()` and `every()` take the name of a function as a string.** The
+  function takes no parameters. A handler named in `onclick`, `onchange`, or
+  `onsubmit` takes two: the element and the event.
+- **`call()` takes the name of your C function as a string in quotes.** Studio
+  declares `ui_native_<name>` in `ui_hooks.h` for you.
+- **A mistake in a running script is logged, and it stops that handler.** Set the
+  log function with `mgs_set_log()`.
+- Text that `begin()` and `print` build, and text that a script reads from an
+  element, live in buffers of `MG_SCRIPT_TEXT` bytes (96 by default), as in the
+  runtime.

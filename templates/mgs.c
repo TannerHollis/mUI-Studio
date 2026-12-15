@@ -2,280 +2,144 @@
 #include "mgs.h"
 
 #include <setjmp.h>
+#include <stdio.h>
 #include <string.h>
+
+mgs_val mgs_result;
 
 /* ------------------------------------------------------------------- state */
 
-static char g_arena[MG_SCRIPT_ARENA];
-static size_t g_used;
+static const mgs_script_t *g_script;
 static jmp_buf *g_abort;
 static void (*g_log)(const char *);
-static const mgs_id_t *g_ids;
 
-#if MG_SCRIPT_NAV
-static char g_nav[24];
-static bool g_nav_set;
-#endif
+static char g_line[96];                 /* what print wrote outside begin() */
+static size_t g_line_len;
+static char g_text[MG_SCRIPT_TEXT];     /* what print wrote after begin() */
+static size_t g_text_len;
+static bool g_collect;
+static char g_read[MG_SCRIPT_TEXT];     /* the text that the last element.text read */
 
 void mgs_set_log(void (*log)(const char *text)) { g_log = log; }
-void mgs_set_ids(const mgs_id_t *ids) { g_ids = ids; }
 
 static void emit(const char *text)
 {
     if (g_log) g_log(text);
 }
 
-/* A script error: log it, and stop the running function. */
-static void fail(const char *message)
+/* A mistake that the runtime reports and goes on after. */
+static mgs_val soft(const char *message)
 {
     emit(message);
-    if (g_abort) longjmp(*g_abort, 1);
-}
-
-void mgs_run(mgs_fn_t fn, mgs_val_t id, mgs_val_t event)
-{
-    jmp_buf here;
-    jmp_buf *outer = g_abort;
-    g_abort = &here;
-    if (!setjmp(here)) {
-        if (!outer) g_used = 0;
-        fn(id, event);
-    }
-    g_abort = outer;
-}
-
-void mgs_run_init(void (*init)(void))
-{
-    jmp_buf here;
-    jmp_buf *outer = g_abort;
-    g_abort = &here;
-    if (!setjmp(here)) {
-        if (!outer) g_used = 0;
-        init();
-    }
-    g_abort = outer;
-}
-
-static char *arena_take(size_t n)
-{
-    if (g_used + n > sizeof g_arena) { fail("script: out of text memory"); return NULL; }
-    char *p = g_arena + g_used;
-    g_used += n;
-    return p;
-}
-
-/* -------------------------------------------------------------- conversions */
-
-static int is_num(mgs_val_t v) { return v.t == MGS_NUM; }
-
-static int32_t to_i32(mgs_num_t n) { return (int32_t)n; }
-
-const char *mgs_text(mgs_val_t v)
-{
-    switch (v.t) {
-    case MGS_STR: return v.s ? v.s : "";
-    case MGS_NUM: {
-        char *p = arena_take(12);
-        int32_t n = to_i32(v.n);
-        char tmp[12];
-        int i = 0, neg = n < 0;
-        uint32_t u = neg ? 0u - (uint32_t)n : (uint32_t)n;
-        do { tmp[i++] = (char)('0' + u % 10); u /= 10; } while (u);
-        size_t o = 0;
-        if (neg) p[o++] = '-';
-        while (i) p[o++] = tmp[--i];
-        p[o] = 0;
-        return p;
-    }
-    case MGS_BOOL: return v.n ? "true" : "false";
-    case MGS_NULL: return "null";
-    default: return "undefined";
-    }
-}
-
-mgs_val_t mgs_tostr(mgs_val_t v)
-{
-    if (v.t == MGS_UNDEF || v.t == MGS_NULL) fail("script: str() can't convert this value");
-    return mgs_str(mgs_text(v));
-}
-
-int mgs_truthy(mgs_val_t v)
-{
-    switch (v.t) {
-    case MGS_NUM: case MGS_BOOL: return v.n != 0;
-    case MGS_STR: return v.s && v.s[0];
-    default: return 0;
-    }
-}
-
-void mgs_store(mgs_val_t *dst, char *buffer, size_t capacity, mgs_val_t v)
-{
-    if (v.t == MGS_STR) {
-        size_t n = v.s ? strlen(v.s) : 0;
-        if (n >= capacity) { emit("script: text too long for a variable"); n = capacity - 1; }
-        if (v.s != buffer) memmove(buffer, v.s ? v.s : "", n);
-        buffer[n] = 0;
-        dst->t = MGS_STR;
-        dst->n = 0;
-        dst->s = buffer;
-    } else {
-        *dst = v;
-    }
-}
-
-/* --------------------------------------------------------------- operators */
-
-#define NUMOP(name, expr)                                                      \
-    mgs_val_t name(mgs_val_t a, mgs_val_t b)                                   \
-    {                                                                          \
-        if (!is_num(a) || !is_num(b)) { fail("script: this operator needs numbers"); return mgs_undef(); } \
-        return mgs_num(expr);                                                  \
-    }
-
-#if MG_SCRIPT_FLOAT
-NUMOP(mgs_sub, a.n - b.n)
-NUMOP(mgs_mul, a.n * b.n)
-#else
-NUMOP(mgs_sub, (mgs_num_t)((int64_t)a.n - b.n))
-NUMOP(mgs_mul, (mgs_num_t)((int64_t)a.n * b.n))
-#endif
-
-mgs_val_t mgs_add(mgs_val_t a, mgs_val_t b)
-{
-    if (a.t == MGS_STR && b.t == MGS_STR) {
-        size_t la = strlen(a.s), lb = strlen(b.s);
-        char *p = arena_take(la + lb + 1);
-        if (!p) return mgs_undef();
-        memcpy(p, a.s, la);
-        memcpy(p + la, b.s, lb + 1);
-        return mgs_str(p);
-    }
-    if (is_num(a) && is_num(b)) {
-#if MG_SCRIPT_FLOAT
-        return mgs_num(a.n + b.n);
-#else
-        return mgs_num((mgs_num_t)((int64_t)a.n + b.n));
-#endif
-    }
-    fail("script: can't add these values. Use str() to join a number to text");
-    return mgs_undef();
-}
-
-mgs_val_t mgs_div(mgs_val_t a, mgs_val_t b)
-{
-    if (!is_num(a) || !is_num(b)) { fail("script: this operator needs numbers"); return mgs_undef(); }
-#if !MG_SCRIPT_FLOAT
-    if (b.n == 0) { fail("script: division by zero"); return mgs_undef(); }
-#endif
-    return mgs_num(a.n / b.n);
-}
-
-mgs_val_t mgs_mod(mgs_val_t a, mgs_val_t b)
-{
-    if (!is_num(a) || !is_num(b)) { fail("script: this operator needs numbers"); return mgs_undef(); }
-    if (to_i32(b.n) == 0) { fail("script: division by zero"); return mgs_undef(); }
-    return mgs_num((mgs_num_t)(to_i32(a.n) % to_i32(b.n)));
-}
-
-NUMOP(mgs_and, (mgs_num_t)(to_i32(a.n) & to_i32(b.n)))
-NUMOP(mgs_or, (mgs_num_t)(to_i32(a.n) | to_i32(b.n)))
-NUMOP(mgs_xor, (mgs_num_t)(to_i32(a.n) ^ to_i32(b.n)))
-NUMOP(mgs_shl, (mgs_num_t)((uint32_t)to_i32(a.n) << (to_i32(b.n) & 31)))
-NUMOP(mgs_shr, (mgs_num_t)(to_i32(a.n) >> (to_i32(b.n) & 31)))
-NUMOP(mgs_ushr, (mgs_num_t)((uint32_t)to_i32(a.n) >> (to_i32(b.n) & 31)))
-
-static int compare(mgs_val_t a, mgs_val_t b, int *ok)
-{
-    *ok = 1;
-    if (is_num(a) && is_num(b)) return a.n < b.n ? -1 : a.n > b.n ? 1 : 0;
-    if (a.t == MGS_STR && b.t == MGS_STR) return strcmp(a.s, b.s);
-    *ok = 0;
-    fail("script: can't compare these values");
     return 0;
 }
 
-#define CMPOP(name, test) \
-    mgs_val_t name(mgs_val_t a, mgs_val_t b) { int ok; int c = compare(a, b, &ok); return mgs_bool(ok && (test)); }
-CMPOP(mgs_lt, c < 0)
-CMPOP(mgs_le, c <= 0)
-CMPOP(mgs_gt, c > 0)
-CMPOP(mgs_ge, c >= 0)
-
-static int strict_equal(mgs_val_t a, mgs_val_t b)
+/* A mistake that stops the running script, as it does in the runtime. */
+static mgs_val hard(const char *message)
 {
-    if (a.t != b.t) return 0;
-    switch (a.t) {
-    case MGS_NUM: case MGS_BOOL: return a.n == b.n;
-    case MGS_STR: return !strcmp(a.s, b.s);
-    default: return 1;
-    }
+    emit(message);
+    if (g_abort) longjmp(*g_abort, 1);
+    return 0;
 }
 
-mgs_val_t mgs_seq(mgs_val_t a, mgs_val_t b) { return mgs_bool(strict_equal(a, b)); }
-mgs_val_t mgs_sne(mgs_val_t a, mgs_val_t b) { return mgs_bool(!strict_equal(a, b)); }
-
-mgs_val_t mgs_neg(mgs_val_t a)
+static void run_guarded(void (*fn)(void *), void *arg)
 {
-    if (!is_num(a)) { fail("script: this operator needs a number"); return mgs_undef(); }
-    return mgs_num(-a.n);
+    jmp_buf here;
+    jmp_buf *outer = g_abort;
+    g_abort = &here;
+    if (!setjmp(here)) fn(arg);
+    g_abort = outer;
 }
 
-mgs_val_t mgs_pos(mgs_val_t a)
+/* ------------------------------------------------------------------ strings */
+
+/* The text of a value that is a string, or NULL. A builtin must check, because
+ * a script can pass a number where a string belongs. */
+static const char *str_of(mgs_val v)
 {
-    if (!is_num(a)) { fail("script: this operator needs a number"); return mgs_undef(); }
-    return a;
-}
-
-mgs_val_t mgs_not(mgs_val_t a) { return mgs_bool(!mgs_truthy(a)); }
-
-mgs_val_t mgs_bnot(mgs_val_t a)
-{
-    if (!is_num(a)) { fail("script: this operator needs a number"); return mgs_undef(); }
-    return mgs_num((mgs_num_t)~to_i32(a.n));
-}
-
-mgs_val_t mgs_typeof(mgs_val_t a)
-{
-    switch (a.t) {
-    case MGS_NUM: return mgs_str("number");
-    case MGS_STR: return mgs_str("string");
-    case MGS_BOOL: return mgs_str("boolean");
-    case MGS_NULL: return mgs_str("object");
-    default: return mgs_str("undefined");
-    }
-}
-
-/* ---------------------------------------------------------------- elements */
-
-static mg_obj_t *find(mgs_val_t id)
-{
-    if (id.t != MGS_STR) { fail("script: an element id must be text"); return NULL; }
-    for (const mgs_id_t *e = g_ids; e && e->id; e++)
-        if (!strcmp(e->id, id.s) && *e->obj) return *e->obj;
-    {
-        char *msg = arena_take(40 + strlen(id.s));
-        if (msg) { strcpy(msg, "script: no element '"); strcat(msg, id.s); strcat(msg, "'"); fail(msg); }
-    }
+    const char *p = (const char *)v;
+    if (g_script && g_script->pool && p >= g_script->pool && p < g_script->pool + g_script->pool_size) return p;
+    if (p == g_text) return g_text;
+    if (p == g_read) return g_read;
     return NULL;
 }
 
-static const char *prop_name(mgs_val_t p)
+const char *mgs_argtext(mgs_val v)
 {
-    if (p.t != MGS_STR) { fail("script: a property name must be text"); return ""; }
-    return p.s;
+    static char number[16];
+    const char *s = str_of(v);
+    if (s) return s;
+    snprintf(number, sizeof number, "%d", (int)v);
+    return number;
 }
 
-mgs_val_t mgs_get(mgs_val_t id, mgs_val_t property)
+/* ---------------------------------------------------------------- operators */
+
+mgs_val mgs_div(mgs_val a, mgs_val b) { return b ? a / b : hard("script: division by zero"); }
+mgs_val mgs_mod(mgs_val a, mgs_val b) { return b ? a % b : hard("script: division by zero"); }
+mgs_val mgs_shl(mgs_val a, mgs_val b) { return (b < 0 || b >= (mgs_val)(sizeof(mgs_val) * 8)) ? 0 : (mgs_val)((uintptr_t)a << b); }
+mgs_val mgs_shr(mgs_val a, mgs_val b) { return (b < 0 || b >= (mgs_val)(sizeof(mgs_val) * 8)) ? 0 : (a >> b); }
+
+void mgs_ainit(mgs_val *a, int length)
 {
-    mg_obj_t *o = find(id);
-    const char *n = prop_name(property);
-    if (!o) return mgs_undef();
-    if (!strcmp(n, "x")) return mgs_num(o->rect.x);
-    if (!strcmp(n, "y")) return mgs_num(o->rect.y);
-    if (!strcmp(n, "w")) return mgs_num(o->rect.w);
-    if (!strcmp(n, "h")) return mgs_num(o->rect.h);
-    if (!strcmp(n, "hidden")) return mgs_bool((o->flags & MG_F_HIDDEN) != 0);
-    if (!strcmp(n, "enabled")) return mgs_bool(!(o->flags & MG_F_DISABLED));
+    a[0] = length;
+    for (int i = 1; i <= length; i++) a[i] = 0;
+}
+
+mgs_val mgs_aget(const mgs_val *a, mgs_val i)
+{
+    if (i == -1) return a[0];
+    if (i < 0 || i >= a[0]) return hard("script: index out of bounds");
+    return a[1 + i];
+}
+
+void mgs_aset(mgs_val *a, mgs_val i, mgs_val v)
+{
+    if (i < 0 || i >= a[0]) { hard("script: index out of bounds"); return; }
+    a[1 + i] = v;
+}
+
+/* ----------------------------------------------------------------- elements */
+
+static mg_obj_t *obj_for(mgs_val h)
+{
+    mg_obj_t *o = (mg_obj_t *)h;
+    return (h && mg_obj_valid(o)) ? o : NULL;
+}
+
+mgs_val mgs_elem(const char *id)
+{
+    if (g_script && g_script->ids)
+        for (const mgs_id_t *e = g_script->ids; e->id; e++)
+            if (!strcmp(e->id, id)) {
+                if (*e->obj) return (mgs_val)*e->obj;
+                break;
+            }
+    return hard("script: no such element");
+}
+
+mgs_val mgs_find(mgs_val id)
+{
+    const char *name = str_of(id);
+    if (name && g_script && g_script->ids)
+        for (const mgs_id_t *e = g_script->ids; e->id; e++)
+            if (!strcmp(e->id, name)) return *e->obj ? (mgs_val)*e->obj : 0;
+    return 0;
+}
+
+/* The properties of an element. This mirrors rt/src/mg_rt_props.c, so a script
+ * sees the same members in the exported code as it does in the runtime. */
+
+typedef enum { P_NONE, P_NUM, P_STR } prop_kind_t;
+
+static prop_kind_t prop_get(mg_obj_t *o, const char *n, int32_t *num, const char **str)
+{
+    if (!strcmp(n, "x")) { *num = o->rect.x; return P_NUM; }
+    if (!strcmp(n, "y")) { *num = o->rect.y; return P_NUM; }
+    if (!strcmp(n, "w")) { *num = o->rect.w; return P_NUM; }
+    if (!strcmp(n, "h")) { *num = o->rect.h; return P_NUM; }
+    if (!strcmp(n, "hidden")) { *num = (o->flags & MG_F_HIDDEN) != 0; return P_NUM; }
+    if (!strcmp(n, "enabled")) { *num = !(o->flags & MG_F_DISABLED); return P_NUM; }
     if (!strcmp(n, "text")) {
         const char *t = NULL;
 #if MG_USE_LABEL
@@ -284,188 +148,358 @@ mgs_val_t mgs_get(mgs_val_t id, mgs_val_t property)
 #if MG_USE_TEXTFIELD
         if (mg_is_textfield(o)) t = mg_textfield_text(o);
 #endif
-        if (t) return mgs_str(t);
+        if (!t) return P_NONE;
+        *str = t;
+        return P_STR;
     }
 #if MG_USE_CHECKBOX
-    if (!strcmp(n, "checked") && mg_is_checkbox(o)) return mgs_bool(mg_checkbox_checked(o));
+    if (!strcmp(n, "checked") && mg_is_checkbox(o)) { *num = mg_checkbox_checked(o); return P_NUM; }
 #endif
 #if MG_USE_TOGGLE
-    if (!strcmp(n, "checked") && mg_is_toggle(o)) return mgs_bool(mg_toggle_on(o));
+    if (!strcmp(n, "checked") && mg_is_toggle(o)) { *num = mg_toggle_on(o); return P_NUM; }
 #endif
 #if MG_USE_SLIDER
-    if (!strcmp(n, "value") && mg_is_slider(o)) return mgs_num(mg_slider_value(o));
+    if (!strcmp(n, "value") && mg_is_slider(o)) { *num = mg_slider_value(o); return P_NUM; }
 #endif
-    fail("script: this element doesn't have that property");
-    return mgs_undef();
+    return P_NONE;
 }
 
-mgs_val_t mgs_set(mgs_val_t id, mgs_val_t property, mgs_val_t v)
+static bool prop_set_num(mg_obj_t *o, const char *n, int32_t v)
 {
-    mg_obj_t *o = find(id);
-    const char *n = prop_name(property);
-    if (!o) return mgs_undef();
-    if (v.t == MGS_STR) {
-        if (!strcmp(n, "text")) {
-#if MG_USE_LABEL
-            if (mg_is_label(o)) { mg_label_set_text(o, v.s); return mgs_undef(); }
-#endif
-#if MG_USE_BUTTON
-            if (mg_is_button(o)) { mg_button_set_text(o, v.s); return mgs_undef(); }
-#endif
-#if MG_USE_TEXTFIELD
-            if (mg_is_textfield(o)) { mg_textfield_set(o, v.s); return mgs_undef(); }
-#endif
-        }
-        fail("script: this element can't take that text");
-        return mgs_undef();
-    }
-    if (v.t != MGS_NUM && v.t != MGS_BOOL) { fail("script: bad value"); return mgs_undef(); }
-    {
-        const int32_t i = to_i32(v.n);
-        if (!strcmp(n, "x")) { mg_obj_set_pos(o, (int16_t)i, o->rect.y); return mgs_undef(); }
-        if (!strcmp(n, "y")) { mg_obj_set_pos(o, o->rect.x, (int16_t)i); return mgs_undef(); }
-        if (!strcmp(n, "w")) { mg_obj_set_size(o, (int16_t)i, o->rect.h); return mgs_undef(); }
-        if (!strcmp(n, "h")) { mg_obj_set_size(o, o->rect.w, (int16_t)i); return mgs_undef(); }
-        if (!strcmp(n, "hidden")) { mg_obj_set_hidden(o, i != 0); return mgs_undef(); }
-        if (!strcmp(n, "enabled")) { mg_obj_set_enabled(o, i != 0); return mgs_undef(); }
+    if (!strcmp(n, "x")) mg_obj_set_pos(o, (int16_t)v, o->rect.y);
+    else if (!strcmp(n, "y")) mg_obj_set_pos(o, o->rect.x, (int16_t)v);
+    else if (!strcmp(n, "w")) mg_obj_set_size(o, (int16_t)v, o->rect.h);
+    else if (!strcmp(n, "h")) mg_obj_set_size(o, o->rect.w, (int16_t)v);
+    else if (!strcmp(n, "hidden")) mg_obj_set_hidden(o, v != 0);
+    else if (!strcmp(n, "enabled")) mg_obj_set_enabled(o, v != 0);
 #if MG_CFG_OPACITY
-        if (!strcmp(n, "opacity")) { mg_obj_set_opacity(o, (uint8_t)(i < 0 ? 0 : i > 255 ? 255 : i)); return mgs_undef(); }
+    else if (!strcmp(n, "opacity")) mg_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif
-        if (!strcmp(n, "checked")) {
+    else if (!strcmp(n, "checked")) {
 #if MG_USE_CHECKBOX
-            if (mg_is_checkbox(o)) { mg_checkbox_set(o, i != 0); return mgs_undef(); }
+        if (mg_is_checkbox(o)) { mg_checkbox_set(o, v != 0); return true; }
 #endif
 #if MG_USE_TOGGLE
-            if (mg_is_toggle(o)) { mg_toggle_set(o, i != 0); return mgs_undef(); }
+        if (mg_is_toggle(o)) { mg_toggle_set(o, v != 0); return true; }
 #endif
-        } else if (!strcmp(n, "value")) {
+        return false;
+    } else if (!strcmp(n, "value")) {
 #if MG_USE_SLIDER
-            if (mg_is_slider(o)) { mg_slider_set(o, (int16_t)i); return mgs_undef(); }
+        if (mg_is_slider(o)) { mg_slider_set(o, (int16_t)v); return true; }
 #endif
 #if MG_USE_PROGRESS
-            if (mg_is_progress(o)) { mg_progress_set(o, (int16_t)i); return mgs_undef(); }
+        if (mg_is_progress(o)) { mg_progress_set(o, (int16_t)v); return true; }
 #endif
-        }
+        return false;
+    } else {
+        return false;
     }
-    fail("script: this element doesn't have that property");
-    return mgs_undef();
+    return true;
 }
 
-mgs_val_t mgs_log(mgs_val_t text)
+static bool prop_set_str(mg_obj_t *o, const char *n, const char *v)
 {
-    emit(mgs_text(text));
-    return mgs_undef();
+    if (strcmp(n, "text")) return false;
+#if MG_USE_LABEL
+    if (mg_is_label(o)) { mg_label_set_text(o, v); return true; }
+#endif
+#if MG_USE_BUTTON
+    if (mg_is_button(o)) { mg_button_set_text(o, v); return true; }
+#endif
+#if MG_USE_TEXTFIELD
+    if (mg_is_textfield(o)) { mg_textfield_set(o, v); return true; }
+#endif
+    return false;
 }
 
-mgs_val_t mgs_animate(mgs_val_t id, mgs_val_t property, mgs_val_t to, mgs_val_t ms, mgs_val_t ease)
+/* A number that goes to a text property becomes its decimal text. */
+static bool set_prop(mg_obj_t *o, const char *name, mgs_val v)
+{
+    char number[16];
+    const char *text = str_of(v);
+    if (text) return prop_set_str(o, name, text);
+    if (prop_set_num(o, name, (int32_t)v)) return true;
+    snprintf(number, sizeof number, "%d", (int)v);
+    return prop_set_str(o, name, number);
+}
+
+mgs_val mgs_mget(mgs_val h, const char *member)
+{
+    int32_t num = 0;
+    const char *str = NULL;
+    mg_obj_t *o = obj_for(h);
+    if (!o) return hard("script: no such element or member");
+    switch (prop_get(o, member, &num, &str)) {
+    case P_NUM: return num;
+    case P_STR:
+        snprintf(g_read, sizeof g_read, "%s", str);
+        return (mgs_val)g_read;
+    default: return hard("script: no such element or member");
+    }
+}
+
+mgs_val mgs_mset(mgs_val h, const char *member, mgs_val v)
+{
+    mg_obj_t *o = obj_for(h);
+    if (!o || !set_prop(o, member, v)) return hard("script: no such element or member");
+    return v;
+}
+
+mgs_val mgs_get(mgs_val h, mgs_val prop)
+{
+    int32_t num = 0;
+    const char *str = NULL, *name = str_of(prop);
+    mg_obj_t *o = obj_for(h);
+    if (!o || !name || prop_get(o, name, &num, &str) != P_NUM) return soft("get: no such element or property");
+    return num;
+}
+
+mgs_val mgs_set(mgs_val h, mgs_val prop, mgs_val v)
+{
+    mg_obj_t *o = obj_for(h);
+    const char *name = str_of(prop);
+    if (!o || !name) return soft("set: no such element or property");
+    return set_prop(o, name, v) ? 1 : soft("set: no such element or property");
+}
+
+/* ---------------------------------------------------------------- animation */
+
+#if MG_CFG_ANIM
+static bool animate_prop(mg_obj_t *o, const char *name, int32_t to, int32_t ms, mg_ease_t ease)
+{
+    mg_prop_t p;
+    if (ms < 0 || ms > 65535) return false;
+    if (!strcmp(name, "x")) p = MG_PROP_X;
+    else if (!strcmp(name, "y")) p = MG_PROP_Y;
+    else if (!strcmp(name, "w")) p = MG_PROP_WIDTH;
+    else if (!strcmp(name, "h")) p = MG_PROP_HEIGHT;
+    else if (!strcmp(name, "opacity")) p = MG_PROP_OPACITY;
+    else return false;
+    return mg_obj_animate(o, p, to, (uint16_t)ms, ease);
+}
+#endif
+
+mgs_val mgs_animate(mgs_val h, mgs_val prop, mgs_val to, mgs_val ms)
 {
 #if MG_CFG_ANIM
-    mg_obj_t *o = find(id);
-    const char *n = prop_name(property);
-    mg_prop_t p;
-    mg_ease_t e = MG_EASE_OUT;
-    if (!o) return mgs_undef();
-    if (!is_num(to) || !is_num(ms)) { fail("script: animate() needs numbers"); return mgs_undef(); }
-    if (!strcmp(n, "x")) p = MG_PROP_X;
-    else if (!strcmp(n, "y")) p = MG_PROP_Y;
-    else if (!strcmp(n, "w")) p = MG_PROP_WIDTH;
-    else if (!strcmp(n, "h")) p = MG_PROP_HEIGHT;
-    else if (!strcmp(n, "opacity")) p = MG_PROP_OPACITY;
-    else { fail("script: can't animate that property"); return mgs_undef(); }
-    if (ease.t == MGS_STR) {
-        if (!strcmp(ease.s, "linear")) e = MG_EASE_LINEAR;
-        else if (!strcmp(ease.s, "in")) e = MG_EASE_IN;
-        else if (!strcmp(ease.s, "out")) e = MG_EASE_OUT;
-        else if (!strcmp(ease.s, "inout")) e = MG_EASE_IN_OUT;
-#if MG_CFG_EASING_EXTRA
-        else if (!strcmp(ease.s, "overshoot")) e = MG_EASE_OVERSHOOT;
-        else if (!strcmp(ease.s, "bounce")) e = MG_EASE_BOUNCE;
-#endif
-        else { fail("script: unknown easing"); return mgs_undef(); }
-    }
-    if (to_i32(ms.n) < 0 || to_i32(ms.n) > 65535) { fail("script: bad duration"); return mgs_undef(); }
-    if (!mg_obj_animate(o, p, to_i32(to.n), (uint16_t)to_i32(ms.n), e)) fail("script: can't animate that");
+    mg_obj_t *o = obj_for(h);
+    const char *name = str_of(prop);
+    if (!o || !name || !animate_prop(o, name, (int32_t)to, (int32_t)ms, MG_EASE_OUT)) return soft("animate: no such element or property");
+    return 1;
 #else
-    (void)id; (void)property; (void)to; (void)ms; (void)ease;
-    fail("script: animation is turned off in config.h");
+    (void)h; (void)prop; (void)to; (void)ms;
+    return soft("animate: animation is turned off in config.h");
 #endif
-    return mgs_undef();
 }
 
-/* ------------------------------------------------------------------ timers */
+mgs_val mgs_method(mgs_val h, const char *m, int n, const mgs_val *a)
+{
+    mg_obj_t *o = obj_for(h);
+    if (!o) return hard("script: no such element or member");
+    if (!strcmp(m, "show") && n == 0) { mg_obj_set_hidden(o, false); return 1; }
+    if (!strcmp(m, "hide") && n == 0) { mg_obj_set_hidden(o, true); return 1; }
+    if (!strcmp(m, "enable") && n == 0) { mg_obj_set_enabled(o, true); return 1; }
+    if (!strcmp(m, "disable") && n == 0) { mg_obj_set_enabled(o, false); return 1; }
+#if MG_CFG_ANIM
+    if (!strcmp(m, "animate") && (n == 3 || n == 4)) {
+        const char *prop = str_of(a[0]);
+        mg_ease_t e = MG_EASE_OUT;
+        if (n == 4) {
+            const char *ease = str_of(a[3]);
+            if (!ease) return soft("animate: unknown easing");
+            if (!strcmp(ease, "linear")) e = MG_EASE_LINEAR;
+            else if (!strcmp(ease, "in")) e = MG_EASE_IN;
+            else if (!strcmp(ease, "out")) e = MG_EASE_OUT;
+            else if (!strcmp(ease, "inout")) e = MG_EASE_IN_OUT;
+#if MG_CFG_EASING_EXTRA
+            else if (!strcmp(ease, "overshoot")) e = MG_EASE_OVERSHOOT;
+            else if (!strcmp(ease, "bounce")) e = MG_EASE_BOUNCE;
+#endif
+            else return soft("animate: unknown easing");
+        }
+        return (prop && animate_prop(o, prop, (int32_t)a[1], (int32_t)a[2], e)) ? 1 : soft("animate: no such element or property");
+    }
+#endif
+    return hard("script: no such method");
+}
+
+/* -------------------------------------------------------------------- print */
+
+void mgs_pstr(const char *text)
+{
+    for (; *text; text++) {
+        if (g_collect) {
+            if (g_text_len < sizeof g_text - 1) g_text[g_text_len++] = *text;
+        } else {
+            if (g_line_len == sizeof g_line - 1) { g_line[g_line_len] = 0; emit(g_line); g_line_len = 0; }
+            g_line[g_line_len++] = *text;
+        }
+    }
+}
+
+void mgs_pnum(mgs_val v)
+{
+    char number[24];
+    snprintf(number, sizeof number, "%d", (int)v);
+    mgs_pstr(number);
+}
+
+void mgs_pnl(void)
+{
+    if (g_collect) {
+        if (g_text_len < sizeof g_text - 1) g_text[g_text_len++] = '\n';
+        return;
+    }
+    g_line[g_line_len] = 0;
+    if (g_line_len) emit(g_line);
+    g_line_len = 0;
+}
+
+mgs_val mgs_begin(void)
+{
+    g_collect = true;
+    g_text_len = 0;
+    return 0;
+}
+
+mgs_val mgs_text(void)
+{
+    g_collect = false;
+    while (g_text_len && g_text[g_text_len - 1] == '\n') g_text_len--;
+    g_text[g_text_len] = 0;
+    return (mgs_val)g_text;
+}
+
+mgs_val mgs_log(mgs_val v)
+{
+    emit(mgs_argtext(v));
+    return 0;
+}
+
+/* ------------------------------------------------------------------- timers */
+
+static const mgs_entry_t *find_function(const char *name)
+{
+    if (g_script && g_script->funcs)
+        for (const mgs_entry_t *e = g_script->funcs; e->name; e++)
+            if (!strcmp(e->name, name)) return e;
+    return NULL;
+}
 
 #if MG_SCRIPT_TIMERS
-static struct { mgs_fn_t fn; uint32_t left, every; uint8_t repeat, active; } g_timers[MG_SCRIPT_TIMERS];
+static struct { const char *fn; uint32_t left, every; uint8_t repeat, active; } g_timers[MG_SCRIPT_TIMERS];
 
-mgs_val_t mgs_timer(mgs_val_t ms, int repeat, mgs_fn_t fn)
+mgs_val mgs_timer(mgs_val ms, int repeat, mgs_val function)
 {
-    if (!is_num(ms) || to_i32(ms.n) < 0) { fail("script: a timer needs a time in milliseconds"); return mgs_undef(); }
+    const char *name = str_of(function);
+    if (ms < 0 || !name) return soft("timer: needs a time and a function name");
     for (int i = 0; i < MG_SCRIPT_TIMERS; i++) {
         if (g_timers[i].active) continue;
-        g_timers[i].fn = fn;
-        g_timers[i].left = g_timers[i].every = (uint32_t)to_i32(ms.n);
+        g_timers[i].fn = name;
+        g_timers[i].left = g_timers[i].every = (uint32_t)ms;
         g_timers[i].repeat = (uint8_t)repeat;
         g_timers[i].active = 1;
-        return mgs_num(i + 1);
+        return i + 1;
     }
-    fail("script: no free timer");
-    return mgs_undef();
+    return soft("timer: no free timer");
 }
 
-mgs_val_t mgs_cancel(mgs_val_t t)
+mgs_val mgs_cancel(mgs_val t)
 {
-    int i = is_num(t) ? to_i32(t.n) : 0;
-    if (i < 1 || i > MG_SCRIPT_TIMERS || !g_timers[i - 1].active) return mgs_bool(0);
-    g_timers[i - 1].active = 0;
-    return mgs_bool(1);
+    if (t < 1 || t > MG_SCRIPT_TIMERS || !g_timers[t - 1].active) return 0;
+    g_timers[t - 1].active = 0;
+    return 1;
 }
+
+static void call_entry(const mgs_entry_t *e, mgs_val a, mgs_val b);
 
 void mgs_tick(uint32_t ms)
 {
     for (int i = 0; i < MG_SCRIPT_TIMERS; i++) {
+        const mgs_entry_t *e;
+        const char *name;
         if (!g_timers[i].active) continue;
         if (g_timers[i].left > ms) { g_timers[i].left -= ms; continue; }
-        mgs_fn_t fn = g_timers[i].fn;
+        name = g_timers[i].fn;
         if (g_timers[i].repeat) g_timers[i].left = g_timers[i].every ? g_timers[i].every : 1;
         else g_timers[i].active = 0;
-        mgs_run(fn, mgs_undef(), mgs_undef());
+        e = find_function(name);
+        if (!e || e->params != 0) { emit("timer: the function must exist, and take no parameters"); continue; }
+        call_entry(e, 0, 0);
     }
 }
-
-void mgs_timers_reset(void) { memset(g_timers, 0, sizeof g_timers); }
 #else
-mgs_val_t mgs_timer(mgs_val_t ms, int repeat, mgs_fn_t fn) { (void)ms; (void)repeat; (void)fn; fail("script: timers are turned off in config.h"); return mgs_undef(); }
-mgs_val_t mgs_cancel(mgs_val_t t) { (void)t; return mgs_bool(0); }
+mgs_val mgs_timer(mgs_val ms, int repeat, mgs_val function) { (void)ms; (void)repeat; (void)function; return soft("timer: timers are turned off in config.h"); }
+mgs_val mgs_cancel(mgs_val t) { (void)t; return 0; }
 void mgs_tick(uint32_t ms) { (void)ms; }
-void mgs_timers_reset(void) {}
 #endif
+
+/* ------------------------------------------------------------------ running */
+
+typedef struct { const mgs_entry_t *entry; mgs_val a, b; } call_t;
+
+static void call_thunk(void *p)
+{
+    const call_t *c = (const call_t *)p;
+    c->entry->fn(c->a, c->b);
+}
+
+static void call_entry(const mgs_entry_t *e, mgs_val a, mgs_val b)
+{
+    call_t c;
+    c.entry = e;
+    c.a = a;
+    c.b = b;
+    run_guarded(call_thunk, &c);
+}
+
+static void init_thunk(void *p)
+{
+    (void)p;
+    g_script->init();
+}
+
+void mgs_load(const mgs_script_t *script)
+{
+    g_script = script;
+    g_collect = false;
+    g_text_len = 0;
+    g_line_len = 0;
+    mgs_result = 0;
+#if MG_SCRIPT_TIMERS
+    memset(g_timers, 0, sizeof g_timers);
+#endif
+    if (script && script->init) run_guarded(init_thunk, NULL);
+}
+
+void mgs_dispatch(const char *function, mgs_val element, mgs_val event)
+{
+    const mgs_entry_t *e = find_function(function);
+    if (!e || e->params != 2 || !e->fn) { emit("handler: the function must exist, and take 2 parameters"); return; }
+    call_entry(e, element, event);
+}
 
 /* -------------------------------------------------------------- navigation */
 
+mgs_val mgs_navigate(mgs_val page)
+{
 #if MG_SCRIPT_NAV
-mgs_val_t mgs_navigate(mgs_val_t page)
-{
-    if (page.t != MGS_STR || strlen(page.s) >= sizeof g_nav || !page.s[0]) { fail("script: navigate() needs a page name"); return mgs_undef(); }
-    strcpy(g_nav, page.s);
-    g_nav_set = true;
-    return mgs_undef();
-}
-
-mgs_val_t mgs_back(void)
-{
-    g_nav[0] = 0;
-    g_nav_set = true;
-    return mgs_undef();
-}
-
-const char *mgs_take_navigation(void)
-{
-    if (!g_nav_set) return NULL;
-    g_nav_set = false;
-    return g_nav;
-}
+    const char *name = str_of(page);
+    if (!name || !name[0]) return soft("navigate: needs a page name");
+    ui_navigate_request(name);
+    return 1;
 #else
-mgs_val_t mgs_navigate(mgs_val_t page) { (void)page; fail("script: navigation is turned off in config.h"); return mgs_undef(); }
-mgs_val_t mgs_back(void) { fail("script: navigation is turned off in config.h"); return mgs_undef(); }
-const char *mgs_take_navigation(void) { return NULL; }
+    (void)page;
+    return soft("navigate: navigation is turned off in config.h");
 #endif
+}
+
+mgs_val mgs_back(void)
+{
+#if MG_SCRIPT_NAV
+    ui_navigate_request("");
+    return 1;
+#else
+    return soft("back: navigation is turned off in config.h");
+#endif
+}

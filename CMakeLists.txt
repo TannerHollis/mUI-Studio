@@ -55,7 +55,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Exporter.cpp src/core/ElkParser.cpp src/core/ElkToC.cpp src/core/StaticExporter.cpp)
+    src/core/Project.cpp src/core/Exporter.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -100,16 +100,16 @@ endif()
 
 # ------------------------------------------------- scripts that become C code
 
-add_executable(studio_elkc tools/elkc.cpp)
-target_link_libraries(studio_elkc PRIVATE studio_core)
+add_executable(studio_tsc tools/tsc.cpp)
+target_link_libraries(studio_tsc PRIVATE studio_core)
 
-# Turns tests/script/basic.js into C, builds it with the support layer and the
+# Turns tests/script/basic.ts into C, builds it with the support layer and the
 # library, and runs it. The harness checks what the script logs.
 set(SCRIPT_OUT ${CMAKE_CURRENT_BINARY_DIR}/script_test)
 add_custom_command(OUTPUT ${SCRIPT_OUT}/ui_script.c ${SCRIPT_OUT}/ui_script.h
     COMMAND ${CMAKE_COMMAND} -E env "PATH=${QT_BIN_DIR};$ENV{PATH}"
-            $<TARGET_FILE:studio_elkc> ${SCRIPT_OUT} --float main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.js
-    DEPENDS studio_elkc tests/script/basic.js VERBATIM)
+            $<TARGET_FILE:studio_tsc> ${SCRIPT_OUT}  main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.ts
+    DEPENDS studio_tsc tests/script/basic.ts VERBATIM)
 add_executable(script_runtime_test tests/script/harness.c templates/mgs.c ${SCRIPT_OUT}/ui_script.c)
 target_include_directories(script_runtime_test PRIVATE templates tests/script ${SCRIPT_OUT})
 target_link_libraries(script_runtime_test PRIVATE studio_mgui)

@@ -925,7 +925,6 @@ void MainWindow::exportCCode()
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
     StaticExportOptions options;
-    options.floatScripts = m_project.floatScripts;
     const StaticExportReport rep = StaticExporter::run(m_project, options);
     QApplication::restoreOverrideCursor();
     m_buildPanel->showStaticReport(rep);

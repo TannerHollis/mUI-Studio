@@ -10,7 +10,6 @@
 #include "core/Project.h"
 
 struct StaticExportOptions {
-    bool floatScripts = true;       // numbers in scripts are doubles. false: 32-bit integers
     bool exportAssets = true;       // also bake the resources and write the .bin files
     int scriptTimers = -1;          // the number of script timers. -1: from the scripts
 };

@@ -16,6 +16,6 @@ function Grab($name, $arguments) {
     & $exe @arguments --grab (Join-Path $out $name) | Out-Null
     "{0}: {1} bytes" -f $name, (Get-Item (Join-Path $out $name)).Length
 }
-Grab "window-dark.png"   @("--size", "1440x900", "--project", $project, "--theme", "dark", "--select", "target")
-Grab "window-light.png"  @("--size", "1440x900", "--project", $project, "--theme", "light", "--select", "ok")
-Grab "script-editor.png" @("--size", "1440x900", "--project", $project, "--theme", "dark", "--script")
+Grab "window-dark.png"   @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "dark", "--select", "target")
+Grab "window-light.png"  @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "light", "--select", "ok")
+Grab "script-editor.png" @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "dark", "--script")

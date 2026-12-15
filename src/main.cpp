@@ -31,6 +31,8 @@ int main(int argc, char **argv)
     parser.addOption(select);
     parser.addOption(script);
     parser.addOption(size);
+    QCommandLineOption defaultLayout("default-layout", "Put the panes where they start, whatever you saved. For pictures.");
+    parser.addOption(defaultLayout);
     parser.addOption(build);
     parser.addOption(grab);
     parser.addOption(theme);
@@ -45,6 +47,7 @@ int main(int argc, char **argv)
     const QStringList wh = parser.value(size).split('x');
     if (wh.size() == 2 && wh[0].toInt() > 0 && wh[1].toInt() > 0) w.resize(wh[0].toInt(), wh[1].toInt());
     w.show();
+    if (parser.isSet(defaultLayout)) w.resetLayout();
     if (!parser.positionalArguments().isEmpty()) w.openFile(parser.positionalArguments().first());
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));
     for (const QString &s : parser.values(screen)) w.openScreen(s);

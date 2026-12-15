@@ -59,6 +59,9 @@ Every panel is a dock. Drag a title bar to move it, and use the **View** menu
 to show or hide it. To find any command, press Ctrl+Shift+P and type part of its
 name.
 
+Studio remembers where you put the panels and the size of the window. To put
+them back where they start, choose **View > Reset Layout**.
+
 ## Create a project
 
 A project holds your screens, your fonts and images, and a description of the

@@ -4,6 +4,8 @@
 // The test is a friend of the window, because the window has
 // no other way to say what it holds.
 #include <QtTest>
+#include <QDockWidget>
+#include <QSettings>
 #include <QScreen>
 #include <QCompleter>
 #include <QStringListModel>
@@ -106,6 +108,42 @@ private slots:
         m_win->openScreen("c.xml");
         m_answers.clear();
         m_asked = m_unexpected = 0;
+    }
+
+    // Opening a project shows its first screen in one tab, so that anything that needs the shown screen has one.
+    void openingAProjectOpensItsFirstScreen()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(w.openProjectFile(m_dir->filePath("demo.mguiproj")));
+        QCOMPARE(w.m_tabs->count(), 1);
+        QVERIFY2(w.m_doc->path().endsWith("a.xml"), qPrintable(w.m_doc->path()));
+        QCOMPARE(w.m_tabs->tabData(0).toString(), QString("a.xml"));
+        for (Document *d : w.m_docs) d->markSaved();
+    }
+
+    // What you arrange stays: a saved layout comes back in the next window, and "Reset Layout" puts the panes where they start.
+    void aSavedLayoutIsRestoredAndCanBeReset()
+    {
+        QSettings().clear();
+        auto *outline = m_win->findChild<QDockWidget *>("outline");
+        QVERIFY(outline && !outline->isHidden());
+        outline->hide();
+        m_win->findChild<QDockWidget *>("script")->show();
+        m_win->saveLayout();
+        {
+            MainWindow again;
+            again.show();
+            QVERIFY(again.findChild<QDockWidget *>("outline")->isHidden());
+            QVERIFY(!again.findChild<QDockWidget *>("script")->isHidden());
+            again.aResetLayout->trigger();
+            QVERIFY(!again.findChild<QDockWidget *>("outline")->isHidden());
+            QVERIFY(again.findChild<QDockWidget *>("script")->isHidden());
+            QVERIFY(!QSettings().contains("state"));
+            // The right column is mostly Properties.
+            QTRY_VERIFY(again.findChild<QDockWidget *>("properties")->height() > again.findChild<QDockWidget *>("outline")->height());
+        }
+        QSettings().clear();
     }
 
     void cleanup()

@@ -243,6 +243,9 @@ void MainWindow::createActions()
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
     connect(aExportC, &QAction::triggered, this, &MainWindow::exportCCode);
 
+    aResetLayout = act(tr("&Reset Layout"));
+    aResetLayout->setToolTip(tr("Put the panes back where they start"));
+    connect(aResetLayout, &QAction::triggered, this, &MainWindow::resetLayout);
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
     aAbout = act(tr("&About mgui Studio"));
@@ -292,6 +295,7 @@ void MainWindow::createMenus()
     theme->addActions({ aThemeSystem, aThemeDark, aThemeLight });
     view->addSeparator();
     view->addAction(aPalette);
+    view->addAction(aResetLayout);
 
     QMenu *project = menuBar()->addMenu(tr("&Project"));
     project->addActions({ aNewScreen, aAddScreen, aAddResource });
@@ -401,11 +405,7 @@ void MainWindow::createDocks()
     connect(m_stylePanel, &StylePanel::showRequested, this, [this] { m_styleDock->show(); m_styleDock->raise(); });
     connect(m_scriptPanel, &ScriptPanel::showRequested, this, [this] { m_scriptDock->show(); m_scriptDock->raise(); });
 
-    resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
-    resizeDocks({ outlineDock, propsDock }, { 250, 500 }, Qt::Vertical);
-    resizeDocks({ toolboxDock, explorerDock }, { 300, 300 }, Qt::Vertical);
-    resizeDocks({ m_buildDock }, { 170 }, Qt::Vertical);
-    resizeDocks({ outlineDock }, { 290 }, Qt::Horizontal);
+    applyDefaultLayout();
 
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), propsDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
@@ -414,6 +414,49 @@ void MainWindow::createDocks()
     m_viewMenu->insertAction(m_viewMenu->actions().value(1), m_styleDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
+}
+
+// Puts every pane where it starts, with the sizes that suit a 1440 by 900 window: the right column is mostly Properties,
+// and the panes at the bottom stay closed until you need them.
+void MainWindow::applyDefaultLayout()
+{
+    struct Place { const char *name; Qt::DockWidgetArea area; bool visible; };
+    const Place places[] = {
+        { "toolbox", Qt::LeftDockWidgetArea, true },     { "explorer", Qt::LeftDockWidgetArea, true },
+        { "outline", Qt::RightDockWidgetArea, true },    { "properties", Qt::RightDockWidgetArea, true },
+        { "build", Qt::BottomDockWidgetArea, false },    { "script", Qt::BottomDockWidgetArea, false },
+        { "styles", Qt::BottomDockWidgetArea, false },
+    };
+    for (const Place &p : places) {
+        QDockWidget *d = findChild<QDockWidget *>(QLatin1String(p.name));
+        if (!d) continue;
+        d->setFloating(false);
+        removeDockWidget(d);
+        addDockWidget(p.area, d);
+        d->setVisible(p.visible);
+    }
+    tabifyDockWidget(m_buildDock, m_scriptDock);
+    tabifyDockWidget(m_scriptDock, m_styleDock);
+    m_buildDock->raise();
+    auto *toolbox = findChild<QDockWidget *>("toolbox"), *explorer = findChild<QDockWidget *>("explorer");
+    auto *outline = findChild<QDockWidget *>("outline"), *props = findChild<QDockWidget *>("properties");
+    resizeDocks({ toolbox, outline }, { 210, 300 }, Qt::Horizontal);
+    resizeDocks({ outline, props }, { 170, 610 }, Qt::Vertical);        // Properties shows about 18 rows
+    resizeDocks({ toolbox, explorer }, { 440, 220 }, Qt::Vertical);
+    resizeDocks({ m_buildDock }, { 200 }, Qt::Vertical);
+}
+
+void MainWindow::resetLayout()
+{
+    applyDefaultLayout();
+    QSettings().remove("state");
+}
+
+void MainWindow::saveLayout()
+{
+    QSettings s;
+    s.setValue("geometry", saveGeometry());
+    s.setValue("state", saveState());
 }
 
 void MainWindow::createStatusBar()
@@ -688,9 +731,7 @@ bool MainWindow::saveAs()
 void MainWindow::closeEvent(QCloseEvent *e)
 {
     if (!maybeSaveAll() || !maybeSaveProject()) { e->ignore(); return; }
-    QSettings s;
-    s.setValue("geometry", saveGeometry());
-    s.setValue("state", saveState());
+    saveLayout();
     e->accept();
 }
 

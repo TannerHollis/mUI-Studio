@@ -44,6 +44,10 @@ public:
     void buildResources();
     // Writes the C code of the project to the `c` folder of its output folder (F8).
     void exportCCode();
+    // Writes the size of the window and the place of every pane to the settings. The window does it when it closes.
+    void saveLayout();
+    // Puts every pane back where it starts, and forgets the saved layout.
+    void resetLayout();
 
 protected:
     void closeEvent(QCloseEvent *) override;
@@ -83,6 +87,7 @@ private:
     void showDeviceDialog();
     void showPalette();
     void showAbout();
+    void applyDefaultLayout();                  // puts every pane where it starts
 
     // Projects
     void newProject();
@@ -132,7 +137,7 @@ private:
 
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
-    QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aDevice, *aAbout;
+    QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

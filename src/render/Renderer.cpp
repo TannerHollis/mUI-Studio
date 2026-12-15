@@ -2,6 +2,14 @@
 
 #include <cstring>
 
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QTemporaryDir>
+
+#include "core/Exporter.h"
 #include "core/XmlIO.h"
 #include "render/Quantizer.h"
 
@@ -57,8 +65,9 @@ void buildPlaceholder()
     put32(h + 8, crc32(h + 12, sizeof g_placeholderData - 12));
 }
 
-const void *resolve(char kind, const char *, void *)
+const void *resolve(char kind, const char *name, void *)
 {
+    if (const void *own = Renderer::instance().asset(kind, name)) return own;
     if (kind == 'f') return &g_font;
     if (kind == 'i') {
         static const bool built = (buildPlaceholder(), true);
@@ -147,6 +156,7 @@ bool Renderer::prepare(int w, int h)
 RenderResult Renderer::render(const Document &doc)
 {
     RenderResult out;
+    out.problems << refreshAssets();
     const DeviceSettings &dev = doc.device();
     if (!prepare(dev.width, dev.height)) {
         out.problems << QObject::tr("The renderer could not start.");
@@ -154,6 +164,15 @@ RenderResult Renderer::render(const Document &doc)
         out.image.fill(Qt::black);
         return out;
     }
+
+    // The first font resource is the default font, as in the exported code.
+    const mg_font_t *defaultFont = &g_font;
+    if (m_project)
+        for (const Resource &r : m_project->resources)
+            if (r.kind == Resource::Kind::Font) {
+                if (const void *f = asset('f', r.name.toUtf8().constData())) { defaultFont = static_cast<const mg_font_t *>(f); break; }
+            }
+    mg_style()->font = defaultFont;
 
     QString xml;
     serialize(xml, doc.root());
@@ -181,4 +200,85 @@ RenderResult Renderer::render(const Document &doc)
 
     if (loaded) mg_rt_unload(loaded);
     return out;
+}
+
+// ------------------------------------------------------------------- the project's assets
+
+// A resource baked into memory, in the format that the canvas draws.
+struct Renderer::Baked {
+    QString name;
+    bool font = false;
+    QByteArray data;
+    mg_font_t fontAsset;
+    mg_image_t imageAsset;
+};
+
+const void *Renderer::asset(char kind, const char *name) const
+{
+    for (const auto &b : m_baked)
+        if (b->font == (kind == 'f') && b->name == QLatin1String(name)) return b->font ? static_cast<const void *>(&b->fontAsset) : &b->imageAsset;
+    return nullptr;
+}
+
+// Bakes the resources whose file or settings changed. Returns what went wrong, one line
+// for each resource that couldn't be baked. Those fall back to the stand-in.
+QStringList Renderer::refreshAssets()
+{
+    QStringList problems;
+    QString key;
+    if (m_project && m_project->isOpen()) {
+        for (const Resource &r : m_project->resources) {
+            const QFileInfo fi(m_project->resolve(r.source));
+            key += QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10;")
+                       .arg(r.name, fi.absoluteFilePath(), QString::number(fi.lastModified().toMSecsSinceEpoch()), QString::number(fi.size()),
+                            r.imageType, QString::number(r.rle), QString::number(r.fontSize), QString::number(r.bpp), r.ranges)
+                       .arg(r.kerning);
+            key += r.kind == Resource::Kind::Font ? 'f' : 'i';
+        }
+    }
+    if (key == m_assetKey) return problems;
+    m_assetKey = key;
+
+    // The old assets stay alive until the next change, because a loaded screen may still point at them.
+    m_retired = std::move(m_baked);
+    m_baked.clear();
+    if (key.isEmpty()) return problems;
+
+    if (!m_tmp) m_tmp = std::make_unique<QTemporaryDir>();
+    const QString baker = Exporter::bakerPath();
+    if (!QFileInfo::exists(baker)) {
+        problems << QObject::tr("The baker isn't there, so the canvas draws stand-ins: %1").arg(baker);
+        return problems;
+    }
+    int n = 0;
+    for (const Resource &r : m_project->resources) {
+        const QString stem = QDir(m_tmp->path()).filePath(QStringLiteral("r%1").arg(n++));
+        QStringList args;
+        if (r.kind == Resource::Kind::Font) {
+            args << "font" << m_project->resolve(r.source) << QString::number(r.fontSize) << QString::number(r.bpp) << r.name
+                 << stem + ".c" << stem + ".bin" << "--ranges" << r.ranges;
+            if (r.kerning) args << "--kern";
+        } else {
+            // The canvas draws 32-bit pixels and then simulates the device's depth, so a native image is baked as 32-bit.
+            args << "image" << m_project->resolve(r.source) << r.imageType << "argb8888" << r.name << stem + ".c" << stem + ".bin";
+            if (r.rle) args << "--rle";
+        }
+        QProcess p;
+        p.start(baker, args);
+        const bool ran = p.waitForStarted(5000) && p.waitForFinished(60000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+        QFile bin(stem + ".bin");
+        if (!ran || !bin.open(QIODevice::ReadOnly)) {
+            problems << QObject::tr("The canvas can't draw “%1”: %2").arg(r.name, QString::fromLocal8Bit(p.readAllStandardOutput() + p.readAllStandardError()).trimmed());
+            continue;
+        }
+        auto b = std::make_shared<Baked>();
+        b->name = r.name;
+        b->font = r.kind == Resource::Kind::Font;
+        b->data = bin.readAll();
+        const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
+        b->fontAsset = mg_font_t MG_FONT_MEM(mem);
+        b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
+        m_baked.push_back(b);
+    }
+    return problems;
 }

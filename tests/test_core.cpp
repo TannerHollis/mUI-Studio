@@ -6,6 +6,8 @@
 #include "core/Schema.h"
 #include "core/XmlIO.h"
 #include "core/ScriptIntel.h"
+#include "core/Project.h"
+#include <QTemporaryDir>
 #include "core/ScriptCheck.h"
 #include "core/TsToC.h"
 #include "core/ScriptSyntax.h"
@@ -418,6 +420,103 @@ private slots:
         // Something the static C export refuses says so.
         QVERIFY(help("ap|pend(\"a\", \"b\")").doc.contains("C export"));
         QVERIFY(help("b|ind x.y = 1").doc.contains("C export"));
+    }
+
+    // ---- the project's own images and fonts on the canvas
+
+    static void solidPng(const QString &path, int w, int h, QColor color)
+    {
+        QImage img(w, h, QImage::Format_ARGB32);
+        img.fill(color);
+        QVERIFY(img.save(path));
+    }
+
+    void canvasDrawsTheProjectsImagesAtTheirOwnSizes()
+    {
+        QTemporaryDir dir;
+        struct Pic { const char *name; int w, h; QColor color; };
+        const Pic pics[] = { { "wide", 60, 20, QColor(255, 0, 0) }, { "tall", 20, 70, QColor(0, 255, 0) }, { "big", 96, 96, QColor(0, 0, 255) },
+                             { "tiny", 5, 5, QColor(255, 255, 0) } };
+        Project p;
+        p.create(dir.filePath("p.mguiproj"), "p");
+        p.display = { 320, 240, "argb8888", false };
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        QString xml = "<mgui>";
+        int x = 5;
+        for (const Pic &pic : pics) {
+            solidPng(dir.filePath(QString(pic.name) + ".png"), pic.w, pic.h, pic.color);
+            Resource r;
+            r.name = pic.name;
+            r.source = QString(pic.name) + ".png";
+            r.memory = "flash";
+            p.resources << r;
+            xml += QString("<image id='%1' x='%2' y='10' src='%1'/>").arg(pic.name).arg(x);
+            x += pic.w + 6;
+        }
+        xml += "</mgui>";
+        Document doc;
+        doc.setDevice({ 320, 240, "argb8888" });
+        XmlResult parsed = XmlIO::parse(xml);
+        QVERIFY(parsed.ok());
+        doc.reset(parsed.root.release(), parsed.device);
+
+        Renderer::instance().setProject(&p);
+        const RenderResult r = Renderer::instance().render(doc);
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
+        for (Node *n : doc.root()->children) {
+            const QString id = n->attr("id");
+            const Pic *pic = nullptr;
+            for (const Pic &c : pics) if (id == c.name) pic = &c;
+            const QRect rect = r.rects.value(n->uid);
+            QCOMPARE(rect.size(), QSize(pic->w, pic->h));                       // its own size, not the stand-in's
+            QCOMPARE(QColor(r.image.pixel(rect.center())).rgb(), pic->color.rgb());
+        }
+        Renderer::instance().setProject(nullptr);
+    }
+
+    void canvasUsesTheProjectsFirstFontAndNotesAMissingFile()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("p.mguiproj"), "p");
+        p.display = { 320, 240, "argb8888", false };
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        Resource f;
+        f.name = "big_font";
+        f.kind = Resource::Kind::Font;
+        f.source = QString(MGUI_ROOT_DIR) + "/resources/fonts/Ubuntu-Regular.ttf";
+        f.memory = "flash";
+        f.fontSize = 30;
+        f.bpp = 8;
+        f.ranges = "ascii";
+        p.resources << f;
+
+        auto labelHeight = [](const Project *project) {
+            Document doc;
+            doc.setDevice({ 320, 240, "argb8888" });
+            Node *l = Edit::add(&doc, doc.root(), "label", QPoint(5, 5));
+            doc.setText(l, "Hello");
+            Renderer::instance().setProject(project);
+            return Renderer::instance().render(doc).rects.value(l->uid).height();
+        };
+        const int plain = labelHeight(nullptr);
+        const int big = labelHeight(&p);
+        QVERIFY2(big > plain, qPrintable(QString("%1 vs %2").arg(big).arg(plain)));      // a 30 px font is taller than the 13 px one
+
+        // A resource whose file is missing doesn't break the load, and the render says so.
+        Resource gone;
+        gone.name = "gone";
+        gone.source = "nothing.png";
+        gone.memory = "flash";
+        p.resources << gone;
+        Document doc;
+        doc.setDevice({ 320, 240, "argb8888" });
+        Edit::add(&doc, doc.root(), "label", QPoint(5, 5));
+        Renderer::instance().setProject(&p);
+        const RenderResult r = Renderer::instance().render(doc);
+        QVERIFY(!r.image.isNull());
+        QVERIFY(std::any_of(r.problems.begin(), r.problems.end(), [](const QString &s) { return s.contains("gone"); }));
+        Renderer::instance().setProject(nullptr);
     }
 
     void rendererFollowsDeviceChanges()

@@ -4,9 +4,10 @@
 // runs it. The run leaves its framebuffers in files. This test renders the same
 // screens with the runtime and compares the pixels.
 #include <QtTest>
-#include <QRegion>
+
 
 #include "core/Document.h"
+#include "core/Project.h"
 #include "core/XmlIO.h"
 #include "render/Renderer.h"
 
@@ -18,20 +19,20 @@ private slots:
     // A tab view, a keyboard, and a dialog that the canvas draws open.
     void tabsKeyboardAndDialogMatch() { compare("widgets.xml", EXPORT_WIDGETS_RAW); }
 
-    // A screen with an image matches everywhere except under the image.
-    void imageScreenMatchesAroundTheImage() { compare("settings.xml", EXPORT_SETTINGS_RAW, "image"); }
+    // A screen with an image: the canvas draws the project's own picture, as the export does.
+    void imageScreenMatches() { compare("settings.xml", EXPORT_SETTINGS_RAW); }
 
 private:
-    static void compare(const char *screen, const char *rawPath, const char *skipTag = nullptr)
+    static void compare(const char *screen, const char *rawPath)
     {
         Document doc;
         QString err;
         QVERIFY2(XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/") + QLatin1String(screen), &err), qPrintable(err));
+        Project project;
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        Renderer::instance().setProject(&project);
         const RenderResult want = Renderer::instance().render(doc);
-        // The canvas draws a stand-in for an image, and the export draws the real one, so
-        // the pixels from such an element to the corner of the screen are not compared.
-        QRegion skip;
-        if (skipTag) for (Node *n : doc.root()->children) if (n->tag == QLatin1String(skipTag)) { const QRect r = want.rects.value(n->uid); skip += QRect(r.topLeft(), QPoint(319, 239)); }
+        Renderer::instance().setProject(nullptr);
         QVERIFY(!want.image.isNull());
 
         QFile f(QString::fromUtf8(rawPath));
@@ -45,7 +46,7 @@ private:
         int different = 0, first = -1;
         for (int y = 0; y < 240; ++y)
             for (int x = 0; x < 320; ++x)
-                if (!skip.contains(QPoint(x, y)) && (got.pixel(x, y) & 0xFFFFFF) != (ref.pixel(x, y) & 0xFFFFFF)) {
+                if ((got.pixel(x, y) & 0xFFFFFF) != (ref.pixel(x, y) & 0xFFFFFF)) {
                     if (first < 0) first = y * 320 + x;
                     ++different;
                 }

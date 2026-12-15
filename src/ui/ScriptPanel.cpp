@@ -13,6 +13,7 @@
 #include "core/Document.h"
 #include "core/Session.h"
 #include "ui/ScriptEdit.h"
+#include "ui/ScriptFindBar.h"
 #include "ui/ThemeManager.h"
 
 namespace {
@@ -39,9 +40,11 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
     layout->addWidget(m_title);
 
     m_stack = new QStackedWidget;
+    m_edit = new ScriptEdit;
+    m_find = new ScriptFindBar(m_edit);
+    layout->addWidget(m_find);
     layout->addWidget(m_stack, 1);
 
-    m_edit = new ScriptEdit;
     m_stack->addWidget(m_edit);
 
     // What shows when the screen has no script.

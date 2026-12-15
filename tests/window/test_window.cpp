@@ -13,6 +13,8 @@
 #include <QHash>
 #include <QComboBox>
 #include <QHelpEvent>
+#include <QLineEdit>
+#include <QSpinBox>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMimeData>
@@ -20,6 +22,8 @@
 #include <cmath>
 #include <functional>
 #include <QHelpEvent>
+#include <QLineEdit>
+#include <QSpinBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QTextBlock>
@@ -39,6 +43,7 @@
 #include "ui/MainWindow.h"
 #include "ui/ScriptAssist.h"
 #include "ui/ScriptEdit.h"
+#include "ui/ScriptFindBar.h"
 #include "ui/ScriptPanel.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
@@ -584,6 +589,69 @@ private slots:
         // The event must be handled without a crash, and the help text must exist for the word.
         QVERIFY(QCoreApplication::sendEvent(&edit, &tip));
         QVERIFY(!ScriptIntel::helpAt(edit.toPlainText(), 11, edit.assist()->scope()).isEmpty());
+    }
+
+    void findReplaceAndGoToLine()
+    {
+        ScriptEdit edit;
+        ScriptFindBar bar(&edit);
+        edit.resize(500, 300);
+        edit.show();
+        edit.setPlainText("var a = 1\nvar B = a + a\nprint A");
+
+        // Ctrl+F opens the bar, and typing finds the first match.
+        QTest::keyClick(&edit, Qt::Key_F, Qt::ControlModifier);
+        QVERIFY(bar.isVisible());
+        bar.findField()->setText("a");
+        QCOMPARE(edit.textCursor().selectedText(), QString("a"));
+        QCOMPARE(bar.matchCount(), 6);                       // a, a, B has none, `var` has one, A
+        bar.findNext();
+        const int first = edit.textCursor().position();
+        bar.findNext();
+        QVERIFY(edit.textCursor().position() > first);
+        // It wraps at the end, and goes backward.
+        for (int i = 0; i < 10; ++i) bar.findNext();
+        QVERIFY(edit.textCursor().hasSelection());
+        bar.findNext(true);
+        QVERIFY(edit.textCursor().hasSelection());
+
+        // Replace all is one undo step in the editor's document.
+        bar.findField()->setText("a");
+        bar.replaceField()->setText("x");
+        const int n = bar.replaceAll();
+        QCOMPARE(n, 6);
+        QCOMPARE(edit.toPlainText(), QString("vxr x = 1\nvxr B = x + x\nprint x"));
+
+        // Go to line, from Ctrl+G.
+        QTest::keyClick(&edit, Qt::Key_G, Qt::ControlModifier);
+        QVERIFY(bar.lineField()->isVisible());
+        bar.lineField()->setValue(2);
+        QTest::keyClick(bar.lineField(), Qt::Key_Return);
+        QCOMPARE(edit.textCursor().blockNumber(), 1);
+    }
+
+    void findAndReplaceUndoWithTheDocument()
+    {
+        select("a.xml");
+        ScriptPanel *panel = m_win->m_scriptPanel;
+        if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
+        ScriptEdit *edit = panel->editor();
+        edit->setPlainText("var cat = 1\nvar cat2 = cat");
+        Node *script = panel->script();
+        QCOMPARE(script->text, QString("var cat = 1\nvar cat2 = cat"));
+        ScriptFindBar *bar = panel->findBar();
+        bar->open(ScriptFindBar::Mode::Replace);
+        QVERIFY(!bar->isHidden());
+        bar->findField()->setText("cat");
+        bar->replaceField()->setText("dog");
+        QCOMPARE(bar->replaceAll(), 3);
+        QCOMPARE(script->text, QString("var dog = 1\nvar dog2 = dog"));
+        m_win->m_doc->undo()->undo();
+        QVERIFY(!script->text.contains("dog"));            // edits close together merge into one step
+        QCOMPARE(edit->toPlainText(), script->text);
+        // Esc closes the bar.
+        QTest::keyClick(bar->findField(), Qt::Key_Escape);
+        QVERIFY(bar->isHidden());
     }
 
     void editorGoesToALine()

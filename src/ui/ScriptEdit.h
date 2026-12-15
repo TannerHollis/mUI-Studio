@@ -39,6 +39,13 @@ public:
     void paintGutter(QPaintEvent *event);
     void gutterPressed(QMouseEvent *event);
 
+signals:
+    void findRequested(bool replace);
+    void goToLineRequested();
+    void findNextRequested(bool backward);
+    void escapePressed();
+
+public:
     // The spaces in one level of indent.
     static constexpr int kIndent = 4;
 

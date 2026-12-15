@@ -14,6 +14,7 @@ class QPushButton;
 class QStackedWidget;
 class QTimer;
 class ScriptEdit;
+class ScriptFindBar;
 class Session;
 
 class ScriptPanel : public QWidget {
@@ -22,6 +23,7 @@ public:
     explicit ScriptPanel(Session *session, QWidget *parent = nullptr);
 
     ScriptEdit *editor() const { return m_edit; }
+    ScriptFindBar *findBar() const { return m_find; }
     // The script on show, or null.
     Node *script() const;
 
@@ -48,6 +50,7 @@ private:
     bool m_syncing = false;
     QStackedWidget *m_stack;
     ScriptEdit *m_edit;
+    ScriptFindBar *m_find;
     QLabel *m_title;
     QTimer *m_checkTimer;
     QString m_kind;

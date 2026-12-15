@@ -238,6 +238,11 @@ int ScriptEdit::matchingBracket(int position) const
 void ScriptEdit::keyPressEvent(QKeyEvent *e)
 {
     if (m_assist->handleKey(e)) return;
+    if (e->matches(QKeySequence::Find)) { emit findRequested(false); return; }
+    if (e->key() == Qt::Key_H && (e->modifiers() & Qt::ControlModifier)) { emit findRequested(true); return; }
+    if (e->key() == Qt::Key_G && (e->modifiers() & Qt::ControlModifier)) { emit goToLineRequested(); return; }
+    if (e->key() == Qt::Key_F3) { emit findNextRequested(e->modifiers() & Qt::ShiftModifier); return; }
+    if (e->key() == Qt::Key_Escape) emit escapePressed();
     if (e->key() == Qt::Key_Space && (e->modifiers() & Qt::ControlModifier)) {
         m_assist->showCompletion(true);
         return;

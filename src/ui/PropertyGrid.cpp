@@ -2,6 +2,9 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QCompleter>
+#include <QStringListModel>
+#include <functional>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -13,6 +16,7 @@
 #include <QVBoxLayout>
 
 #include "core/Commands.h"
+#include "core/StyleRules.h"
 #include "ui/Theme.h"
 
 namespace {
@@ -67,6 +71,23 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     rebuild();
 }
 
+// The class names that the rules of the screen define.
+QStringList PropertyGrid::classNames() const
+{
+    QStringList out;
+    Document *doc = m_session->doc();
+    if (!doc) return out;
+    std::function<void(Node *)> walk = [&](Node *n) {
+        if (n->isElement() && n->tag == QLatin1String("style"))
+            for (const StyleRules::Rule &r : StyleRules::parse(n->text))
+                if (r.selector.startsWith(QLatin1Char('.')) && !out.contains(r.selector.mid(1))) out << r.selector.mid(1);
+        for (Node *c : n->children) walk(c);
+    };
+    walk(doc->root());
+    out.sort();
+    return out;
+}
+
 bool PropertyGrid::isSet(const PropDef &def) const
 {
     Node *n = m_session->selected();
@@ -97,6 +118,35 @@ void PropertyGrid::showHelp(const PropDef *def)
     if (!def) { m_help->clear(); return; }
     m_help->setText(QStringLiteral("<b>%1</b><br>%2").arg(def->label.toHtmlEscaped(), def->help.toHtmlEscaped()));
 }
+
+namespace {
+
+// Completes the word at the end of a list of words separated by spaces, such as the class names of an element.
+class WordCompleter : public QCompleter {
+public:
+    explicit WordCompleter(QLineEdit *edit) : QCompleter(edit), m_edit(edit)
+    {
+        setModel(new QStringListModel(this));
+        setWidget(edit);
+        setCaseSensitivity(Qt::CaseSensitive);
+        setCompletionMode(QCompleter::PopupCompletion);
+    }
+    void setWords(const QStringList &w) { static_cast<QStringListModel *>(model())->setStringList(w); }
+    QStringList splitPath(const QString &path) const override
+    {
+        return { path.mid(path.lastIndexOf(QLatin1Char(' ')) + 1) };
+    }
+    QString pathFromIndex(const QModelIndex &index) const override
+    {
+        const QString text = m_edit->text();
+        return text.left(text.lastIndexOf(QLatin1Char(' ')) + 1) + index.data().toString();
+    }
+
+private:
+    QLineEdit *m_edit;
+};
+
+}  // namespace
 
 QWidget *PropertyGrid::makeEditor(Row &row)
 {
@@ -204,11 +254,18 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         } else if (def.type == PropType::Font || def.type == PropType::Image) {
             e->setPlaceholderText(tr("resource name"));
         }
+        WordCompleter *classes = nullptr;
+        if (def.name == QLatin1String("class")) {
+            classes = new WordCompleter(e);
+            e->setCompleter(classes);
+            e->setPlaceholderText(tr("class names"));
+        }
         connect(e, &QLineEdit::textEdited, this, [this, def](const QString &t) {
             write(def, t.isEmpty() && def.name != kTextRow ? std::nullopt : std::optional<QString>(t));
         });
-        row.refresh = [this, e, def] {
+        row.refresh = [this, e, def, classes] {
             QSignalBlocker b(e);
+            if (classes) classes->setWords(classNames());
             if (!e->hasFocus()) e->setText(isSet(def) ? current(def) : QString());
         };
         host = e;

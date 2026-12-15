@@ -30,6 +30,7 @@ private:
     QWidget *makeEditor(Row &row);
     void showHelp(const PropDef *def);
     bool isSet(const PropDef &def) const;
+    QStringList classNames() const;
     QString current(const PropDef &def) const;
 
     Session *m_session;

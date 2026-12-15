@@ -5,6 +5,8 @@
 // no other way to say what it holds.
 #include <QtTest>
 #include <QScreen>
+#include <QCompleter>
+#include <QStringListModel>
 #include <QTreeWidget>
 #include <QTableWidget>
 #include <QComboBox>
@@ -971,6 +973,39 @@ private slots:
         // The property grid offers the class, and the style element has no properties of its own.
         QVERIFY(Schema::property("button", "class"));
         QVERIFY(Schema::propertiesFor("style").isEmpty());
+    }
+
+    void theClassPropertyCompletesTheNamesOfTheScreensRules()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><style>.hot { bg: red } .cold, .calm { bg: blue } button { radius: 2 }</style>"
+                                        "<button id='b' x='5' y='5' w='60' h='30'>Go</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        m_win->m_session.select(byId("b"));
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QVERIFY(tree);
+        QLineEdit *edit = nullptr;
+        std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *i) {
+            if (i->text(0) == "Class") edit = tree->itemWidget(i, 1)->findChild<QLineEdit *>();
+            for (int k = 0; k < i->childCount(); ++k) walk(i->child(k));
+        };
+        for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+        QVERIFY2(edit && edit->completer(), "the Class property has no completer");
+        auto *completer = edit->completer();
+        auto *model = qobject_cast<QStringListModel *>(completer->model());
+        QVERIFY(model);
+        QCOMPARE(model->stringList(), QStringList({ "calm", "cold", "hot" }));      // sorted, with no tag rule
+
+        // It completes the last word, and keeps the words before it.
+        edit->setText("hot c");
+        QCOMPARE(completer->splitPath("hot c"), QStringList({ "c" }));
+        completer->setCompletionPrefix("c");
+        QCOMPARE(completer->completionCount(), 2);
+        QCOMPARE(completer->pathFromIndex(completer->completionModel()->index(1, 0)), QString("hot cold"));
+
+        // A new rule shows in the list at once.
+        m_win->m_doc->setText(byId("b")->parent->children[0], ".hot { bg: red } .warm { bg: orange }");
+        QCOMPARE(model->stringList(), QStringList({ "hot", "warm" }));
     }
 
     void hoverHelp()

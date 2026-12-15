@@ -3,6 +3,9 @@
 
 #include "core/Exporter.h"
 #include "core/Project.h"
+#include "core/Document.h"
+#include "core/XmlIO.h"
+#include "render/Renderer.h"
 
 namespace {
 const QString kRoot = QStringLiteral(MGUI_ROOT_DIR);
@@ -102,6 +105,106 @@ private slots:
         Project q;
         QVERIFY(q.load(p.path(), &err));
         QCOMPARE(q.undo()->count(), 0);
+    }
+
+    // ---- runtime documents, plain and packed
+
+    // Puts every screen of a project in a memory as a document, and returns the report.
+    static ExportReport exportDocuments(Project &p, const QTemporaryDir &dir, bool pack, const QStringList &screens)
+    {
+        p.create(dir.filePath("docs.mguiproj"), "docs");
+        p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
+        p.memories = { { "qspi", MemoryRegion::Kind::External, 0x90000000u, 1024 * 1024, 16 } };
+        p.screens = screens;
+        p.documentMemory = "qspi";
+        p.packDocuments = pack;
+        return Exporter::run(p);
+    }
+
+    void packedDocumentsRoundTripThroughTheRuntimesDecoder()
+    {
+        QTemporaryDir dir;
+        QStringList screens;
+        // Twelve screens, about 15 KB, so that packing saves more than the loader costs.
+        for (int copy = 0; copy < 4; ++copy)
+            for (const char *name : { "main", "settings", "widgets" }) {
+                const QString to = QString("%1%2.xml").arg(name).arg(copy);
+                QVERIFY(QFile::copy(QString(MGUI_ROOT_DIR "/studio/tests/export/%1.xml").arg(name), dir.filePath(to)));
+                screens << to;
+            }
+        Project p;
+        const ExportReport rep = exportDocuments(p, dir, true, screens);
+        QVERIFY2(rep.errors.isEmpty(), qPrintable(rep.errors.join("; ")));
+        QCOMPARE(rep.documents.size(), 12);
+
+        // Read the packed documents back from the memory image, at the addresses in the report.
+        QFile bin(rep.memories.value(0).binPath);
+        QVERIFY(bin.open(QIODevice::ReadOnly));
+        const QByteArray image = bin.readAll();
+        qint64 original = 0, stored = 0;
+        for (const PlacedDocument &d : rep.documents) {
+            QVERIFY(d.packed);
+            original += d.originalSize;
+            stored += d.storedSize;
+            const QByteArray packed = image.mid(int(d.address - 0x90000000u), int(d.storedSize));
+            QVERIFY(packed.startsWith("MZ"));
+
+            // The runtime's own decoder loads it, and the picture is the one that the plain document gives.
+            Document doc;
+            QString err;
+            QVERIFY2(XmlIO::load(doc, dir.filePath(d.name + ".xml"), &err), qPrintable(err));
+            doc.setDevice({ 320, 240, "argb8888" });
+            const RenderResult want = Renderer::instance().render(doc);
+            const RenderResult got = Renderer::instance().renderPacked(packed, doc.device());
+            QVERIFY2(got.problems.isEmpty(), qPrintable(got.problems.join("; ")));
+            QVERIFY2(got.image == want.image, qPrintable(d.name + ": the packed document draws differently"));
+        }
+        QVERIFY(stored < original);
+        qInfo() << "PACKED" << original << "bytes to" << stored;
+        // Twelve documents save more than the loader costs, so there is no warning.
+        QVERIFY2(rep.warnings.isEmpty(), qPrintable(rep.warnings.join("; ")));
+        QVERIFY(std::any_of(rep.log.begin(), rep.log.end(), [](const QString &l) { return l.startsWith("Documents:"); }));
+
+        // A damaged document is refused and doesn't crash.
+        QByteArray bad = image.mid(int(rep.documents[0].address - 0x90000000u), int(rep.documents[0].storedSize));
+        bad[bad.size() / 2] = char(bad[bad.size() / 2] ^ 0x55);
+        const RenderResult refused = Renderer::instance().renderPacked(bad, { 320, 240, "argb8888" });
+        QVERIFY(!refused.problems.isEmpty());
+
+        // The addresses go in assets.h, and they match.
+        QFile header(rep.headerPath);
+        QVERIFY(header.open(QIODevice::ReadOnly));
+        const QString h = QString::fromUtf8(header.readAll());
+        QVERIFY(h.contains("MG_DOC_MAIN0_SIZE " + QString::number(rep.documents[0].storedSize) + "u"));
+        QVERIFY(h.contains("MG_DOC_MAIN0_ORIGINAL_SIZE"));
+        // And the settings survive a save and a load.
+        QString err;
+        QVERIFY(p.save(&err));
+        Project q;
+        QVERIFY(q.load(p.path(), &err));
+        QCOMPARE(q.documentMemory, QString("qspi"));
+        QVERIFY(q.packDocuments);
+    }
+
+    void packingASmallDocumentSaysItIsNotWorthIt()
+    {
+        QTemporaryDir dir;
+        QFile f(dir.filePath("tiny.xml"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mgui width=\"320\" height=\"240\"><label id=\"a\" x=\"4\" y=\"4\">Hello</label><button id=\"b\" x=\"4\" y=\"30\">OK</button></mgui>");
+        f.close();
+        Project p;
+        const ExportReport rep = exportDocuments(p, dir, true, { "tiny.xml" });
+        QVERIFY2(rep.errors.isEmpty(), qPrintable(rep.errors.join("; ")));
+        QCOMPARE(rep.documents.size(), 1);
+        QVERIFY2(rep.warnings.join(" ").contains("isn't worth it"), qPrintable(rep.warnings.join("; ")));
+        QVERIFY(rep.documents[0].storedSize <= rep.documents[0].originalSize + 9);       // never much bigger: the header is 9 bytes
+
+        // Without packing, the documents are plain, and there is nothing to warn about.
+        const ExportReport plain = exportDocuments(p, dir, false, { "tiny.xml" });
+        QVERIFY(plain.warnings.isEmpty());
+        QVERIFY(!plain.documents[0].packed);
+        QCOMPARE(plain.documents[0].storedSize, plain.documents[0].originalSize);
     }
 
     void validationCatchesMistakes()

@@ -35,6 +35,10 @@ public:
 
     RenderResult render(const Document &doc);
 
+    // Loads a packed document the way a device does, with `mg_rt_load_packed()` from memory, and draws it.
+    // `problems` tells you if the decoder refused it. There are no element rectangles.
+    RenderResult renderPacked(const QByteArray &packed, const DeviceSettings &device);
+
     // A baked image (`kind` is 'i') or font ('f') of the project, or null if there is none by that name.
     const void *asset(char kind, const char *name) const;
 

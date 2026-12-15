@@ -55,9 +55,9 @@ set(ROOT ${MGUI_ROOT})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MGUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MGUI_RT ${ROOT}/rt/src/*.c)
+file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c)
 add_library(studio_mgui STATIC ${MGUI_CORE} ${MGUI_RT})
-target_include_directories(studio_mgui PUBLIC ${ROOT}/include ${ROOT}/rt/include)
+target_include_directories(studio_mgui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools)
 target_compile_definitions(studio_mgui PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888)
 if(MSVC)
     target_compile_options(studio_mgui PRIVATE /W3)

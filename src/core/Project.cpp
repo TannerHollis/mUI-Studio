@@ -102,7 +102,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments }; }
 
 void Project::restore(const State &s)
 {
@@ -112,6 +112,8 @@ void Project::restore(const State &s)
     resources = s.resources;
     screens = s.screens;
     outputDir = s.outputDir;
+    documentMemory = s.documentMemory;
+    packDocuments = s.packDocuments;
     emit changed();
 }
 
@@ -132,6 +134,8 @@ void Project::create(const QString &path, const QString &name)
     resources.clear();
     screens.clear();
     outputDir = QStringLiteral("build");
+    documentMemory.clear();
+    packDocuments = false;
     m_undo.clear();
     m_modified = true;
     m_undo.resetClean();
@@ -143,6 +147,8 @@ void Project::close()
 {
     m_path.clear();
     m_name.clear();
+    documentMemory.clear();
+    packDocuments = false;
     memories.clear();
     resources.clear();
     screens.clear();
@@ -165,6 +171,8 @@ QString Project::toXml(const Project &p)
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
                  .arg(m.size).arg(m.align);
     for (const QString &s : p.screens) o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s));
+    if (!p.documentMemory.isEmpty())
+        o += QStringLiteral("  <documents memory=\"%1\"%2/>\n").arg(esc(p.documentMemory), p.packDocuments ? QStringLiteral(" pack=\"true\"") : QString());
     for (const Resource &r : p.resources) {
         o += QStringLiteral("  <resource name=\"%1\" kind=\"%2\" src=\"%3\" memory=\"%4\"")
                  .arg(esc(r.name), r.kind == Resource::Kind::Image ? "image" : "font", esc(r.source), esc(r.memory));
@@ -210,12 +218,17 @@ bool Project::load(const QString &path, QString *error)
     m_name = r.root->attr("name");
     outputDir = r.root->attr("output", "build");
     display = DisplayConfig();
+    documentMemory.clear();
+    packDocuments = false;
     memories.clear();
     resources.clear();
     screens.clear();
     for (const Node *n : r.root->children) {
         if (!n->isElement()) continue;
-        if (n->tag == "display") {
+        if (n->tag == "documents") {
+            documentMemory = n->attr("memory");
+            packDocuments = n->attr("pack") == "true";
+        } else if (n->tag == "display") {
             display.width = n->attr("width", "320").toInt();
             display.height = n->attr("height", "240").toInt();
             display.format = n->attr("format", "rgb565");
@@ -270,6 +283,8 @@ QStringList Project::validate() const
             if (qint64(a.base) < qint64(b.base) + b.size && qint64(b.base) < qint64(a.base) + a.size)
                 p << QObject::tr("The memories “%1” and “%2” overlap.").arg(a.name, b.name);
         }
+    if (!documentMemory.isEmpty() && !memory(documentMemory))
+        p << QObject::tr("The documents are in a memory that doesn't exist: %1").arg(documentMemory);
     QSet<QString> res;
     for (const Resource &r : resources) {
         if (!isIdentifier(r.name)) p << QObject::tr("The resource name “%1” isn't a valid C identifier.").arg(r.name);

@@ -5,6 +5,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QTextStream>
+
+extern "C" {
+#include "mg_rt_pack.h"
+}
 #include <QRegularExpression>
 #include <QTextStream>
 
@@ -29,6 +34,8 @@ Run runBaker(const QString &exe, const QStringList &args)
 
 QString hex32(quint32 v) { return QStringLiteral("0x%1u").arg(v, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x").replace("U", "u"); }
 
+quint32 alignUp(quint32 v, quint32 a) { return a ? (v + a - 1) / a * a : v; }
+
 }  // namespace
 
 namespace Exporter {
@@ -42,6 +49,68 @@ QString bakerPath()
     p += QStringLiteral(".exe");
 #endif
     return p;
+}
+
+// Writes each screen as a document at the end of a memory's .bin, packed if the project says so. `end` is where
+// the assets end, and the function returns where the documents end.
+quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QString &binPath, quint32 end, ExportReport &rep)
+{
+    QFile bin(binPath);
+    if (!bin.open(QIODevice::ReadWrite)) {
+        rep.errors << QObject::tr("Could not add the documents to %1.").arg(binPath);
+        return end;
+    }
+    quint32 pos = end;
+    qint64 savedTotal = 0, originalTotal = 0;
+    for (const QString &screen : project.screens) {
+        QFile f(project.resolve(screen));
+        if (!f.open(QIODevice::ReadOnly)) {
+            rep.errors << QObject::tr("Could not read the screen %1.").arg(screen);
+            continue;
+        }
+        const QByteArray doc = f.readAll();
+        QByteArray stored = doc;
+        bool packed = false;
+        if (project.packDocuments) {
+            QByteArray out(int(mg_rt_pack_bound(size_t(doc.size()))), 0);
+            const size_t n = mg_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
+                                        reinterpret_cast<uint8_t *>(out.data()), 10);
+            if (!n) {
+                rep.errors << QObject::tr("Could not pack %1.").arg(screen);
+                continue;
+            }
+            out.resize(int(n));
+            // The encoder stores a document that it can't shrink, with the header and the method set to stored.
+            stored = out;
+            packed = true;
+        }
+        pos = alignUp(pos, m.align);
+        bin.seek(pos);
+        bin.write(stored);
+        PlacedDocument d;
+        d.name = QFileInfo(screen).completeBaseName();
+        d.memory = m.name;
+        d.address = m.base + pos;
+        d.originalSize = quint32(doc.size());
+        d.storedSize = quint32(stored.size());
+        d.packed = packed;
+        rep.documents.append(d);
+        pos += d.storedSize;
+        originalTotal += d.originalSize;
+        savedTotal += qint64(d.originalSize) - d.storedSize;
+        rep.log << (packed ? QObject::tr("Document %1: %2 bytes packed to %3 (%4%)").arg(d.name).arg(d.originalSize).arg(d.storedSize).arg(100 * d.storedSize / qMax<quint32>(1, d.originalSize))
+                           : QObject::tr("Document %1: %2 bytes").arg(d.name).arg(d.originalSize));
+    }
+    if (project.packDocuments && originalTotal) {
+        rep.log << QObject::tr("Documents: %1 bytes packed to %2 bytes, %3 saved. The loader takes about %4 bytes of flash.")
+                       .arg(originalTotal).arg(originalTotal - savedTotal).arg(savedTotal).arg(kPackedLoaderBytes);
+        if (savedTotal <= kPackedLoaderBytes)
+            rep.warnings << QObject::tr("Packing isn't worth it here: it saves %1 bytes, and the loader that reads a packed document costs about %2 bytes of flash. "
+                                        "It pays off above about %3 bytes of documents.")
+                                .arg(savedTotal).arg(kPackedLoaderBytes).arg(2600);
+    }
+    bin.close();
+    return pos;
 }
 
 ExportReport run(const Project &project)
@@ -123,6 +192,7 @@ ExportReport run(const Project &project)
             end = qMax(end, a.address - m.base + a.size);
             rep.assets.append(a);
         }
+        if (m.name == project.documentMemory) end = appendDocuments(project, m, use.binPath, end, rep);
         use.used = end;
         rep.memories.append(use);
         rep.log << QObject::tr("Packed %1: %2 assets, %3 of %4 bytes → %5")
@@ -160,6 +230,18 @@ ExportReport run(const Project &project)
             h << "#define MG_ASSET_" << N << " MG_ASSET_MEM((const uint8_t *)" << hex32(a.address) << ")\n\n";
         else
             h << "#define MG_ASSET_" << N << " MG_ASSET_EXT(" << hex32(a.address) << ")\n\n";
+    }
+    for (const PlacedDocument &d : rep.documents) {
+        const MemoryRegion *m = project.memory(d.memory);
+        const QString N = d.name.toUpper();
+        h << "/* The screen \"" << d.name << "\" as a " << (d.packed ? "packed document. Load it with mg_rt_load_packed(), and pass MG_DOC_" + N + "_SIZE as the size." : QString("plain document, for mg_rt_load().")) << " */\n"
+          << "#define MG_DOC_" << N << "_ADDR " << hex32(d.address) << "\n"
+          << "#define MG_DOC_" << N << "_SIZE " << d.storedSize << "u\n"
+          << "#define MG_DOC_" << N << "_ORIGINAL_SIZE " << d.originalSize << "u\n";
+        if (m && m->kind == MemoryRegion::Kind::Mapped)
+            h << "#define MG_DOC_" << N << " MG_ASSET_MEM((const uint8_t *)" << hex32(d.address) << ")\n\n";
+        else
+            h << "#define MG_DOC_" << N << " MG_ASSET_EXT(" << hex32(d.address) << ")\n\n";
     }
     h << "#endif\n";
     hf.close();

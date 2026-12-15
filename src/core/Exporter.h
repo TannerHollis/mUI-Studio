@@ -27,6 +27,19 @@ struct MemoryUse {
     bool overflow() const { return used > capacity; }
 };
 
+// A screen as a runtime document in a memory.
+struct PlacedDocument {
+    QString name;               // the screen's name, such as "settings"
+    QString memory;
+    quint32 address = 0;
+    quint32 originalSize = 0;
+    quint32 storedSize = 0;     // what the memory holds: the packed size, or the original if it is not packed
+    bool packed = false;        // it starts with the packed header
+};
+
+// The flash that `mg_rt_load_packed()` and its decoder cost on a Cortex-M0+, from docs/COMPRESSED_DOCUMENTS.md.
+constexpr int kPackedLoaderBytes = 922;
+
 struct ExportReport {
     bool ok = false;
     QStringList log;                // what happened, in order
@@ -34,6 +47,7 @@ struct ExportReport {
     QStringList warnings;
     QList<PlacedAsset> assets;
     QList<MemoryUse> memories;
+    QList<PlacedDocument> documents;
     QString headerPath;
     QString outputDir;
 };

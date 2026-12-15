@@ -51,7 +51,8 @@ struct ProjectPropertiesDialog::Ui {
     QLineEdit *name, *output;
     QSpinBox *w, *h;
     QComboBox *format;
-    QCheckBox *swap;
+    QCheckBox *swap, *pack;
+    QComboBox *docMemory;
     QTableWidget *memories;
 };
 
@@ -142,6 +143,20 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *oh = new QLabel(tr("Relative to the project file. Studio writes the .bin files and assets.h here."));
     oh->setObjectName("dockHint");
     of->addRow(QString(), oh);
+    u->docMemory = new QComboBox;
+    u->docMemory->addItem(tr("Don't export documents"), QString());
+    for (const MemoryRegion &m : project->memories) u->docMemory->addItem(m.name, m.name);
+    u->docMemory->setCurrentIndex(qMax(0, u->docMemory->findData(project->documentMemory)));
+    of->addRow(tr("Store screens as documents in"), u->docMemory);
+    u->pack = new QCheckBox(tr("Compress the documents"));
+    u->pack->setChecked(project->packDocuments);
+    u->pack->setEnabled(!project->documentMemory.isEmpty());
+    connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { u->pack->setEnabled(!u->docMemory->currentData().toString().isEmpty()); });
+    of->addRow(QString(), u->pack);
+    auto *dh = new QLabel(tr("For a program that loads its screens at run time. Compressing saves space, but the program needs the decoder, which is about 920 bytes of flash. It pays off above about 2.6 KB of documents. The build output says how much it saved."));
+    dh->setObjectName("dockHint");
+    dh->setWordWrap(true);
+    of->addRow(QString(), dh);
     tabs->addTab(out, tr("Output"));
     tabs->setCurrentIndex(qBound(0, page, 2));
 
@@ -191,6 +206,8 @@ void ProjectPropertiesDialog::apply()
         p.display.swapBytes = u->swap->isChecked() && p.display.format == "rgb565";
         p.memories = mems;
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
+        p.documentMemory = u->docMemory->currentData().toString();
+        p.packDocuments = u->pack->isChecked() && !p.documentMemory.isEmpty();
     });
     accept();
 }

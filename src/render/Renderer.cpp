@@ -370,3 +370,29 @@ void Renderer::forgetAssets()
     m_cache.clear();
     m_failed.clear();
 }
+
+RenderResult Renderer::renderPacked(const QByteArray &packed, const DeviceSettings &dev)
+{
+    RenderResult out;
+    out.problems << refreshAssets();
+    if (!prepare(dev.width, dev.height)) {
+        out.problems << QObject::tr("The renderer could not start.");
+        return out;
+    }
+    mg_style()->font = &g_font;
+    const uint8_t *mem = reinterpret_cast<const uint8_t *>(packed.constData());
+    const mg_asset_t asset = MG_ASSET_MEM(mem);
+    mg_rt_error_t err;
+    std::memset(&err, 0, sizeof err);
+    mg_rt_doc_t *loaded = mg_rt_load_packed(mg_screen(), &asset, uint32_t(packed.size()), &err);
+    if (!loaded) out.problems << QString::fromUtf8(mg_rt_error_text(&err));
+    mg_obj_set_size(mg_screen(), int16_t(m_w), int16_t(m_h));
+    mg_invalidate_all();
+    mg_refresh();
+    out.image = m_frame.copy();
+    out.image.reinterpretAsFormat(QImage::Format_RGB32);
+    out.image = out.image.convertToFormat(QImage::Format_RGB32);
+    Quantizer::apply(out.image, dev.format);
+    if (loaded) mg_rt_unload(loaded);
+    return out;
+}

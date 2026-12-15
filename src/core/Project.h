@@ -70,6 +70,8 @@ public:
         QList<Resource> resources;
         QStringList screens;
         QString outputDir;
+        QString documentMemory;
+        bool packDocuments = false;
     };
     State state() const;
     void restore(const State &state);
@@ -83,6 +85,11 @@ public:
     QList<Resource> resources;
     QStringList screens;                    // relative to the project file
     QString outputDir = QStringLiteral("build");
+
+    // Runtime documents. When `documentMemory` names a memory, the build puts each screen in it as a
+    // document that `mg_rt_load` (or, if `packDocuments` is set, `mg_rt_load_packed`) can read.
+    QString documentMemory;
+    bool packDocuments = false;
 
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.

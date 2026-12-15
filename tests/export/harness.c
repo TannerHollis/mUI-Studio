@@ -145,6 +145,15 @@ int main(int argc, char **argv)
     mg_refresh();
     ui_tick(600);
     mg_refresh();
+    /* The layout screen: a column, rows, and a grid. */
+    if (!ui_show("layout")) { fprintf(stderr, "ui_show layout failed\n"); return 1; }
+    mg_refresh();
+    if (argc > 4) {
+        f = fopen(argv[4], "wb");
+        if (!f) return 1;
+        write_frame(f);
+        fclose(f);
+    }
     if (!ui_show("main")) return 1;
     return 0;
 }

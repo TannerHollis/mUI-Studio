@@ -23,6 +23,9 @@ private slots:
 
     // A screen with an image: the canvas draws the project's own picture, as the export does.
     void imageScreenMatches() { compare("settings.xml", EXPORT_SETTINGS_RAW); }
+
+    // Rows, a column and a grid, with grow, margin, self, spans and cells: the exported code lays them out as the runtime does.
+    void layoutScreenMatches() { compare("layout.xml", EXPORT_LAYOUT_RAW); }
     // The memory map says what the build writes: the same address and size for every resource and screen,
     // and the same fullness for each memory, with plain and with packed documents and with two memories.
     void memoryMapMatchesTheExport_data()
@@ -88,7 +91,7 @@ private slots:
                 QVERIFY2(found, qPrintable(e.name + " is not in the export"));
             }
         }
-        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 3);        // the font (and the logo), and three screens
+        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 4);        // the font (and the logo), and four screens
     }
 
 
@@ -109,7 +112,7 @@ private slots:
 private:
     static void report(const char *format, const char *dir, int allowedDelta, double allowedPercent)
     {
-        for (const char *screen : { "main.xml", "settings.xml", "widgets.xml" }) {
+        for (const char *screen : { "main.xml", "settings.xml", "widgets.xml", "layout.xml" }) {
             const QString base = QString::fromLatin1(dir);
             const QString rawName = QString(screen).replace(".xml", "").replace("main", "frame") + ".raw";
             Document doc;

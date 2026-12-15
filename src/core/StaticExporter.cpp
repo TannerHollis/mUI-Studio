@@ -95,6 +95,27 @@ int attrInt(const Node *n, const QString &name, int fallback)
     return n->has(name) && parseInt(n->attr(name), &v) ? v : fallback;
 }
 
+// Reads track sizes such as "40, 1fr, 2fr" the way the runtime does: pixels, or shares of what is left.
+// The result is a list of C initializers. An empty list is one track that fills the space.
+QStringList parseTracks(const QString &text, int max = 16)
+{
+    QStringList out;
+    const QByteArray b = text.toLatin1();
+    const char *p = b.constData();
+    while (*p && out.size() < max) {
+        while (*p == ' ' || *p == ',') p++;
+        if (!*p) break;
+        int v = 0;
+        bool any = false;
+        while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); any = true; p++; if (v > 30000) v = 30000; }
+        if (!any) break;
+        if (p[0] == 'f' && p[1] == 'r') { out << QStringLiteral("MG_FR(%1)").arg(v ? v : 1); p += 2; }
+        else out << QString::number(v);
+    }
+    if (out.isEmpty()) out << QStringLiteral("MG_FR(1)");
+    return out;
+}
+
 QString hex(quint32 v) { return QString::asprintf("0x%06X", v); }
 
 bool writeText(const QString &path, const QString &text)
@@ -121,6 +142,7 @@ QString readTemplate(const QString &name)
 struct Usage {
     QSet<QString> tags;
     bool style = false, border = false, shadow = false, opacity = false;
+    bool flexWrap = false, flexAutosize = false;
     bool nav = false;           // a goto or back attribute
 };
 
@@ -343,6 +365,40 @@ private:
                 L(QStringLiteral("%1 = mg_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
             } else if (tag == QLatin1String("keyboard")) {
                 L(QStringLiteral("%1 = mg_keyboard_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("row") || tag == QLatin1String("column")) {
+                const bool inFlex = n->parent && (n->parent->tag == QLatin1String("row") || n->parent->tag == QLatin1String("column"));
+                m_usage.tags.insert(QStringLiteral("flex"));
+                L(QStringLiteral("%1 = mg_flex_create(%2, %3);").arg(v, parent, tag == QLatin1String("row") ? "MG_FLEX_ROW" : "MG_FLEX_COLUMN"));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mg_flex_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("gap"), 0)));
+                L(QStringLiteral("mg_flex_set_padding(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("padding"), 0)));
+                static const QStringList justify = { "start", "center", "end", "between", "around" }, across = { "start", "center", "end", "stretch" };
+                static const char *const justifyNames[] = { "MG_FLEX_START", "MG_FLEX_CENTER", "MG_FLEX_END", "MG_FLEX_SPACE_BETWEEN", "MG_FLEX_SPACE_AROUND" };
+                static const char *const alignNames[] = { "MG_FLEX_ALIGN_START", "MG_FLEX_ALIGN_CENTER", "MG_FLEX_ALIGN_END", "MG_FLEX_ALIGN_STRETCH" };
+                if (justify.contains(n->attr(QStringLiteral("justify")))) L(QStringLiteral("mg_flex_set_justify(%1, %2);").arg(v, justifyNames[justify.indexOf(n->attr(QStringLiteral("justify")))]));
+                if (across.contains(n->attr(QStringLiteral("align")))) L(QStringLiteral("mg_flex_set_align(%1, %2);").arg(v, alignNames[across.indexOf(n->attr(QStringLiteral("align")))]));
+                if (parseBool(n, QStringLiteral("wrap"), false)) {
+                    m_usage.flexWrap = true;
+                    L(QStringLiteral("#if MG_CFG_FLEX_WRAP"));
+                    L(QStringLiteral("mg_flex_set_wrap(%1, true);").arg(v));
+                    L(QStringLiteral("#endif"));
+                }
+                // A container in a flex container fits its content, unless the document gives it a size.
+                const bool fit = inFlex && !n->has(QStringLiteral("w")) && !n->has(QStringLiteral("h"));
+                if (parseBool(n, QStringLiteral("autosize"), fit)) {
+                    m_usage.flexAutosize = true;
+                    L(QStringLiteral("#if MG_CFG_FLEX_AUTOSIZE"));
+                    L(QStringLiteral("mg_flex_set_autosize(%1, true);").arg(v));
+                    L(QStringLiteral("#endif"));
+                }
+            } else if (tag == QLatin1String("grid")) {
+                m_usage.tags.insert(QStringLiteral("grid"));
+                const QStringList rows = parseTracks(n->attr(QStringLiteral("rows"))), cols = parseTracks(n->attr(QStringLiteral("cols")));
+                const QString rn = QStringLiteral("k_%1_rows%2").arg(sc.sid).arg(serial), cn = QStringLiteral("k_%1_cols%2").arg(sc.sid).arg(serial);
+                sc.tables += QStringLiteral("static const int16_t %1[] = { %2 };\nstatic const int16_t %3[] = { %4 };\n").arg(rn, rows.join(QStringLiteral(", ")), cn, cols.join(QStringLiteral(", ")));
+                L(QStringLiteral("%1 = mg_grid_create(%2, %3, %4, %5, %6);").arg(v, parent, rn).arg(rows.size()).arg(cn).arg(cols.size()));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mg_grid_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("gap"), 0)));
             } else if (tag == QLatin1String("tabview")) {
                 L(QStringLiteral("%1 = mg_tabview_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("tab")) {
@@ -483,6 +539,25 @@ private:
                 }
             }
 
+            // A child of a row or a column: grow, margin, and its own alignment.
+            const QString parentTag = n->parent ? n->parent->tag : QString();
+            if ((parentTag == QLatin1String("row") || parentTag == QLatin1String("column")) &&
+                (n->has(QStringLiteral("grow")) || n->has(QStringLiteral("margin")) || n->has(QStringLiteral("self")))) {
+                static const QStringList selfNames = { "start", "center", "end", "stretch" };
+                const int self = selfNames.indexOf(n->attr(QStringLiteral("self")));
+                L(QStringLiteral("mg_flex_item(%1, (uint8_t)%2, (uint8_t)%3, %4);").arg(v).arg(attrInt(n, QStringLiteral("grow"), 0)).arg(attrInt(n, QStringLiteral("margin"), 0)).arg(self < 0 ? QStringLiteral("MG_FLEX_SELF_AUTO") : QString::number(self)));
+            }
+            // A child of a grid: its cell, its span, and how it sits in them.
+            if (parentTag == QLatin1String("grid") && (n->has(QStringLiteral("row")) || n->has(QStringLiteral("col")))) {
+                static const char *const cellNames[] = { "MG_ALIGN_FILL", "MG_ALIGN_CENTER", "MG_ALIGN_LEFT", "MG_ALIGN_RIGHT", "MG_ALIGN_TOP", "MG_ALIGN_BOTTOM",
+                                                         "MG_ALIGN_TOP_LEFT", "MG_ALIGN_TOP_RIGHT", "MG_ALIGN_BOTTOM_LEFT", "MG_ALIGN_BOTTOM_RIGHT" };
+                static const QStringList cells = { "fill", "center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right" };
+                const int cell = cells.indexOf(n->attr(QStringLiteral("cell")));
+                L(QStringLiteral("mg_grid_place_span(%1, (uint8_t)%2, (uint8_t)%3, (uint8_t)%4, (uint8_t)%5, %6);").arg(v)
+                      .arg(attrInt(n, QStringLiteral("row"), 0)).arg(attrInt(n, QStringLiteral("col"), 0)).arg(attrInt(n, QStringLiteral("row-span"), 1))
+                      .arg(attrInt(n, QStringLiteral("col-span"), 1)).arg(cellNames[cell < 0 ? 0 : cell]));
+            }
+
             // Style attributes, as the runtime applies them.
             static const char *const styleKeys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
             bool anyStyle = false;
@@ -536,7 +611,8 @@ private:
             // The runtime ignores unknown attributes too. Say so.
             static const QSet<QString> known = { "id", "x", "y", "w", "h", "hidden", "disabled", "opacity", "font", "bg", "color", "radius",
                 "border", "border-color", "shadow", "onclick", "onchange", "onsubmit", "text", "align", "wrap", "checked", "on", "min",
-                "max", "value", "capacity", "src", "selected", "title", "message", "buttons", "open", "onchoice", "goto", "back" };
+                "max", "value", "capacity", "src", "selected", "title", "message", "buttons", "open", "onchoice", "goto", "back",
+                "gap", "padding", "justify", "autosize", "rows", "cols", "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
             for (const Attr &a : n->attrs)
                 if (!known.contains(a.name)) m_r.warnings << QObject::tr("%1: <%2> has an attribute “%3” that the exported code ignores.").arg(s.name, tag, a.name);
 
@@ -637,8 +713,8 @@ private:
 
     QString configH() const
     {
-        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard" };
-        static const QStringList unused = { "RADIO", "LISTBOX", "COMBOBOX", "SCROLLBAR", "TOOLTIP", "GRID", "FLEX", "TEXTAREA", "ARC", "SPINNER", "ROLLER", "CHART", "SCROLLVIEW" };
+        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard", "grid", "flex" };
+        static const QStringList unused = { "RADIO", "LISTBOX", "COMBOBOX", "SCROLLBAR", "TOOLTIP", "TEXTAREA", "ARC", "SPINNER", "ROLLER", "CHART", "SCROLLVIEW" };
         QString c;
         c += QStringLiteral("/* Generated by mgui Studio from the project's settings and from what its screens use.\n"
                             " * Studio writes this file again on every export, so change the project and not this file. */\n"
@@ -656,6 +732,8 @@ private:
         c += QStringLiteral("\n/* Drawing features. */\n");
         c += QStringLiteral("#define MG_CFG_OBJ_STYLE %1\n#define MG_CFG_BORDER %2\n#define MG_CFG_SHADOW %3\n#define MG_CFG_OPACITY %4\n#define MG_CFG_GRADIENT 0\n")
                  .arg(m_usage.style ? 1 : 0).arg(m_usage.border ? 1 : 0).arg(m_usage.shadow ? 1 : 0).arg(m_usage.opacity ? 1 : 0);
+
+        c += QStringLiteral("\n/* Layout features. */\n#define MG_CFG_FLEX_WRAP %1\n#define MG_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
 
         const bool anim = m_script.features.contains(QStringLiteral("anim"));
         c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MG_CFG_ANIM %1\n#define MG_CFG_STATE_ANIM %1\n#define MG_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);

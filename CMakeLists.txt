@@ -159,7 +159,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml widgets.xml)
+foreach(f main.xml settings.xml widgets.xml layout.xml)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
@@ -168,7 +168,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
     VERBATIM)
 add_library(export_mgui STATIC ${MGUI_CORE})
 target_include_directories(export_mgui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -192,9 +192,9 @@ if(STUDIO_SANITIZE AND MSVC)
     target_compile_options(export_test PRIVATE /fsanitize=address)
     target_link_options(export_test PRIVATE /fsanitize=address)
 endif()
-add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw)
+add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw ${EXPORT_DIR}/layout.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
-target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw")
+target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw" EXPORT_LAYOUT_RAW="${EXPORT_DIR}/layout.raw")
 
 # The same project for other display formats. The canvas simulates a format by reducing
 # its 32-bit picture, and the device draws in the format itself, so these show where the two
@@ -203,7 +203,7 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml)
+    foreach(f main.xml settings.xml widgets.xml layout.xml)
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
@@ -211,7 +211,7 @@ function(studio_export_variant tag format)
     set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/fixture.mguiproj.in templates/mgs.c templates/mgs.h
         VERBATIM)
     add_library(export_mgui_${tag} STATIC ${MGUI_CORE})
     target_include_directories(export_mgui_${tag} PUBLIC ${ROOT}/include ${c})
@@ -227,7 +227,7 @@ function(studio_export_variant tag format)
         target_compile_definitions(export_mgui_${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
         target_compile_options(export_mgui_${tag} PRIVATE /W3)
     endif()
-    add_test(NAME export_render_${tag} COMMAND export_test_${tag} ${dir}/frame.raw ${dir}/widgets.raw ${dir}/settings.raw)
+    add_test(NAME export_render_${tag} COMMAND export_test_${tag} ${dir}/frame.raw ${dir}/widgets.raw ${dir}/settings.raw ${dir}/layout.raw)
     set_tests_properties(export_render_${tag} PROPERTIES FIXTURES_SETUP export_frame_${tag})
     set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_DIRS "${tag}=${dir}")
     set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_FIXTURES export_frame_${tag})

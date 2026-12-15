@@ -7,6 +7,7 @@
 #include <QPair>
 #include <QString>
 #include <QStringList>
+#include <optional>
 
 class Node;
 
@@ -31,9 +32,10 @@ QList<Rule> parse(const QString &text);
 // `tags` are the tags that a selector may name.
 QList<Problem> check(const QString &text, const QStringList &tags);
 
-// The value that the runtime gives `key` on an element with this tag and class list, or an empty string if no rule sets
-// it. An attribute on the element is not considered here.
-QString valueFor(const QList<Rule> &rules, const QString &tag, const QString &classes, const QString &key);
+// The value that the runtime gives `key` on an element with this tag and class list, or nothing if no rule sets it.
+// A rule can set an empty value, as in `radius:`, and that is a value too. An attribute on the element is not
+// considered here.
+std::optional<QString> valueFor(const QList<Rule> &rules, const QString &tag, const QString &classes, const QString &key);
 
 // The properties that a rule can set, from the runtime's table.
 QStringList properties();

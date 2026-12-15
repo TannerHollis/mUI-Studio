@@ -114,7 +114,7 @@ QList<Problem> check(const QString &text, const QStringList &tags)
     return out;
 }
 
-QString valueFor(const QList<Rule> &rules, const QString &tag, const QString &classes, const QString &key)
+std::optional<QString> valueFor(const QList<Rule> &rules, const QString &tag, const QString &classes, const QString &key)
 {
     const QStringList names = classes.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     // The class rules come first and the tag rules last, and in each the later rule wins. The runtime keeps the last
@@ -132,7 +132,7 @@ QString valueFor(const QList<Rule> &rules, const QString &tag, const QString &cl
             for (const auto &d : hit[h]->decls)
                 if (d.first == key) return d.second;
     }
-    return {};
+    return std::nullopt;
 }
 
 void fold(Node *root)
@@ -149,8 +149,7 @@ void fold(Node *root)
             const QString classes = n->attr(QStringLiteral("class"));
             for (const QString &k : keys) {
                 if (n->has(k)) continue;                    // an attribute on the element beats every rule
-                const QString v = valueFor(rules, n->tag, classes, k);
-                if (!v.isEmpty()) n->attrs.append({ k, v, false });
+                if (const auto v = valueFor(rules, n->tag, classes, k)) n->attrs.append({ k, *v, false });
             }
             n->attrs.removeIf([](const Attr &a) { return a.name == QLatin1String("class"); });
         }

@@ -718,14 +718,14 @@ private slots:
         QCOMPARE(rules[2].selector, QString(".danger"));
         QCOMPARE(rules[2].line, 2);
         // A class beats a tag, and a later class rule beats an earlier one.
-        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "radius"), QString("11"));
-        QCOMPARE(StyleRules::valueFor(rules, "button", "primary", "radius"), QString("9"));
-        QCOMPARE(StyleRules::valueFor(rules, "button", "", "radius"), QString("4"));
-        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "border"), QString("1"));      // from the tag rule
-        QCOMPARE(StyleRules::valueFor(rules, "label", "danger", "bg"), QString("red"));
-        QCOMPARE(StyleRules::valueFor(rules, "label", "", "bg"), QString());
+        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "radius").value_or("none"), QString("11"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "primary", "radius").value_or("none"), QString("9"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "", "radius").value_or("none"), QString("4"));
+        QCOMPARE(StyleRules::valueFor(rules, "button", "danger", "border").value_or("none"), QString("1"));      // from the tag rule
+        QCOMPARE(StyleRules::valueFor(rules, "label", "danger", "bg").value_or("none"), QString("red"));
+        QVERIFY(!StyleRules::valueFor(rules, "label", "", "bg"));
         // Several classes: the later rule wins, whatever the order in the attribute.
-        QCOMPARE(StyleRules::valueFor(rules, "label", "danger primary", "radius"), QString("11"));
+        QCOMPARE(StyleRules::valueFor(rules, "label", "danger primary", "radius").value_or("none"), QString("11"));
         // Only eight declarations of a rule count, as in the runtime.
         const auto many = StyleRules::parse("a { radius:1; border:1; shadow:1; bg:1; color:1; border-color:1; radius:2; radius:3; shadow:9 }");
         QCOMPARE(many[0].decls.size(), 8);
@@ -744,6 +744,44 @@ private slots:
         QVERIFY2(t.contains("4: “.” isn't a class name"), qPrintable(t));
         QVERIFY2(t.contains("5: This rule is missing its }"), qPrintable(t));
         QVERIFY(StyleRules::properties().contains("bg") && StyleRules::properties().contains("border-color") && !StyleRules::properties().contains("w"));
+    }
+
+    // The fold gives the picture that the runtime gives from the rules. The cases are the edges: an empty value (which
+    // is a value, and beats the rules below it), a property that no rule sets, and a ninth declaration, which the
+    // runtime ignores.
+    void foldingDrawsWhatTheRuntimeDrawsFromRules_data()
+    {
+        QTest::addColumn<QString>("style");
+        QTest::addColumn<QString>("attrs");
+        QTest::newRow("empty value beats the tag rule") << "button { radius: 12; bg: #2255CC } .flat { radius: }" << "class='flat'";
+        QTest::newRow("empty color is not a color") << "button { bg: #2255CC } .none { bg: }" << "class='none'";
+        QTest::newRow("a property no rule sets") << "label { color: #00AA00 }" << "";
+        QTest::newRow("no class, a tag rule") << "button { radius: 10; border: 2; bg: #AA2255 }" << "";
+        QTest::newRow("the ninth declaration is ignored")
+            << ".many { radius: 1; border: 1; shadow: 1; color: #FFFFFF; radius: 2; border: 2; shadow: 2; border-color: #FF00FF; bg: #00FF00 }" << "class='many'";
+        QTest::newRow("a tag rule beaten by an attribute") << "button { radius: 14 } .a { bg: #CC3333 }" << "class='a' radius='3'";
+        QTest::newRow("two classes") << ".a { bg: #CC3333; radius: 9 } .b { radius: 2 }" << "class='b a'";
+    }
+
+    void foldingDrawsWhatTheRuntimeDrawsFromRules()
+    {
+        QFETCH(QString, style);
+        QFETCH(QString, attrs);
+        const QString body = QString("<button id='b' x='10' y='10' w='120' h='40' %1>Go</button><label id='l' x='10' y='70' %1>Hi</label>").arg(attrs);
+        XmlResult withRules = XmlIO::parse("<mgui><style>" + style + "</style>" + body + "</mgui>");
+        XmlResult folded = XmlIO::parse("<mgui><style>" + style + "</style>" + body + "</mgui>");
+        QVERIFY(withRules.ok() && folded.ok());
+        StyleRules::fold(folded.root.get());
+        Document a, b;
+        a.setDevice({ 160, 120, "argb8888" });
+        b.setDevice({ 160, 120, "argb8888" });
+        a.reset(withRules.root.release(), withRules.device);
+        b.reset(folded.root.release(), folded.device);
+        const QImage want = Renderer::instance().render(a).image;
+        const QImage got = Renderer::instance().render(b).image;
+        QVERIFY2(want == got, "the folded tree draws differently from the rules");
+        // And the picture isn't empty: something is drawn.
+        QVERIFY(want != QImage(want.size(), want.format()));
     }
 
     void foldingMakesATreeThatNeedsNoRules()

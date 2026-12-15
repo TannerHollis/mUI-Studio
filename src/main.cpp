@@ -4,6 +4,7 @@
 
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
+#include "ui/ThemeManager.h"
 
 int main(int argc, char **argv)
 {
@@ -32,7 +33,7 @@ int main(int argc, char **argv)
     Theme::Mode mode = Theme::load();
     if (parser.value(theme) == "dark") mode = Theme::Mode::Dark;
     else if (parser.value(theme) == "light") mode = Theme::Mode::Light;
-    Theme::apply(app, mode);
+    ThemeManager::instance().setMode(mode, false);      // a --theme choice is for this run only
 
     MainWindow w;
     w.show();

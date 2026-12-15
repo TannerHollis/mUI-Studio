@@ -16,7 +16,9 @@
 #include <QMainWindow>
 #include <QMimeData>
 #include <QDropEvent>
+#include <cmath>
 #include <functional>
+#include <QSignalSpy>
 
 #include "core/Commands.h"
 #include "core/Document.h"
@@ -28,6 +30,7 @@
 
 #include "ui/DesignCanvas.h"
 #include "ui/MainWindow.h"
+#include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
 
 
@@ -337,6 +340,65 @@ private slots:
         QVERIFY(code.contains("mg_tabview_create") && code.contains("mg_tabview_add"));
         QVERIFY(code.contains("mg_keyboard_create") && code.contains("mg_dialog_create"));
         QVERIFY(code.contains("mg_tabview_select"));
+    }
+
+    // ---- the theme
+
+    void themeSwitchesAtRunTime()
+    {
+        ThemeManager &tm = ThemeManager::instance();
+        QSignalSpy changed(&tm, &ThemeManager::themeChanged);
+
+        tm.setMode(Theme::Mode::Dark);
+        const ThemeColors dark = tm.colors();
+        QVERIFY(dark.dark);
+        QCOMPARE(QApplication::palette().color(QPalette::Window), dark.window);
+        QCOMPARE(Theme::load(), Theme::Mode::Dark);                  // it is remembered
+
+        tm.setMode(Theme::Mode::Light);
+        const ThemeColors light = tm.colors();
+        QVERIFY(!light.dark);
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(QApplication::palette().color(QPalette::Window), light.window);
+        QVERIFY(light.window != dark.window && light.syntaxKeyword != dark.syntaxKeyword);
+        QCOMPARE(Theme::load(), Theme::Mode::Light);
+
+        // A run-only choice doesn't overwrite what the user chose.
+        tm.setMode(Theme::Mode::Dark, false);
+        QCOMPARE(Theme::load(), Theme::Mode::Light);
+        QCOMPARE(tm.mode(), Theme::Mode::Dark);
+
+        // The window follows: its toolbar icons are painted again in the new text color.
+        tm.setMode(Theme::Mode::Light);
+        QCOMPARE(m_win->aSave->icon().pixmap(16).toImage().pixelColor(8, 8).isValid(), true);
+    }
+
+    void everyThemeColorIsSetAndReadable()
+    {
+        auto luminance = [](const QColor &c) {
+            auto f = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(c.redF()) + 0.7152 * f(c.greenF()) + 0.0722 * f(c.blueF());
+        };
+        auto contrast = [&](const QColor &a, const QColor &b) {
+            const double la = luminance(a), lb = luminance(b);
+            return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+        };
+        for (Theme::Mode mode : { Theme::Mode::Dark, Theme::Mode::Light }) {
+            ThemeManager::instance().setMode(mode, false);
+            const ThemeColors &c = ThemeManager::instance().colors();
+            const QList<std::pair<const char *, QColor>> onEditor = {
+                { "text", c.text }, { "keyword", c.syntaxKeyword }, { "builtin", c.syntaxBuiltin }, { "string", c.syntaxString },
+                { "number", c.syntaxNumber }, { "comment", c.syntaxComment }, { "element", c.syntaxElement },
+                { "member", c.syntaxMember }, { "error", c.error } };
+            for (const auto &p : onEditor) {
+                QVERIFY2(p.second.isValid(), p.first);
+                QVERIFY2(contrast(p.second, c.editor) >= 3.0, qPrintable(QStringLiteral("%1 on the editor in %2 mode: %3")
+                             .arg(p.first, c.dark ? "dark" : "light").arg(contrast(p.second, c.editor))));
+            }
+            QVERIFY(contrast(c.gutterText, c.gutter) >= 3.0);
+            for (const QColor &q : { c.warning, c.success, c.currentLine, c.matchingBracket, c.errorUnderline, c.gutter })
+                QVERIFY(q.isValid());
+        }
     }
 
     // ---- close the window

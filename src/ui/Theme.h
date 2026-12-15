@@ -1,4 +1,5 @@
 // Visual Studio style themes: flat panes, thin dividers, and one blue accent.
+// ThemeManager (ui/ThemeManager.h) switches them at run time.
 #pragma once
 
 #include <QColor>
@@ -19,6 +20,27 @@ struct ThemeColors {
     QColor accent;
     QColor accentText;
     bool dark = true;
+
+    // Status colors, for messages and meters.
+    QColor error;
+    QColor warning;
+    QColor success;
+
+    // The text editor.
+    QColor gutter;          // behind the line numbers
+    QColor gutterText;
+    QColor currentLine;
+    QColor matchingBracket;
+    QColor errorUnderline;
+
+    // Syntax colors.
+    QColor syntaxKeyword;
+    QColor syntaxBuiltin;   // a function that the language provides
+    QColor syntaxString;
+    QColor syntaxNumber;
+    QColor syntaxComment;
+    QColor syntaxElement;   // the id of an element on the open screen
+    QColor syntaxMember;    // what follows a dot
 };
 
 namespace Theme {

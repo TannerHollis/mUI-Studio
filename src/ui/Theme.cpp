@@ -27,6 +27,21 @@ ThemeColors darkColors()
     c.accent = "#007acc";
     c.accentText = "#ffffff";
     c.dark = true;
+    c.error = "#f14c4c";
+    c.warning = "#cca700";
+    c.success = "#89d185";
+    c.gutter = "#1e1e1e";
+    c.gutterText = "#858585";
+    c.currentLine = "#282828";
+    c.matchingBracket = "#515c6a";
+    c.errorUnderline = "#f14c4c";
+    c.syntaxKeyword = "#569cd6";
+    c.syntaxBuiltin = "#dcdcaa";
+    c.syntaxString = "#ce9178";
+    c.syntaxNumber = "#b5cea8";
+    c.syntaxComment = "#6a9955";
+    c.syntaxElement = "#4ec9b0";
+    c.syntaxMember = "#9cdcfe";
     return c;
 }
 
@@ -44,6 +59,21 @@ ThemeColors lightColors()
     c.accent = "#0066b8";
     c.accentText = "#ffffff";
     c.dark = false;
+    c.error = "#c72e2e";
+    c.warning = "#946b00";
+    c.success = "#2e7d32";
+    c.gutter = "#f7f7f7";
+    c.gutterText = "#6e7681";
+    c.currentLine = "#f1f4f9";
+    c.matchingBracket = "#c8d6ea";
+    c.errorUnderline = "#c72e2e";
+    c.syntaxKeyword = "#0000ff";
+    c.syntaxBuiltin = "#795e26";
+    c.syntaxString = "#a31515";
+    c.syntaxNumber = "#098658";
+    c.syntaxComment = "#008000";
+    c.syntaxElement = "#267f99";
+    c.syntaxMember = "#001080";
     return c;
 }
 
@@ -157,7 +187,10 @@ void apply(QApplication &app, Mode mode)
     QGuiApplication::styleHints()->setColorScheme(mode == Mode::Dark    ? Qt::ColorScheme::Dark
                                                   : mode == Mode::Light ? Qt::ColorScheme::Light
                                                                         : Qt::ColorScheme::Unknown);
-    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    // A choice wins over what the platform reports, because some platforms ignore the override.
+    const bool dark = mode == Mode::Dark    ? true
+                      : mode == Mode::Light ? false
+                                            : QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
     g_colors = dark ? darkColors() : lightColors();
     const ThemeColors &c = g_colors;
 

@@ -39,6 +39,7 @@
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
 #include "ui/Theme.h"
+#include "ui/ThemeManager.h"
 #include "ui/Toolbox.h"
 
 namespace {
@@ -146,6 +147,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
     updateProjectActions();
 
     refreshIcons();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &MainWindow::refreshIcons);
     m_zoomBox->setCurrentIndex(qMax(0, m_zoomBox->findData(m_canvas->zoom())));
     m_tabs->setTabData(m_tabs->addTab(m_doc->title()), QString());
     updateTitle();
@@ -246,7 +248,7 @@ void MainWindow::createActions()
         const int mode = i++;
         connect(a, &QAction::triggered, this, [this, mode] { applyTheme(mode); });
     }
-    const Theme::Mode m = Theme::load();
+    const Theme::Mode m = ThemeManager::instance().mode();
     (m == Theme::Mode::Dark ? aThemeDark : m == Theme::Mode::Light ? aThemeLight : aThemeSystem)->setChecked(true);
 }
 
@@ -419,9 +421,7 @@ void MainWindow::refreshIcons()
 void MainWindow::applyTheme(int mode)
 {
     const Theme::Mode m = mode == 1 ? Theme::Mode::Dark : mode == 2 ? Theme::Mode::Light : Theme::Mode::System;
-    Theme::save(m);
-    Theme::apply(*qApp, m);
-    refreshIcons();
+    ThemeManager::instance().setMode(m);          // the window redraws when it emits themeChanged()
 }
 
 // -------------------------------------------------------------------- status

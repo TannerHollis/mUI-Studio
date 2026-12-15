@@ -28,14 +28,14 @@ void MemoryMapView::paintEvent(QPaintEvent *)
         p.setPen(c.text);
         p.drawText(QRect(12, y, width() - 24, 16), Qt::AlignLeft | Qt::AlignVCenter,
                    QStringLiteral("%1   0x%2").arg(m.name, QStringLiteral("%1").arg(m.base, 8, 16, QLatin1Char('0')).toUpper()));
-        p.setPen(m.overflow() ? QColor("#f14c4c") : c.textDim);
+        p.setPen(m.overflow() ? c.error : c.textDim);
         p.drawText(QRect(12, y, width() - 24, 16), Qt::AlignRight | Qt::AlignVCenter,
                    QStringLiteral("%1 of %2").arg(ProjectUi::formatSize(m.used), ProjectUi::formatSize(m.capacity)));
         const QRect bar(12, y + 20, width() - 24, 8);
         p.fillRect(bar, c.border);
         QRect fill = bar;
         fill.setWidth(int(bar.width() * qMin(1.0, frac)));
-        p.fillRect(fill, m.overflow() ? QColor("#f14c4c") : frac > 0.9 ? QColor("#cca700") : c.accent);
+        p.fillRect(fill, m.overflow() ? c.error : frac > 0.9 ? c.warning : c.accent);
         y += 44;
     }
     if (m_report.memories.isEmpty()) {

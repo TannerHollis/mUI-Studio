@@ -82,6 +82,9 @@ int main(void)
     mg_emit(c, MG_EV_CLICKED);
     mg_emit(c, MG_EV_SUBMIT);
     mg_emit(dd, MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "e"), MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "f"), MG_EV_CLICKED);
+    mg_emit(mg_rt_find(doc, "g"), MG_EV_CLICKED);
     if (!mg_rt_find(doc, "ask")) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
     mg_input_key(MG_KEY_ESC);
     mg_tick(10);

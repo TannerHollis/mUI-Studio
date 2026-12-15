@@ -3,6 +3,9 @@
   <button id="b" x="10" y="10" w="80" h="28" onclick="attr_click" onsubmit="attr_submit"/>
   <button id="c" x="100" y="10" w="80" h="28"/>
   <button id="d" x="190" y="10" w="80" h="28"/>
+  <button id="e" x="10" y="50" w="80" h="28"/>
+  <button id="f" x="100" y="50" w="80" h="28"/>
+  <button id="g" x="190" y="50" w="80" h="28"/>
   <dialog id="ask" title="Save?" message="Keep your changes?" buttons="No,Yes" open="true" onchoice="attr_choice"/>
   <script type="tinyscript"><![CDATA[
 func attr_click(who, event) { call("seen", 1) }
@@ -22,6 +25,18 @@ call("seen", store.vol)
 call("seen", store.missing)
 call("seen", store.get("nokey", 7))
 call("seen", store.get("vol", 7))
+
+# `on` works inside a function, an if, and a while. Running the same `on` twice keeps one handler, and
+# the handler reads the globals when the event arrives (i is 2 by then), not when `on` ran.
+func arm() { on e.click { call("seen", 80 + event) } }
+arm()
+arm()
+if 1 { on f.click { call("seen", 90 + event) } }
+var i = 0
+while i < 2 {
+    on g.click { call("seen", 100 + i) }
+    i = i + 1
+}
 
 var target = find("d")
 on target.click { call("seen", 50 + event) }

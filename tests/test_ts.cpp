@@ -89,15 +89,24 @@ private slots:
         QVERIFY2(r.errors.join('\n').contains(QStringLiteral("onchoice")), qPrintable(r.errors.join('\n')));
     }
 
-    void onInsideABlockIsRefused()
+    void onWorksInsideABlock()
     {
-        // The runtime reports an unknown symbol for an `on` inside a function, an if, or a while, so the export says so.
+        // The runtime attaches an `on` inside a function, an if, or a while, and the handler sees the globals.
         const QList<ElementId> ids = { { QStringLiteral("b"), QStringLiteral("ui_main_b") } };
-        for (const char *text : { "func arm() { on b.click { } }\n", "if 1 { on b.click { } }\n", "var i = 0\nwhile i < 1 {\n    on b.click { }\n    i = i + 1\n}\n" }) {
+        for (const char *text : { "var n = 0\nfunc arm() { on b.click { n = 1 } }\narm()\n", "var n = 0\nif 1 { on b.click { n = 1 } }\n",
+                                  "var n = 0\nvar i = 0\nwhile i < 1 {\n    on b.click { n = i }\n    i = i + 1\n}\n" }) {
             const Result r = compile(QString::fromLatin1(text), ids);
-            QVERIFY2(!r.ok, text);
-            QVERIFY2(r.errors.join('\n').contains(QStringLiteral("top level")), qPrintable(r.errors.join('\n')));
+            QVERIFY2(r.errors.isEmpty(), qPrintable(QString::fromLatin1(text) + r.errors.join('\n')));
+            QCOMPARE(r.onHandlers, 1);
         }
+    }
+
+    void anOnBodyDoesNotSeeTheLocalsOfTheFunctionThatAttachedIt()
+    {
+        // The body runs when the event arrives, with no caller, so it reads globals and not the locals of the function that ran `on`.
+        const Result r = compile(QStringLiteral("func arm() {\n    var local = 1\n    on b.click { local = 2 }\n}\narm()\n"), { { QStringLiteral("b"), QStringLiteral("ui_main_b") } });
+        QVERIFY(!r.ok);
+        QVERIFY2(r.errors.join('\n').contains(QStringLiteral("local")), qPrintable(r.errors.join('\n')));
     }
 
     void anOnBodyKeepsItsOwnVariables()

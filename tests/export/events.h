@@ -2,13 +2,15 @@
  * twin.c runs the same screen in the runtime. Both compare their report with this text, so the
  * two have to agree.
  *
- * The events are, in order: b clicked, b changed, b submitted, c clicked, c submitted, d clicked, Esc.
+ * The events are, in order: b clicked, b changed, b submitted, c clicked, c submitted, d clicked, e, f and g clicked, Esc.
  * A second `on b.click` replaces the first, so b's click reports 20 and not 10. The `on` for the
  * change event adds a handler, and the submit event keeps the attribute's handler (2). The
- * button c has no click handler, so it reports nothing. Last, Esc answers the dialog with -1, and its
+ * button c has no click handler, so it reports nothing. The `on` for e sits in a function that runs twice, so e reports once.
+ * The one for f sits in an if. The one for g sits in a while, and it reports 100 + i with i = 2, the value when the event
+ * arrives. Last, Esc answers the dialog with -1, and its
  * onchoice handler reports 70 - 1 = 69. The dialog is gone afterward, and the script's find("ask")
  * gives 0, which probe() reports. The runtime refuses an `on` for a dialog, so the screen has none. */
-#define EVENTS_EXPECTED "35,0,7,35,20,31,2,40,50,69,0,"
+#define EVENTS_EXPECTED "35,0,7,35,20,31,2,40,50,80,90,102,69,0,"
 
 /* The script writes two numbers to the store, and then tries to write text, which the store refuses. */
 #define EVENTS_WRITES 2

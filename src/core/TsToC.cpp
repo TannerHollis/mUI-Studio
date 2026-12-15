@@ -213,12 +213,9 @@ private:
 
     // Gives the body of each `on` a function name. The name starts with an underscore and a digit,
     // which a script can't write, and nothing else in the script can call it.
-    void findOns(const Ts::Stmt &st, size_t source, bool nested = false)
+    void findOns(const Ts::Stmt &st, size_t source)
     {
-        if (st.kind == Ts::Stmt::Kind::On && nested) {
-            // The runtime reports an unknown symbol for an `on` inside a function, an if, or a while.
-            error(st.line, QObject::tr("“on” works only at the top level of a script, outside any function, if, or while. The runtime refuses it anywhere else."));
-        } else if (st.kind == Ts::Stmt::Kind::On) {
+        if (st.kind == Ts::Stmt::Kind::On) {
             const QString fn = QStringLiteral("_0on%1").arg(m_ons.size() + 1);
             m_onNames.insert(&st, fn);
             m_ons.push_back({ &st, source });
@@ -229,8 +226,8 @@ private:
             m_fns.insert(fn, f);
             m_fnOrder << fn;
         }
-        for (const auto &c : st.body) findOns(*c, source, true);
-        for (const auto &c : st.other) findOns(*c, source, true);
+        for (const auto &c : st.body) findOns(*c, source);
+        for (const auto &c : st.other) findOns(*c, source);
     }
 
     void nestedFuncs(const Ts::Block &b)

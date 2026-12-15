@@ -187,6 +187,9 @@ int main(int argc, char **argv)
     mg_emit(ui_events_c, MG_EV_CLICKED);
     mg_emit(ui_events_c, MG_EV_SUBMIT);
     mg_emit(ui_events_d, MG_EV_CLICKED);
+    mg_emit(ui_events_e, MG_EV_CLICKED);
+    mg_emit(ui_events_f, MG_EV_CLICKED);
+    mg_emit(ui_events_g, MG_EV_CLICKED);
     if (!ui_events_ask || !mg_obj_valid(ui_events_ask)) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
     mg_input_key(MG_KEY_ESC);
     ui_tick(1);

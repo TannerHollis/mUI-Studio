@@ -103,9 +103,15 @@ the generated code, it keeps these rules, which are the runtime's rules:
 - A second `on` for the same event of the same element replaces the first.
 - `on` replaces the handler that an attribute such as `onclick` names for that
   event. The other events of the element keep their handlers.
-- Write `on` at the top level of the script. The runtime reports an error for an
-  `on` inside a function, an `if`, or a `while`, so Studio does too.
-- You can't use `on` for a `dialog`. Name a function in its `onchoice` attribute.
+- You can use `on` anywhere in a script, including inside a function, an `if`, or a
+  `while`. Running the same `on` again replaces the handler, so it never adds a
+  second one.
+- The body sees the global variables when the event arrives. It doesn't see the
+  local variables of the function that ran `on`, so Studio reports a name that it
+  can't find.
+- **Limit:** you can't use `on` for a `dialog`, and Studio reports an error. The runtime
+  refuses it too. A dialog answers through its `onchoice` attribute, so name a
+  function there.
 - A script's own change to an element sends no event, so
   `slider.value = 5` doesn't run an `on slider.change` handler. Only the user does.
 

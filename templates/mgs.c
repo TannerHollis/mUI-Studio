@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-mgs_val mgs_result;
 
 /* ------------------------------------------------------------------- state */
 
@@ -465,7 +464,6 @@ void mgs_load(const mgs_script_t *script)
     g_collect = false;
     g_text_len = 0;
     g_line_len = 0;
-    mgs_result = 0;
 #if MG_SCRIPT_TIMERS
     memset(g_timers, 0, sizeof g_timers);
 #endif

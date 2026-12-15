@@ -27,6 +27,8 @@ func tick() {
     print "tick ", total
 }
 
+func nothing() { var a = 1 }
+func five() { return 5 }
 func stop(who, ev) { cancel(t) }
 
 func bad(who, ev) {
@@ -42,5 +44,8 @@ data[1] = 60, 70
 print "arr ", data[0] + data[1] + data[2] + data[-1]
 print "eq ", name = "x"
 print "n ", call("beep", 7)
+var r = five()
+r = nothing()
+print "nor ", r
 t = every(100, "tick")
 after(50, "tick")

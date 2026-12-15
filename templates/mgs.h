@@ -42,7 +42,6 @@ typedef struct {
     void (*init)(void);             /* the statements outside any function */
 } mgs_script_t;
 
-extern mgs_val mgs_result;          /* what the last return gave. A function without return gives this again. */
 
 /* Operators that C leaves open. A division by zero stops the script. */
 mgs_val mgs_div(mgs_val a, mgs_val b);

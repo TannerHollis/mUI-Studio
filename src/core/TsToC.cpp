@@ -512,7 +512,7 @@ private:
         case K::Return: {
             const QString v = expr(s->values[0].get());
             if (m_ctx == QLatin1String("<init>")) return QStringLiteral("%1(void)%2;\n%1return;\n").arg(ind(), v);
-            return QStringLiteral("%1mgs_result = %2;\n%1return mgs_result;\n").arg(ind(), v);
+            return QStringLiteral("%1return %2;\n").arg(ind(), v);
         }
         }
         return {};
@@ -599,7 +599,7 @@ private:
         for (const auto &st : f.body) body += statement(st.get());
         pop();
         pop();
-        return QStringLiteral("static mgs_val f_%1_%2(%3)\n{\n%4%5    return mgs_result;\n}\n\n")
+        return QStringLiteral("static mgs_val f_%1_%2(%3)\n{\n%4%5    return 0;\n}\n\n")
             .arg(m_sid, cIdent(f.name), params.isEmpty() ? QStringLiteral("void") : params.join(QStringLiteral(", ")), temps(), body);
     }
 

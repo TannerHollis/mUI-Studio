@@ -19,7 +19,7 @@ void ui_navigate_request(const char *name) { (void)name; }
 int main(void)
 {
     const char *expected =
-        "add 5|fib 55|loops 13|arr 139|eq 1|n 14|"
+        "add 5|fib 55|loops 13|arr 139|eq 1|n 14|nor 0|"
         "tick 1|tick 2|tick 3|a|script: index out of bounds|";
     mgs_set_log(logger);
     mgs_load(&ui_script_main);

@@ -13,6 +13,7 @@
 #include "ui_port.h"
 #include "events.h"
 #include "binds.h"
+#include "nav.h"
 
 /* The screens main-menu and "my screen" are in the project as documents too, so assets.h has a macro for each. The names
  * have a hyphen and a space, and the macros only compile if the exporter made them safe. */
@@ -165,6 +166,17 @@ static mg_obj_t *bd_slider(void) { return ui_binds_sl; }
 
 #include "binds_run.h"
 
+static void nv_tick(void) { ui_tick(200); }
+static void nv_call(const char *fn) { mgs_dispatch(fn, 0, 0); }
+static mg_obj_t *nv_find(const char *id)
+{
+    if (!strcmp(id, "sl")) return ui_nav_a_sl;
+    if (!strcmp(id, "s2")) return ui_nav_b_s2;
+    return NULL;
+}
+
+#include "nav_run.h"
+
 int main(int argc, char **argv)
 {
     mg_display_t d;
@@ -290,6 +302,14 @@ int main(int argc, char **argv)
     if (!ui_show("binds")) { fprintf(stderr, "ui_show binds failed\n"); return 1; }
     bd_run();
     if (strcmp(g_seen, BINDS_EXPECTED)) { fprintf(stderr, "the binds screen reported\n[%s]\nand the test expects\n[%s]\n", g_seen, BINDS_EXPECTED); return 1; }
+
+    /* A change of screen with live bindings, as the runtime does it in twin_nav.c. */
+    g_seen[0] = 0;
+    g_log[0] = 0;
+    mgs_set_log(on_log);
+    if (!ui_show("nav_a")) { fprintf(stderr, "ui_show nav_a failed\n"); return 1; }
+    nv_run();
+    if (strcmp(g_seen, NAV_EXPECTED) || strstr(g_log, "dropped")) { fprintf(stderr, "the navigation test reported\n[%s]\nand the test expects\n[%s]\nlog [%s]\n", g_seen, NAV_EXPECTED, g_log); return 1; }
 
     if (!ui_show("main")) return 1;
     return 0;

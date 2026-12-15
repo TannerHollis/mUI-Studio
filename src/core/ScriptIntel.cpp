@@ -224,7 +224,6 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
                 it.label = it.insert = QString::fromUtf8(e->name);
                 it.kind = ItemKind::Event;
                 it.doc = QString::fromUtf8(e->doc);
-                it.runtimeOnly = true;
                 it.detail = e->properties ? QString::fromUtf8(e->properties) : QStringLiteral("event");
                 items << it;
             }
@@ -236,7 +235,6 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
             get.kind = ItemKind::Method;
             get.detail = QStringLiteral("(name, [fallback])");
             get.doc = QObject::tr("Reads a number from the store, or the fallback if there is none. Assign `store.name = value` to write.");
-            get.runtimeOnly = true;
             items << get;
         } else {
             // A known element gives its own members. Anything else, such as `who` or a

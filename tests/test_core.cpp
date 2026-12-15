@@ -397,9 +397,9 @@ private slots:
         QVERIFY(help("bar.sh|ow()").title.startsWith("bar.show()"));
         QVERIFY(help("on|e bar.click").isEmpty());
         QVERIFY(help("x = \"wh|ile\"").isEmpty());
-        // Something the static C export refuses says so.
-        QVERIFY(help("ap|pend(\"a\", \"b\")").doc.contains("C export"));
-        QVERIFY(help("b|ind x.y = 1").doc.contains("C export"));
+        // The static C export supports every word of the language table, so no help says that it doesn't.
+        for (const char *w : { "ap|pend(\"a\", \"b\")", "b|ind x.y = 1", "o|n x.click { }", "re|move(x)" })
+            QVERIFY2(!help(QString::fromLatin1(w)).doc.contains("doesn't support"), w);
     }
 
     // ---- the project's own images and fonts on the canvas

@@ -9,6 +9,8 @@
   <screen src="my screen.xml"/>
   <screen src="events.xml"/>
   <screen src="binds.xml"/>
+  <screen src="nav_a.xml"/>
+  <screen src="nav_b.xml"/>
   <documents memory="qspi"/>
   <resource name="ui_font" kind="font" src="@ROOT@/resources/fonts/Ubuntu-Regular.ttf" memory="qspi" size="13" bpp="8" ranges="ascii,latin1" kerning="true"/>
   <resource name="logo" kind="image" src="@ROOT@/resources/test_image.png" memory="qspi" type="native"/>

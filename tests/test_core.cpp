@@ -1,0 +1,148 @@
+// Tests for the document model, the XML round trip, undo, and the renderer.
+#include <QtTest>
+
+#include "core/Commands.h"
+#include "core/Document.h"
+#include "core/Schema.h"
+#include "core/XmlIO.h"
+#include "render/Renderer.h"
+
+class CoreTest : public QObject {
+    Q_OBJECT
+private slots:
+    void roundTripKeepsEverything()
+    {
+        const QString xml =
+            "<?mgui-studio width=\"240\" height=\"160\" format=\"gray8\"?>\n"
+            "<mgui>\n"
+            "  <!-- the header -->\n"
+            "  <label id=\"title\" x=\"10\" y=\"8\" color=\"#336699\">Hello &amp; welcome</label>\n"
+            "  <panel id=\"box\" x=\"0\" y=\"40\" w=\"50%\" h=\"80\" bg=\"#202020\">\n"
+            "    <checkbox id=\"c\" text=\"Remember\" checked/>\n"
+            "  </panel>\n"
+            "  <script type=\"micropython\"><![CDATA[\nif 1 < 2: pass\n]]></script>\n"
+            "</mgui>\n";
+        XmlResult r = XmlIO::parse(xml);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.device.width, 240);
+        QCOMPARE(r.device.format, QString("gray8"));
+        QCOMPARE(XmlIO::write(r.root.get(), r.device), xml);
+    }
+
+    void readsTolerantSyntax()
+    {
+        XmlResult r = XmlIO::parse("<mgui><button id='a' disabled>OK</button></mgui>");
+        QVERIFY(r.ok());
+        const Node *b = r.root->children.at(0);
+        QCOMPARE(b->attr("id"), QString("a"));
+        QVERIFY(b->has("disabled"));
+        QCOMPARE(b->text, QString("OK"));
+    }
+
+    void reportsErrorsWithLines()
+    {
+        XmlResult r = XmlIO::parse("<mgui>\n<label>\n</panel>\n</mgui>");
+        QVERIFY(!r.ok());
+        QCOMPARE(r.errorLine, 3);
+        QVERIFY(!XmlIO::parse("<mgui>").ok());
+        QVERIFY(!XmlIO::parse("").ok());
+        QVERIFY(!XmlIO::parse("<mgui/><mgui/>").ok());
+    }
+
+    void undoRedoAndMerging()
+    {
+        Document doc;
+        Node *n = Edit::add(&doc, doc.root(), "button", QPoint(4, 5));
+        QVERIFY(n);
+        QCOMPARE(n->attr("x"), QString("4"));
+        Edit::setAttr(&doc, n, "x", QString("10"));
+        Edit::setAttr(&doc, n, "x", QString("11"));      // merges with the step before
+        QCOMPARE(doc.undo()->count(), 2);
+        doc.undo()->undo();
+        QCOMPARE(n->attr("x"), QString("4"));
+        doc.undo()->undo();                              // the add itself
+        QCOMPARE(doc.root()->children.size(), 0);
+        doc.undo()->redo();
+        QCOMPARE(doc.root()->children.size(), 1);
+        QCOMPARE(doc.find(n->uid), n);                   // the same node comes back
+    }
+
+    void removeAndRestore()
+    {
+        Document doc;
+        Node *p = Edit::add(&doc, doc.root(), "panel", QPoint(0, 0));
+        Node *c = Edit::add(&doc, p, "label", QPoint(1, 1));
+        const quint64 cuid = c->uid;
+        Edit::remove(&doc, { p });
+        QCOMPARE(doc.root()->children.size(), 0);
+        QVERIFY(!doc.find(cuid));
+        doc.undo()->undo();
+        QVERIFY(doc.find(cuid));
+        QCOMPARE(doc.root()->children.size(), 1);
+    }
+
+    void moveBetweenParents()
+    {
+        Document doc;
+        Node *p = Edit::add(&doc, doc.root(), "panel", QPoint(0, 0));
+        Node *l = Edit::add(&doc, doc.root(), "label", QPoint(0, 0));
+        Edit::move(&doc, l, p, 0);
+        QCOMPARE(l->parent, p);
+        doc.undo()->undo();
+        QCOMPARE(l->parent, doc.root());
+        Edit::move(&doc, p, p, 0);                       // a panel can't go inside itself
+        QCOMPARE(p->parent, doc.root());
+    }
+
+    void uniqueIds()
+    {
+        Document doc;
+        Node *a = Edit::add(&doc, doc.root(), "button", QPoint());
+        Node *b = Edit::add(&doc, doc.root(), "button", QPoint());
+        QVERIFY(a->attr("id") != b->attr("id"));
+        Node *c = Edit::duplicate(&doc, a);
+        QVERIFY(c->attr("id") != a->attr("id"));
+    }
+
+    void schemaMatchesRuntimeNames()
+    {
+        for (const char *tag : { "panel", "label", "button", "checkbox", "toggle", "slider", "progress",
+                                 "separator", "textfield", "image" })
+            QVERIFY2(Schema::find(tag), tag);
+        QVERIFY(Schema::property("button", "onclick"));
+        QVERIFY(Schema::property("slider", "max"));
+        QVERIFY(!Schema::property("button", "nonsense"));
+    }
+
+    void rendererDrawsAndReportsRects()
+    {
+        Document doc;
+        doc.setDevice({ 200, 120, "argb8888" });
+        Node *b = Edit::add(&doc, doc.root(), "button", QPoint(20, 30));
+        doc.setAttr(b, "w", QString("80"));
+        doc.setAttr(b, "h", QString("28"));
+        const RenderResult r = Renderer::instance().render(doc);
+        QCOMPARE(r.image.size(), QSize(200, 120));
+        QVERIFY(r.problems.isEmpty());
+        QVERIFY(r.rects.contains(b->uid));
+        QCOMPARE(r.rects.value(b->uid), QRect(20, 30, 80, 28));
+        // The button changes the pixels it covers.
+        QVERIFY(r.image.pixel(60, 44) != r.image.pixel(150, 100));
+    }
+
+    void rendererFollowsDeviceChanges()
+    {
+        Document doc;
+        doc.setDevice({ 100, 80, "rgb565" });
+        QCOMPARE(Renderer::instance().render(doc).image.size(), QSize(100, 80));
+        doc.setDevice({ 64, 32, "mono1" });
+        const RenderResult r = Renderer::instance().render(doc);
+        QCOMPARE(r.image.size(), QSize(64, 32));
+        const QRgb px = r.image.pixel(5, 5);
+        QVERIFY(qRed(px) == qGreen(px) && qGreen(px) == qBlue(px));
+        QVERIFY(qRed(px) == 0 || qRed(px) == 255);
+    }
+};
+
+QTEST_MAIN(CoreTest)
+#include "test_core.moc"

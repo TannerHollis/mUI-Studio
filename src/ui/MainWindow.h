@@ -1,0 +1,77 @@
+#pragma once
+
+#include <QComboBox>
+#include <QLabel>
+#include <QMainWindow>
+
+#include "core/Document.h"
+#include "ui/Session.h"
+
+class DesignCanvas;
+class Toolbox;
+class Outline;
+class PropertyGrid;
+class QScrollArea;
+class QMenu;
+class QToolBar;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    MainWindow();
+    bool openFile(const QString &path);
+
+protected:
+    void closeEvent(QCloseEvent *) override;
+
+private:
+    void createActions();
+    void createMenus();
+    void createToolBar();
+    void createDocks();
+    void createStatusBar();
+    void refreshIcons();
+    void applyTheme(int mode);
+
+    bool maybeSave();
+    void newDocument();
+    void open();
+    bool save();
+    bool saveAs();
+    void updateTitle();
+    void updateStatus();
+
+    void addElement(const QString &tag);
+    void copy(bool cut);
+    void paste();
+    void deleteSelected();
+    void duplicateSelected();
+    void restack(bool toFront);
+    void showDeviceDialog();
+    void showPalette();
+    void showAbout();
+    void zoomBy(int direction);
+    void fit();
+    Node *targetContainer() const;
+
+    Document m_doc;
+    Session m_session;
+    DesignCanvas *m_canvas = nullptr;
+    QScrollArea *m_scroll = nullptr;
+    Toolbox *m_toolbox = nullptr;
+    Outline *m_outline = nullptr;
+    PropertyGrid *m_props = nullptr;
+    QLabel *m_tab = nullptr;
+    QLabel *m_deviceLabel = nullptr;
+    QLabel *m_selectionLabel = nullptr;
+    QLabel *m_pointerLabel = nullptr;
+    QLabel *m_problemLabel = nullptr;
+    QComboBox *m_zoomBox = nullptr;
+    QToolBar *m_toolbar = nullptr;
+    QMenu *m_viewMenu = nullptr;
+
+    QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
+    QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
+    QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aDevice, *aAbout;
+    QAction *aThemeSystem, *aThemeDark, *aThemeLight;
+};

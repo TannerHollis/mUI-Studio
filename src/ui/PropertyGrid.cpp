@@ -1,0 +1,291 @@
+#include "ui/PropertyGrid.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QRegularExpressionValidator>
+#include <QSpinBox>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include "core/Commands.h"
+#include "ui/Theme.h"
+
+namespace {
+const QString kTextRow = QStringLiteral("#text");
+}
+
+PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
+{
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    m_title = new QLabel(this);
+    m_title->setObjectName("propHelp");
+    m_title->setStyleSheet("QLabel#propHelp { border-top: 0; border-bottom: 1px solid palette(mid); }");
+    layout->addWidget(m_title);
+
+    m_tree = new QTreeWidget(this);
+    m_tree->setColumnCount(2);
+    m_tree->setHeaderHidden(true);
+    m_tree->setIndentation(0);
+    m_tree->setRootIsDecorated(false);
+    m_tree->setSelectionMode(QAbstractItemView::NoSelection);
+    m_tree->setUniformRowHeights(false);
+    m_tree->header()->setStretchLastSection(true);
+    m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+    m_tree->setColumnWidth(0, 112);
+    m_tree->setFocusPolicy(Qt::NoFocus);
+    m_tree->setStyleSheet("QTreeWidget::item { padding: 2px 0; }");
+    layout->addWidget(m_tree, 1);
+
+    m_help = new QLabel(this);
+    m_help->setObjectName("propHelp");
+    m_help->setWordWrap(true);
+    m_help->setMinimumHeight(52);
+    m_help->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    layout->addWidget(m_help);
+
+    connect(session, &Session::selectionChanged, this, &PropertyGrid::rebuild);
+    connect(session->doc(), &Document::structureChanged, this, &PropertyGrid::rebuild);
+    connect(session->doc(), &Document::attrChanged, this, [this](Node *n, const QString &name) {
+        if (n == m_session->selected() && name != QLatin1String("id")) refreshValues();
+        else if (n == m_session->selected()) refreshValues();
+    });
+    connect(session->doc(), &Document::textChanged, this, [this] { refreshValues(); });
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        for (const Row &r : std::as_const(m_rows))
+            if (now && r.editor && (now == r.editor || r.editor->isAncestorOf(now))) { showHelp(&r.def); return; }
+    });
+    rebuild();
+}
+
+bool PropertyGrid::isSet(const PropDef &def) const
+{
+    Node *n = m_session->selected();
+    if (!n) return false;
+    if (def.name == kTextRow) return !n->text.isEmpty();
+    return n->has(def.name);
+}
+
+QString PropertyGrid::current(const PropDef &def) const
+{
+    Node *n = m_session->selected();
+    if (!n) return {};
+    if (def.name == kTextRow) return n->text;
+    return n->attr(def.name, def.fallback);
+}
+
+void PropertyGrid::write(const PropDef &def, const std::optional<QString> &value)
+{
+    Node *n = m_session->selected();
+    if (!n || m_updating) return;
+    Document *doc = m_session->doc();
+    if (def.name == kTextRow) doc->undo()->push(new SetTextCommand(doc, n, value.value_or(QString())));
+    else Edit::setAttr(doc, n, def.name, value, QObject::tr("Change %1").arg(def.label));
+}
+
+void PropertyGrid::showHelp(const PropDef *def)
+{
+    if (!def) { m_help->clear(); return; }
+    m_help->setText(QStringLiteral("<b>%1</b><br>%2").arg(def->label.toHtmlEscaped(), def->help.toHtmlEscaped()));
+}
+
+QWidget *PropertyGrid::makeEditor(Row &row)
+{
+    const PropDef def = row.def;
+    QWidget *host = nullptr;
+
+    switch (def.type) {
+    case PropType::Integer:
+    case PropType::Opacity: {
+        auto *s = new QSpinBox;
+        s->setRange(def.type == PropType::Opacity ? 0 : def.min, def.type == PropType::Opacity ? 255 : def.max);
+        connect(s, &QSpinBox::valueChanged, this, [this, def](int v) { write(def, QString::number(v)); });
+        row.refresh = [this, s, def] {
+            QSignalBlocker b(s);
+            if (!s->hasFocus()) s->setValue(current(def).toInt());
+        };
+        host = s;
+        break;
+    }
+    case PropType::Boolean: {
+        auto *c = new QCheckBox;
+        connect(c, &QCheckBox::toggled, this, [this, def](bool on) {
+            if (on) write(def, QStringLiteral("true"));
+            else write(def, def.fallback == QLatin1String("true") ? std::optional<QString>("false") : std::nullopt);
+        });
+        row.refresh = [this, c, def] {
+            QSignalBlocker b(c);
+            c->setChecked(current(def) == QLatin1String("true"));
+        };
+        host = c;
+        break;
+    }
+    case PropType::Choice: {
+        auto *c = new QComboBox;
+        c->addItems(def.choices);
+        connect(c, &QComboBox::activated, this, [this, c, def](int) {
+            const QString v = c->currentText();
+            write(def, v == def.fallback ? std::nullopt : std::optional<QString>(v));
+        });
+        row.refresh = [this, c, def] {
+            QSignalBlocker b(c);
+            c->setCurrentText(current(def));
+        };
+        host = c;
+        break;
+    }
+    case PropType::Color: {
+        host = new QWidget;
+        auto *l = new QHBoxLayout(host);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(4);
+        auto *swatch = new QToolButton;
+        swatch->setFixedSize(20, 20);
+        auto *edit = new QLineEdit;
+        edit->setPlaceholderText(tr("(from style)"));
+        l->addWidget(swatch);
+        l->addWidget(edit, 1);
+        connect(edit, &QLineEdit::textEdited, this, [this, def](const QString &t) {
+            const QString v = t.trimmed();
+            if (v.isEmpty()) write(def, std::nullopt);
+            else if (QColor::isValidColorName(v)) write(def, v);
+        });
+        connect(swatch, &QToolButton::clicked, this, [this, def] {
+            const QColor start = QColor::isValidColorName(current(def)) ? QColor(current(def)) : QColor("#336699");
+            const QColor c = QColorDialog::getColor(start, this, tr("Choose a color"));
+            if (c.isValid()) write(def, c.name());
+        });
+        row.refresh = [this, def, swatch, edit] {
+            const QString v = current(def);
+            QSignalBlocker b(edit);
+            if (!edit->hasFocus()) edit->setText(v);
+            const QColor c = QColor::isValidColorName(v) ? QColor(v) : QColor();
+            swatch->setStyleSheet(c.isValid() ? QStringLiteral("QToolButton { background: %1; border: 1px solid %2; }")
+                                                    .arg(c.name(), Theme::colors().border.name())
+                                              : QStringLiteral("QToolButton { background: transparent; border: 1px dashed %1; }")
+                                                    .arg(Theme::colors().textDim.name()));
+        };
+        break;
+    }
+    default: {  // text, dimension, font, image, handler
+        auto *e = new QLineEdit;
+        if (def.type == PropType::Dimension) {
+            e->setValidator(new QRegularExpressionValidator(QRegularExpression("^-?\\d{0,5}%?$"), e));
+            e->setPlaceholderText(def.fallback.isEmpty() ? tr("(auto)") : def.fallback);
+        } else if (def.type == PropType::Handler) {
+            e->setPlaceholderText(tr("function name"));
+        } else if (def.type == PropType::Font || def.type == PropType::Image) {
+            e->setPlaceholderText(tr("resource name"));
+        }
+        connect(e, &QLineEdit::textEdited, this, [this, def](const QString &t) {
+            write(def, t.isEmpty() && def.name != kTextRow ? std::nullopt : std::optional<QString>(t));
+        });
+        row.refresh = [this, e, def] {
+            QSignalBlocker b(e);
+            if (!e->hasFocus()) e->setText(isSet(def) ? current(def) : QString());
+        };
+        host = e;
+    }
+    }
+    return host;
+}
+
+void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
+{
+    Row row;
+    row.def = def;
+    row.item = new QTreeWidgetItem(category, { def.label });
+    row.item->setToolTip(0, def.help);
+    row.item->setSizeHint(0, QSize(0, 26));
+    row.item->setSizeHint(1, QSize(0, 26));
+    row.editor = makeEditor(row);
+    QWidget *cell = new QWidget;
+    auto *l = new QHBoxLayout(cell);
+    l->setContentsMargins(0, 1, 6, 1);
+    l->addWidget(row.editor, 1);
+    row.editor->setContextMenuPolicy(Qt::DefaultContextMenu);
+    m_tree->setItemWidget(row.item, 1, cell);
+    m_rows.append(row);
+}
+
+void PropertyGrid::rebuild()
+{
+    m_updating = true;
+    m_tree->clear();
+    m_rows.clear();
+    Node *n = m_session->selected();
+    if (!n) {
+        m_title->setText(tr("No selection"));
+        m_help->setText(tr("Select an element on the design surface or in the outline to edit it."));
+        m_updating = false;
+        return;
+    }
+    const TagDef *tag = Schema::find(n->tag);
+    const QString id = n->attr("id");
+    m_title->setText(QStringLiteral("<b>%1</b>  <span>%2</span>")
+                         .arg(id.isEmpty() ? n->tag : id.toHtmlEscaped(), tag ? tag->title : n->tag));
+
+    QList<PropDef> props = Schema::propertiesFor(n->tag);
+    if (tag && tag->hasText) {
+        PropDef t;
+        t.name = kTextRow;
+        t.label = tag->textLabel;
+        t.type = PropType::Text;
+        t.category = "Data";
+        t.help = tr("The text inside the element.");
+        props.prepend(t);
+    }
+    if (n->tag == "mgui") {      // the root has no position, size or events of its own
+        props.removeIf([](const PropDef &p) {
+            return p.category == "Layout" || p.category == "Events" || p.name == "id" || p.name == "hidden" ||
+                   p.name == "disabled" || p.name == "opacity";
+        });
+    }
+    for (const QString &cat : Schema::categories()) {
+        QTreeWidgetItem *parent = nullptr;
+        for (const PropDef &p : props) {
+            if (p.category != cat) continue;
+            if (!parent) {
+                parent = new QTreeWidgetItem(m_tree, { cat.toUpper() });
+                QFont f = parent->font(0);
+                f.setPointSizeF(8);
+                f.setBold(true);
+                parent->setFont(0, f);
+                parent->setFirstColumnSpanned(true);
+                parent->setForeground(0, Theme::colors().textDim);
+                parent->setFlags(Qt::ItemIsEnabled);
+            }
+            addRow(parent, p);
+        }
+        if (parent) parent->setExpanded(true);
+    }
+    m_updating = false;
+    refreshValues();
+    showHelp(nullptr);
+}
+
+void PropertyGrid::refreshValues()
+{
+    const bool was = m_updating;
+    m_updating = true;
+    for (Row &r : m_rows) {
+        if (r.refresh) r.refresh();
+        QFont f = r.item->font(0);
+        f.setBold(isSet(r.def));
+        r.item->setFont(0, f);
+        r.item->setForeground(0, isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
+    }
+    if (Node *n = m_session->selected()) {
+        const QString id = n->attr("id");
+        const TagDef *tag = Schema::find(n->tag);
+        m_title->setText(QStringLiteral("<b>%1</b>  %2").arg(id.isEmpty() ? n->tag : id.toHtmlEscaped(), tag ? tag->title : n->tag));
+    }
+    m_updating = was;
+}

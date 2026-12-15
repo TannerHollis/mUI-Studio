@@ -1,0 +1,468 @@
+#include "ui/DesignCanvas.h"
+
+#include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QWheelEvent>
+#include <algorithm>
+
+#include "core/Commands.h"
+#include "core/Schema.h"
+#include "ui/Theme.h"
+
+namespace {
+const char *kMime = "application/x-mgui-tag";
+const int kZoomSteps[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
+}
+
+DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
+{
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setAcceptDrops(true);
+    m_timer.setSingleShot(true);
+    m_timer.setInterval(0);
+    connect(&m_timer, &QTimer::timeout, this, [this] { if (m_dirty) renderNow(); });
+
+    Document *doc = session->doc();
+    connect(doc, &Document::changed, this, &DesignCanvas::scheduleRender);
+    connect(doc, &Document::deviceChanged, this, [this] { updateGeometry(); resize(sizeHint()); });
+    connect(session, &Session::selectionChanged, this, [this] { update(); });
+    renderNow();
+}
+
+QSize DesignCanvas::sizeHint() const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    return QSize(d.width * m_zoom + 2 * kMargin, d.height * m_zoom + 2 * kMargin);
+}
+
+QSize DesignCanvas::minimumSizeHint() const { return sizeHint(); }
+
+void DesignCanvas::setZoom(int zoom)
+{
+    zoom = std::clamp(zoom, 1, 16);
+    if (zoom == m_zoom) return;
+    m_zoom = zoom;
+    updateGeometry();
+    update();
+    emit zoomChanged(m_zoom);
+}
+
+int DesignCanvas::fitZoom(const QSize &viewport) const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    int best = 1;
+    for (int z : kZoomSteps)
+        if (d.width * z + 2 * kMargin <= viewport.width() && d.height * z + 2 * kMargin <= viewport.height()) best = z;
+    return best;
+}
+
+QPoint DesignCanvas::origin() const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    return QPoint((width() - d.width * m_zoom) / 2, (height() - d.height * m_zoom) / 2);
+}
+
+QPoint DesignCanvas::toDevice(const QPoint &w) const
+{
+    const QPoint o = origin();
+    auto fdiv = [this](int a) { return a >= 0 ? a / m_zoom : -((-a + m_zoom - 1) / m_zoom); };
+    return QPoint(fdiv(w.x() - o.x()), fdiv(w.y() - o.y()));
+}
+
+QRect DesignCanvas::toWidget(const QRect &r) const
+{
+    const QPoint o = origin();
+    return QRect(o.x() + r.x() * m_zoom, o.y() + r.y() * m_zoom, r.width() * m_zoom, r.height() * m_zoom);
+}
+
+QRect DesignCanvas::rectOf(const Node *node) const { return node ? m_render.rects.value(node->uid) : QRect(); }
+
+// ------------------------------------------------------------------ rendering
+
+void DesignCanvas::scheduleRender()
+{
+    m_dirty = true;
+    m_timer.start();
+}
+
+void DesignCanvas::renderNow()
+{
+    m_dirty = false;
+    m_render = Renderer::instance().render(*m_session->doc());
+    update();
+    emit rendered();
+}
+
+// ------------------------------------------------------------------ hit tests
+
+Node *DesignCanvas::hitTestIn(Node *n, const QPoint &p) const
+{
+    if (!n->isElement()) return nullptr;
+    if (n->attr("hidden") == QLatin1String("true")) return nullptr;
+    const QRect r = rectOf(n);
+    for (int i = int(n->children.size()) - 1; i >= 0; --i)
+        if (Node *hit = hitTestIn(n->children[i], p)) return hit;
+    return r.contains(p) ? n : nullptr;
+}
+
+Node *DesignCanvas::hitTest(const QPoint &p) const { return hitTestIn(m_session->doc()->root(), p); }
+
+Node *DesignCanvas::containerAt(const QPoint &p) const
+{
+    Node *n = hitTest(p);
+    Document *doc = m_session->doc();
+    while (n && n != doc->root()) {
+        const TagDef *def = Schema::find(n->tag);
+        if (def && def->container) return n;
+        n = n->parent;
+    }
+    return doc->root();
+}
+
+QRect DesignCanvas::handleRect(const QRect &s, int h) const
+{
+    const int sz = 7;
+    QPoint c;
+    switch (h) {
+    case TL: c = s.topLeft(); break;
+    case T: c = QPoint(s.center().x(), s.top()); break;
+    case TR: c = s.topRight() + QPoint(1, 0); break;
+    case R: c = QPoint(s.right() + 1, s.center().y()); break;
+    case BR: c = s.bottomRight() + QPoint(1, 1); break;
+    case B: c = QPoint(s.center().x(), s.bottom() + 1); break;
+    case BL: c = s.bottomLeft() + QPoint(0, 1); break;
+    default: c = QPoint(s.left(), s.center().y()); break;
+    }
+    return QRect(c.x() - sz / 2, c.y() - sz / 2, sz, sz);
+}
+
+int DesignCanvas::handleAt(const QPoint &w) const
+{
+    Node *sel = m_session->selected();
+    if (!sel || sel == m_session->doc()->root()) return None;
+    const QRect s = toWidget(rectOf(sel));
+    for (int h = TL; h <= L; ++h)
+        if (handleRect(s, h).adjusted(-2, -2, 2, 2).contains(w)) return h;
+    return None;
+}
+
+// -------------------------------------------------------------------- painting
+
+void DesignCanvas::paintEvent(QPaintEvent *)
+{
+    const ThemeColors &c = Theme::colors();
+    QPainter p(this);
+    p.fillRect(rect(), c.workspace);
+
+    const DeviceSettings &d = m_session->doc()->device();
+    const QRect dev(origin(), QSize(d.width * m_zoom, d.height * m_zoom));
+    p.setPen(c.border);
+    p.drawRect(dev.adjusted(-1, -1, 0, 0));
+    p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    p.drawImage(dev, m_render.image);
+
+    Document *doc = m_session->doc();
+    Node *sel = m_session->selected();
+
+    // Where a drop will land.
+    if (m_dropUid) {
+        if (Node *n = doc->find(m_dropUid)) {
+            QColor a = c.accent;
+            a.setAlpha(40);
+            const QRect r = toWidget(rectOf(n));
+            p.fillRect(r, a);
+            p.setPen(QPen(c.accent, 1, Qt::DashLine));
+            p.drawRect(r.adjusted(0, 0, -1, -1));
+        }
+    }
+
+    // The element under the pointer.
+    if (m_hoverUid && (!sel || sel->uid != m_hoverUid) && !m_drag.active) {
+        if (Node *n = doc->find(m_hoverUid)) {
+            QColor a = c.accent;
+            a.setAlpha(150);
+            p.setPen(a);
+            p.drawRect(toWidget(rectOf(n)).adjusted(0, 0, -1, -1));
+        }
+    }
+
+    // The selection, with handles.
+    if (sel) {
+        const QRect s = toWidget(rectOf(sel));
+        p.setPen(QPen(c.accent, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(s.adjusted(0, 0, -1, -1));
+        if (sel != doc->root()) {
+            for (int h = TL; h <= L; ++h) {
+                const QRect hr = handleRect(s, h);
+                p.setPen(c.accent);
+                p.setBrush(c.editor);
+                p.drawRect(hr.adjusted(0, 0, -1, -1));
+            }
+        }
+        if (m_drag.active && !m_chip.isEmpty()) {
+            QFont f = font();
+            f.setPointSizeF(8.5);
+            p.setFont(f);
+            const QFontMetrics fm(f);
+            const QRect chip(s.left(), s.bottom() + 10, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
+            p.setPen(Qt::NoPen);
+            p.setBrush(c.accent);
+            p.drawRoundedRect(chip, 2, 2);
+            p.setPen(c.accentText);
+            p.drawText(chip, Qt::AlignCenter, m_chip);
+        }
+    }
+
+    // A hint for an empty design.
+    bool empty = true;
+    for (const Node *n : doc->root()->children)
+        if (n->isElement()) { empty = false; break; }
+    if (empty) {
+        const QString text = tr("Drag a control from the Toolbox\nonto the design surface");
+        QFont f = font();
+        f.setPointSizeF(10);
+        p.setFont(f);
+        const QRect box = QFontMetrics(f).boundingRect(QRect(0, 0, 400, 200), Qt::AlignCenter, text)
+                              .adjusted(-18, -12, 18, 12);
+        QRect pill = box;
+        pill.moveCenter(dev.center());
+        QColor bg = c.editor;
+        bg.setAlpha(235);
+        p.setPen(c.border);
+        p.setBrush(bg);
+        p.drawRoundedRect(pill, 3, 3);
+        p.setPen(c.textDim);
+        p.drawText(pill, Qt::AlignCenter, text);
+    }
+}
+
+// -------------------------------------------------------------------- dragging
+
+bool DesignCanvas::numericRel(const Node *n, int &x, int &y) const
+{
+    const QRect r = rectOf(n);
+    const QRect pr = n->parent ? rectOf(n->parent) : QRect();
+    x = r.x() - pr.x();
+    y = r.y() - pr.y();
+    return r.isValid();
+}
+
+void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
+{
+    int rx, ry;
+    if (!numericRel(node, rx, ry)) return;
+    m_drag = Drag();
+    m_drag.active = true;
+    m_drag.uid = node->uid;
+    m_drag.handle = handle;
+    m_drag.pressWidget = press;
+    const QRect r = rectOf(node);
+    m_drag.startRel = QRect(rx, ry, r.width(), r.height());
+    for (const char *k : { "x", "y", "w", "h" }) {
+        const Attr *a = node->find(k);
+        m_drag.original[k] = a ? std::optional<QString>(a->value) : std::nullopt;
+    }
+}
+
+void DesignCanvas::updateDrag(const QPoint &wp)
+{
+    Document *doc = m_session->doc();
+    Node *node = doc->find(m_drag.uid);
+    if (!node) return;
+    const QPoint delta = QPoint(int(std::lround(double(wp.x() - m_drag.pressWidget.x()) / m_zoom)),
+                                int(std::lround(double(wp.y() - m_drag.pressWidget.y()) / m_zoom)));
+    if (!m_drag.moved && delta.isNull()) return;
+    m_drag.moved = true;
+
+    QRect r = m_drag.startRel;
+    const int h = m_drag.handle;
+    if (h == None) {
+        r.translate(delta);
+    } else {
+        if (h == TL || h == L || h == BL) r.setLeft(std::min(r.left() + delta.x(), r.right()));
+        if (h == TR || h == R || h == BR) r.setRight(std::max(r.right() + delta.x(), r.left()));
+        if (h == TL || h == T || h == TR) r.setTop(std::min(r.top() + delta.y(), r.bottom()));
+        if (h == BL || h == B || h == BR) r.setBottom(std::max(r.bottom() + delta.y(), r.top()));
+    }
+    auto put = [&](const char *k, int v) { doc->setAttr(node, k, QString::number(v)); };
+    put("x", r.x());
+    put("y", r.y());
+    if (h != None) { put("w", r.width()); put("h", r.height()); }
+    m_chip = h == None ? tr("x %1   y %2").arg(r.x()).arg(r.y())
+                       : tr("%1 × %2").arg(r.width()).arg(r.height());
+    renderNow();
+}
+
+void DesignCanvas::endDrag(bool commit)
+{
+    if (!m_drag.active) return;
+    Document *doc = m_session->doc();
+    Node *node = doc->find(m_drag.uid);
+    const bool moved = m_drag.moved;
+    const int handle = m_drag.handle;
+    QList<std::pair<QString, std::optional<QString>>> finals;
+    if (node && moved) {
+        for (const char *k : { "x", "y", "w", "h" }) {
+            const Attr *a = node->find(k);
+            finals.append({ k, a ? std::optional<QString>(a->value) : std::nullopt });
+            // Put the original back, so the undo step records the real change.
+            doc->setAttr(node, k, m_drag.original[k]);
+        }
+    }
+    m_drag = Drag();
+    m_chip.clear();
+    if (node && moved && commit) {
+        Edit::setAttrs(doc, node, finals, handle == None ? tr("Move %1").arg(node->tag) : tr("Resize %1").arg(node->tag));
+    } else if (moved) {
+        scheduleRender();
+    }
+    update();
+}
+
+void DesignCanvas::nudge(int dx, int dy)
+{
+    Node *n = m_session->selected();
+    if (!n || n == m_session->doc()->root()) return;
+    int x, y;
+    if (!numericRel(n, x, y)) return;
+    Edit::setAttrs(m_session->doc(), n,
+                   { { "x", QString::number(x + dx) }, { "y", QString::number(y + dy) } }, tr("Move %1").arg(n->tag));
+}
+
+// ---------------------------------------------------------------------- events
+
+void DesignCanvas::updateCursor(const QPoint &w)
+{
+    const int h = handleAt(w);
+    switch (h) {
+    case TL: case BR: setCursor(Qt::SizeFDiagCursor); break;
+    case TR: case BL: setCursor(Qt::SizeBDiagCursor); break;
+    case T: case B: setCursor(Qt::SizeVerCursor); break;
+    case L: case R: setCursor(Qt::SizeHorCursor); break;
+    default: setCursor(Qt::ArrowCursor);
+    }
+}
+
+void DesignCanvas::mousePressEvent(QMouseEvent *e)
+{
+    setFocus();
+    if (e->button() != Qt::LeftButton && e->button() != Qt::RightButton) return;
+    const int handle = e->button() == Qt::LeftButton ? handleAt(e->pos()) : None;
+    if (handle != None) {
+        beginDrag(m_session->selected(), handle, e->pos());
+        return;
+    }
+    Node *hit = hitTest(toDevice(e->pos()));
+    m_session->select(hit ? hit : m_session->doc()->root());
+    if (e->button() == Qt::LeftButton && hit && hit != m_session->doc()->root()) beginDrag(hit, None, e->pos());
+}
+
+void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
+{
+    const QPoint dp = toDevice(e->pos());
+    const DeviceSettings &d = m_session->doc()->device();
+    emit pointerMoved(dp, QRect(0, 0, d.width, d.height).contains(dp));
+    if (m_drag.active) {
+        updateDrag(e->pos());
+        return;
+    }
+    Node *hit = hitTest(dp);
+    const quint64 uid = hit && hit != m_session->doc()->root() ? hit->uid : 0;
+    if (uid != m_hoverUid) { m_hoverUid = uid; update(); }
+    updateCursor(e->pos());
+}
+
+void DesignCanvas::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() == Qt::LeftButton) endDrag(true);
+}
+
+void DesignCanvas::leaveEvent(QEvent *)
+{
+    m_hoverUid = 0;
+    emit pointerMoved(QPoint(), false);
+    update();
+}
+
+void DesignCanvas::keyPressEvent(QKeyEvent *e)
+{
+    const int step = e->modifiers() & Qt::ShiftModifier ? 10 : 1;
+    switch (e->key()) {
+    case Qt::Key_Left: nudge(-step, 0); break;
+    case Qt::Key_Right: nudge(step, 0); break;
+    case Qt::Key_Up: nudge(0, -step); break;
+    case Qt::Key_Down: nudge(0, step); break;
+    case Qt::Key_Escape:
+        if (m_drag.active) {
+            // Cancel: put everything back as it was.
+            Node *n = m_session->doc()->find(m_drag.uid);
+            if (n) for (const char *k : { "x", "y", "w", "h" }) m_session->doc()->setAttr(n, k, m_drag.original[k]);
+            m_drag = Drag();
+            m_chip.clear();
+            scheduleRender();
+        } else {
+            m_session->select(nullptr);
+        }
+        break;
+    default: QWidget::keyPressEvent(e);
+    }
+}
+
+void DesignCanvas::wheelEvent(QWheelEvent *e)
+{
+    if (!(e->modifiers() & Qt::ControlModifier)) { e->ignore(); return; }
+    int idx = 0;
+    for (int i = 0; i < int(std::size(kZoomSteps)); ++i)
+        if (kZoomSteps[i] <= m_zoom) idx = i;
+    idx = std::clamp(idx + (e->angleDelta().y() > 0 ? 1 : -1), 0, int(std::size(kZoomSteps)) - 1);
+    setZoom(kZoomSteps[idx]);
+}
+
+void DesignCanvas::contextMenuEvent(QContextMenuEvent *e)
+{
+    Node *hit = hitTest(toDevice(e->pos()));
+    if (hit) m_session->select(hit);
+    emit contextMenuWanted(e->globalPos());
+}
+
+// ----------------------------------------------------------------------- drops
+
+void DesignCanvas::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (e->mimeData()->hasFormat(kMime)) e->acceptProposedAction();
+}
+
+void DesignCanvas::dragMoveEvent(QDragMoveEvent *e)
+{
+    if (!e->mimeData()->hasFormat(kMime)) return;
+    e->acceptProposedAction();
+    Node *c = containerAt(toDevice(e->position().toPoint()));
+    const quint64 uid = c ? c->uid : 0;
+    if (uid != m_dropUid) { m_dropUid = uid; update(); }
+}
+
+void DesignCanvas::dragLeaveEvent(QDragLeaveEvent *)
+{
+    m_dropUid = 0;
+    update();
+}
+
+void DesignCanvas::dropEvent(QDropEvent *e)
+{
+    m_dropUid = 0;
+    if (!e->mimeData()->hasFormat(kMime)) return;
+    const QString tag = QString::fromUtf8(e->mimeData()->data(kMime));
+    const QPoint dp = toDevice(e->position().toPoint());
+    Node *container = containerAt(dp);
+    const QRect cr = rectOf(container);
+    const QPoint pos(std::max(0, dp.x() - cr.x()), std::max(0, dp.y() - cr.y()));
+    Node *n = Edit::add(m_session->doc(), container, tag, pos);
+    e->acceptProposedAction();
+    if (n) m_session->select(n);
+    setFocus();
+}

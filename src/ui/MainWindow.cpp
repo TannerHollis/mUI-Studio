@@ -1,0 +1,661 @@
+#include "ui/MainWindow.h"
+
+#include <QActionGroup>
+#include <QApplication>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDockWidget>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
+#include <QSettings>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QToolBar>
+#include <QVBoxLayout>
+
+#include "core/Commands.h"
+#include "core/Schema.h"
+#include "core/XmlIO.h"
+#include "render/Quantizer.h"
+#include "ui/DesignCanvas.h"
+#include "ui/Outline.h"
+#include "ui/PropertyGrid.h"
+#include "ui/Theme.h"
+#include "ui/Toolbox.h"
+
+namespace {
+const char *kFilter = "mgui documents (*.xml);;All files (*)";
+const int kZoomLevels[] = { 1, 2, 3, 4, 6, 8 };
+
+void collectIds(const Node *n, QSet<QString> &ids)
+{
+    if (const Attr *a = n->find("id")) ids.insert(a->value);
+    for (const Node *c : n->children) collectIds(c, ids);
+}
+
+void uniquify(Node *n, QSet<QString> &ids)
+{
+    if (n->isElement()) {
+        if (const Attr *a = n->find("id")) {
+            QString base = a->value;
+            while (!base.isEmpty() && base.back().isDigit()) base.chop(1);
+            if (base.isEmpty()) base = n->tag;
+            QString id = a->value;
+            for (int i = 1; ids.contains(id); ++i) id = base + QString::number(i);
+            ids.insert(id);
+            for (Attr &at : n->attrs)
+                if (at.name == "id") at.value = id;
+        }
+    }
+    for (Node *c : n->children) uniquify(c, ids);
+}
+}  // namespace
+
+MainWindow::MainWindow() : m_session(&m_doc)
+{
+    resize(1280, 800);
+    setMinimumSize(900, 560);
+
+    m_canvas = new DesignCanvas(&m_session);
+    m_scroll = new QScrollArea;
+    m_scroll->setWidget(m_canvas);
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: %1; }").arg(Theme::colors().workspace.name()));
+
+    // The editor area: a tab strip like a code editor's, above the design surface.
+    auto *strip = new QWidget;
+    strip->setObjectName("tabStrip");
+    auto *sl = new QHBoxLayout(strip);
+    sl->setContentsMargins(0, 0, 8, 0);
+    sl->setSpacing(0);
+    m_tab = new QLabel;
+    m_tab->setObjectName("docTab");
+    m_deviceLabel = new QLabel;
+    m_deviceLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::colors().textDim.name()));
+    sl->addWidget(m_tab);
+    sl->addStretch(1);
+    sl->addWidget(m_deviceLabel);
+
+    auto *center = new QWidget;
+    auto *cl = new QVBoxLayout(center);
+    cl->setContentsMargins(0, 0, 0, 0);
+    cl->setSpacing(0);
+    cl->addWidget(strip);
+    cl->addWidget(m_scroll, 1);
+    setCentralWidget(center);
+
+    createActions();
+    createMenus();
+    createToolBar();
+    createDocks();
+    createStatusBar();
+
+    connect(&m_doc, &Document::titleChanged, this, &MainWindow::updateTitle);
+    connect(&m_doc, &Document::deviceChanged, this, &MainWindow::updateTitle);
+    connect(m_doc.undo(), &QUndoStack::cleanChanged, this, &MainWindow::updateTitle);
+    connect(&m_session, &Session::selectionChanged, this, &MainWindow::updateStatus);
+    connect(&m_doc, &Document::changed, this, &MainWindow::updateStatus);
+    connect(m_canvas, &DesignCanvas::rendered, this, &MainWindow::updateStatus);
+    connect(m_canvas, &DesignCanvas::zoomChanged, this, [this](int z) {
+        QSignalBlocker b(m_zoomBox);
+        const int i = m_zoomBox->findData(z);
+        m_zoomBox->setCurrentIndex(i < 0 ? 0 : i);
+
+    });
+    connect(m_canvas, &DesignCanvas::pointerMoved, this, [this](QPoint p, bool inside) {
+        m_pointerLabel->setText(inside ? tr("%1, %2").arg(p.x()).arg(p.y()) : QString());
+    });
+    connect(m_canvas, &DesignCanvas::contextMenuWanted, this, [this](const QPoint &g) {
+        QMenu m;
+        m.addActions({ aCut, aCopy, aPaste });
+        m.addSeparator();
+        m.addActions({ aDuplicate, aDelete });
+        m.addSeparator();
+        m.addActions({ aFront, aBack });
+        m.exec(g);
+    });
+    connect(m_doc.undo(), &QUndoStack::canUndoChanged, this, [this] { updateStatus(); });
+
+    refreshIcons();
+    m_zoomBox->setCurrentIndex(qMax(0, m_zoomBox->findData(m_canvas->zoom())));
+    updateTitle();
+    updateStatus();
+
+    QSettings s;
+    if (s.contains("geometry")) {
+        restoreGeometry(s.value("geometry").toByteArray());
+        restoreState(s.value("state").toByteArray());
+    }
+    QTimer::singleShot(150, this, [this] { fit(); });
+}
+
+// ---------------------------------------------------------------------- setup
+
+void MainWindow::createActions()
+{
+    auto act = [this](const QString &text, const QKeySequence &key = {}) {
+        auto *a = new QAction(text, this);
+        if (!key.isEmpty()) a->setShortcut(key);
+        return a;
+    };
+    aNew = act(tr("&New"), QKeySequence::New);
+    aOpen = act(tr("&Open…"), QKeySequence::Open);
+    aSave = act(tr("&Save"), QKeySequence::Save);
+    aSaveAs = act(tr("Save &As…"), QKeySequence::SaveAs);
+    aExit = act(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4));
+    connect(aNew, &QAction::triggered, this, &MainWindow::newDocument);
+    connect(aOpen, &QAction::triggered, this, &MainWindow::open);
+    connect(aSave, &QAction::triggered, this, [this] { save(); });
+    connect(aSaveAs, &QAction::triggered, this, [this] { saveAs(); });
+    connect(aExit, &QAction::triggered, this, &QWidget::close);
+
+    aUndo = m_doc.undo()->createUndoAction(this, tr("&Undo"));
+    aUndo->setShortcut(QKeySequence::Undo);
+    aRedo = m_doc.undo()->createRedoAction(this, tr("&Redo"));
+    aRedo->setShortcut(QKeySequence::Redo);
+    aCut = act(tr("Cu&t"), QKeySequence::Cut);
+    aCopy = act(tr("&Copy"), QKeySequence::Copy);
+    aPaste = act(tr("&Paste"), QKeySequence::Paste);
+    aDuplicate = act(tr("&Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D));
+    aDelete = act(tr("&Delete"), QKeySequence::Delete);
+    aFront = act(tr("Bring to &Front"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight));
+    aBack = act(tr("Send to &Back"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft));
+    connect(aCut, &QAction::triggered, this, [this] { copy(true); });
+    connect(aCopy, &QAction::triggered, this, [this] { copy(false); });
+    connect(aPaste, &QAction::triggered, this, &MainWindow::paste);
+    connect(aDuplicate, &QAction::triggered, this, &MainWindow::duplicateSelected);
+    connect(aDelete, &QAction::triggered, this, &MainWindow::deleteSelected);
+    connect(aFront, &QAction::triggered, this, [this] { restack(true); });
+    connect(aBack, &QAction::triggered, this, [this] { restack(false); });
+
+    aZoomIn = act(tr("Zoom &In"), QKeySequence(Qt::CTRL | Qt::Key_Equal));
+    aZoomOut = act(tr("Zoom &Out"), QKeySequence(Qt::CTRL | Qt::Key_Minus));
+    aZoom100 = act(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_0));
+    aFit = act(tr("&Fit to Window"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_0));
+    connect(aZoomIn, &QAction::triggered, this, [this] { zoomBy(1); });
+    connect(aZoomOut, &QAction::triggered, this, [this] { zoomBy(-1); });
+    connect(aZoom100, &QAction::triggered, this, [this] { m_canvas->setZoom(1); });
+    connect(aFit, &QAction::triggered, this, &MainWindow::fit);
+
+    aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
+    aDevice = act(tr("&Device…"));
+    aAbout = act(tr("&About mgui Studio"));
+    connect(aPalette, &QAction::triggered, this, &MainWindow::showPalette);
+    connect(aDevice, &QAction::triggered, this, &MainWindow::showDeviceDialog);
+    connect(aAbout, &QAction::triggered, this, &MainWindow::showAbout);
+
+    aThemeSystem = act(tr("Follow &System"));
+    aThemeDark = act(tr("&Dark"));
+    aThemeLight = act(tr("&Light"));
+    auto *group = new QActionGroup(this);
+    int i = 0;
+    for (QAction *a : { aThemeSystem, aThemeDark, aThemeLight }) {
+        a->setCheckable(true);
+        group->addAction(a);
+        const int mode = i++;
+        connect(a, &QAction::triggered, this, [this, mode] { applyTheme(mode); });
+    }
+    const Theme::Mode m = Theme::load();
+    (m == Theme::Mode::Dark ? aThemeDark : m == Theme::Mode::Light ? aThemeLight : aThemeSystem)->setChecked(true);
+}
+
+void MainWindow::createMenus()
+{
+    QMenu *file = menuBar()->addMenu(tr("&File"));
+    file->addActions({ aNew, aOpen });
+    file->addSeparator();
+    file->addActions({ aSave, aSaveAs });
+    file->addSeparator();
+    file->addAction(aExit);
+
+    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    edit->addActions({ aUndo, aRedo });
+    edit->addSeparator();
+    edit->addActions({ aCut, aCopy, aPaste, aDuplicate, aDelete });
+    edit->addSeparator();
+    edit->addActions({ aFront, aBack });
+
+    QMenu *view = menuBar()->addMenu(tr("&View"));
+    m_viewMenu = view;
+    view->addSeparator();
+    view->addActions({ aZoomIn, aZoomOut, aZoom100, aFit });
+    view->addSeparator();
+    QMenu *theme = view->addMenu(tr("&Theme"));
+    theme->addActions({ aThemeSystem, aThemeDark, aThemeLight });
+    view->addSeparator();
+    view->addAction(aPalette);
+
+    QMenu *design = menuBar()->addMenu(tr("&Design"));
+    design->addAction(aDevice);
+
+    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(aAbout);
+}
+
+void MainWindow::createToolBar()
+{
+    m_toolbar = addToolBar(tr("Standard"));
+    m_toolbar->setObjectName("standard");
+    m_toolbar->setMovable(false);
+    m_toolbar->setIconSize(QSize(16, 16));
+    m_toolbar->addActions({ aNew, aOpen, aSave });
+    m_toolbar->addSeparator();
+    m_toolbar->addActions({ aUndo, aRedo });
+    m_toolbar->addSeparator();
+    m_toolbar->addActions({ aCut, aCopy, aPaste, aDelete });
+    m_toolbar->addSeparator();
+
+    m_zoomBox = new QComboBox;
+    m_zoomBox->setEditable(false);
+    m_zoomBox->setFixedWidth(82);
+    for (int z : kZoomLevels) m_zoomBox->addItem(QString::number(z * 100) + "%", z);
+    m_zoomBox->setToolTip(tr("Zoom"));
+    connect(m_zoomBox, &QComboBox::activated, this, [this](int i) { m_canvas->setZoom(m_zoomBox->itemData(i).toInt()); });
+    m_toolbar->addWidget(m_zoomBox);
+    m_toolbar->addAction(aFit);
+    m_toolbar->addSeparator();
+    m_toolbar->addAction(aDevice);
+    for (QAction *a : { aNew, aOpen, aSave, aUndo, aRedo, aCut, aCopy, aPaste, aDelete, aFit, aDevice })
+        a->setToolTip(a->text().remove('&').remove(u'…') +
+                      (a->shortcut().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(a->shortcut().toString(QKeySequence::NativeText))));
+}
+
+void MainWindow::createDocks()
+{
+    auto *toolboxDock = new QDockWidget(tr("Toolbox"), this);
+    toolboxDock->setObjectName("toolbox");
+    m_toolbox = new Toolbox;
+    toolboxDock->setWidget(m_toolbox);
+    addDockWidget(Qt::LeftDockWidgetArea, toolboxDock);
+    connect(m_toolbox, &Toolbox::activated, this, &MainWindow::addElement);
+
+    auto *outlineDock = new QDockWidget(tr("Document Outline"), this);
+    outlineDock->setObjectName("outline");
+    m_outline = new Outline(&m_session);
+    outlineDock->setWidget(m_outline);
+    addDockWidget(Qt::RightDockWidgetArea, outlineDock);
+
+    auto *propsDock = new QDockWidget(tr("Properties"), this);
+    propsDock->setObjectName("properties");
+    m_props = new PropertyGrid(&m_session);
+    propsDock->setWidget(m_props);
+    addDockWidget(Qt::RightDockWidgetArea, propsDock);
+
+    resizeDocks({ toolboxDock }, { 210 }, Qt::Horizontal);
+    resizeDocks({ outlineDock, propsDock }, { 250, 500 }, Qt::Vertical);
+    resizeDocks({ outlineDock }, { 290 }, Qt::Horizontal);
+
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), propsDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
+    m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
+}
+
+void MainWindow::createStatusBar()
+{
+    m_selectionLabel = new QLabel;
+    m_problemLabel = new QLabel;
+    m_pointerLabel = new QLabel;
+    m_pointerLabel->setMinimumWidth(70);
+    statusBar()->setSizeGripEnabled(false);
+    statusBar()->addWidget(m_selectionLabel, 1);
+    statusBar()->addPermanentWidget(m_problemLabel);
+    statusBar()->addPermanentWidget(m_pointerLabel);
+}
+
+void MainWindow::refreshIcons()
+{
+    aNew->setIcon(Icons::get("new"));
+    aOpen->setIcon(Icons::get("open"));
+    aSave->setIcon(Icons::get("save"));
+    aUndo->setIcon(Icons::get("undo"));
+    aRedo->setIcon(Icons::get("redo"));
+    aCut->setIcon(Icons::get("cut"));
+    aCopy->setIcon(Icons::get("copy"));
+    aPaste->setIcon(Icons::get("paste"));
+    aDelete->setIcon(Icons::get("delete"));
+    aFit->setIcon(Icons::get("fit"));
+    aDevice->setIcon(Icons::get("device"));
+    m_toolbox->rebuild();
+    m_outline->rebuild();
+    m_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: %1; }").arg(Theme::colors().workspace.name()));
+    m_deviceLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::colors().textDim.name()));
+    m_canvas->update();
+}
+
+void MainWindow::applyTheme(int mode)
+{
+    const Theme::Mode m = mode == 1 ? Theme::Mode::Dark : mode == 2 ? Theme::Mode::Light : Theme::Mode::System;
+    Theme::save(m);
+    Theme::apply(*qApp, m);
+    refreshIcons();
+}
+
+// -------------------------------------------------------------------- status
+
+void MainWindow::updateTitle()
+{
+    const QString name = m_doc.title() + (m_doc.isModified() ? QStringLiteral(" ●") : QString());
+    m_tab->setText(name);
+    const DeviceSettings &d = m_doc.device();
+    m_deviceLabel->setText(tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
+    setWindowTitle(QStringLiteral("%1%2 — mgui Studio").arg(m_doc.title(), m_doc.isModified() ? "*" : ""));
+}
+
+void MainWindow::updateStatus()
+{
+    Node *n = m_session.selected();
+    if (n) {
+        const QRect r = m_canvas->rectOf(n);
+        const QString id = n->attr("id");
+        m_selectionLabel->setText(tr("%1   %2, %3   %4 × %5")
+                                      .arg(id.isEmpty() ? n->tag : id)
+                                      .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()));
+    } else {
+        m_selectionLabel->setText(tr("Ready"));
+    }
+    const QStringList problems = m_canvas->problems();
+    m_problemLabel->setText(problems.isEmpty() ? QString() : problems.first());
+    aPaste->setEnabled(true);
+    const bool has = n && n != m_doc.root();
+    for (QAction *a : { aCut, aCopy, aDuplicate, aDelete, aFront, aBack }) a->setEnabled(has);
+}
+
+// --------------------------------------------------------------------- files
+
+bool MainWindow::maybeSave()
+{
+    if (!m_doc.isModified()) return true;
+    const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to %1?").arg(m_doc.title()),
+                                         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (r == QMessageBox::Cancel) return false;
+    return r == QMessageBox::Discard || save();
+}
+
+void MainWindow::newDocument()
+{
+    if (!maybeSave()) return;
+    m_doc.reset(new Node("mgui"), DeviceSettings());
+    m_doc.setPath({});
+    m_doc.markSaved();
+    m_session.select(m_doc.root());
+    QTimer::singleShot(150, this, [this] { fit(); });
+}
+
+bool MainWindow::openFile(const QString &path)
+{
+    QString err;
+    if (!XmlIO::load(m_doc, path, &err)) {
+        QMessageBox::warning(this, tr("Open"), tr("Couldn't open %1.\n\n%2").arg(path, err));
+        return false;
+    }
+    m_session.select(m_doc.root());
+    QTimer::singleShot(150, this, [this] { fit(); });
+    return true;
+}
+
+void MainWindow::open()
+{
+    if (!maybeSave()) return;
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open"), QSettings().value("dir").toString(), tr(kFilter));
+    if (path.isEmpty()) return;
+    QSettings().setValue("dir", QFileInfo(path).absolutePath());
+    openFile(path);
+}
+
+bool MainWindow::save()
+{
+    if (m_doc.path().isEmpty()) return saveAs();
+    QString err;
+    if (!XmlIO::save(m_doc, m_doc.path(), &err)) {
+        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
+        return false;
+    }
+    return true;
+}
+
+bool MainWindow::saveAs()
+{
+    QString path = QFileDialog::getSaveFileName(this, tr("Save As"), QSettings().value("dir").toString() + "/" + m_doc.title(),
+                                                tr(kFilter));
+    if (path.isEmpty()) return false;
+    if (QFileInfo(path).suffix().isEmpty()) path += ".xml";
+    QSettings().setValue("dir", QFileInfo(path).absolutePath());
+    QString err;
+    if (!XmlIO::save(m_doc, path, &err)) {
+        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::closeEvent(QCloseEvent *e)
+{
+    if (!maybeSave()) { e->ignore(); return; }
+    QSettings s;
+    s.setValue("geometry", saveGeometry());
+    s.setValue("state", saveState());
+    e->accept();
+}
+
+// ------------------------------------------------------------------- editing
+
+Node *MainWindow::targetContainer() const
+{
+    Node *n = m_session.selected();
+    while (n && n != m_doc.root()) {
+        const TagDef *def = Schema::find(n->tag);
+        if (def && def->container) return n;
+        n = n->parent;
+    }
+    return m_doc.root();
+}
+
+void MainWindow::addElement(const QString &tag)
+{
+    Node *parent = targetContainer();
+    const int n = int(parent->children.size());
+    Node *e = Edit::add(&m_doc, parent, tag, QPoint(8 + (n % 8) * 12, 8 + (n % 8) * 12));
+    if (e) m_session.select(e);
+}
+
+void MainWindow::copy(bool cut)
+{
+    Node *n = m_session.selected();
+    if (!n || n == m_doc.root()) return;
+    QApplication::clipboard()->setText(XmlIO::writeFragment(n));
+    if (cut) deleteSelected();
+}
+
+void MainWindow::paste()
+{
+    XmlResult r = XmlIO::parse(QApplication::clipboard()->text());
+    if (!r.ok() || !Schema::find(r.root->tag)) return;
+    QSet<QString> ids;
+    collectIds(m_doc.root(), ids);
+    Node *n = r.root.release();
+    uniquify(n, ids);
+    for (const char *k : { "x", "y" }) {
+        bool ok = false;
+        const int v = n->attr(k).toInt(&ok);
+        if (ok) m_doc.setAttr(n, k, QString::number(v + 8));
+    }
+    Node *parent = targetContainer();
+    m_doc.undo()->push(new InsertCommand(&m_doc, parent, int(parent->children.size()), n, tr("Paste %1").arg(n->tag)));
+    m_session.select(n);
+}
+
+void MainWindow::deleteSelected()
+{
+    Node *n = m_session.selected();
+    if (!n || n == m_doc.root()) return;
+    Node *next = n->parent;
+    Edit::remove(&m_doc, { n });
+    m_session.select(next);
+}
+
+void MainWindow::duplicateSelected()
+{
+    Node *n = m_session.selected();
+    if (!n || n == m_doc.root()) return;
+    if (Node *c = Edit::duplicate(&m_doc, n)) m_session.select(c);
+}
+
+void MainWindow::restack(bool toFront)
+{
+    Node *n = m_session.selected();
+    if (!n || !n->parent) return;
+    Edit::move(&m_doc, n, n->parent, toFront ? int(n->parent->children.size()) - 1 : 0);
+}
+
+// ---------------------------------------------------------------------- view
+
+void MainWindow::zoomBy(int direction)
+{
+    int idx = 0;
+    for (int i = 0; i < int(std::size(kZoomLevels)); ++i)
+        if (kZoomLevels[i] <= m_canvas->zoom()) idx = i;
+    idx = qBound(0, idx + direction, int(std::size(kZoomLevels)) - 1);
+    m_canvas->setZoom(kZoomLevels[idx]);
+}
+
+void MainWindow::fit() { m_canvas->setZoom(m_canvas->fitZoom(m_scroll->viewport()->size())); }
+
+void MainWindow::showDeviceDialog()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Device"));
+    auto *form = new QFormLayout(&dlg);
+    auto *preset = new QComboBox;
+    struct P { const char *name; int w, h; const char *fmt; };
+    static const P presets[] = { { "Custom", 0, 0, "" },
+                                 { "128 × 32, mono OLED", 128, 32, "mono1" },
+                                 { "128 × 64, mono OLED", 128, 64, "mono1" },
+                                 { "240 × 240, RGB565", 240, 240, "rgb565" },
+                                 { "320 × 240, RGB565", 320, 240, "rgb565" },
+                                 { "480 × 320, RGB565", 480, 320, "rgb565" },
+                                 { "800 × 480, RGB888", 800, 480, "rgb888" } };
+    for (const P &p : presets) preset->addItem(tr(p.name));
+    auto *w = new QSpinBox, *h = new QSpinBox;
+    for (QSpinBox *s : { w, h }) { s->setRange(8, 2048); s->setButtonSymbols(QAbstractSpinBox::NoButtons); }
+    w->setValue(m_doc.device().width);
+    h->setValue(m_doc.device().height);
+    auto *fmt = new QComboBox;
+    for (const QString &f : Quantizer::formats()) fmt->addItem(Quantizer::displayName(f), f);
+    fmt->setCurrentIndex(qMax(0, fmt->findData(m_doc.device().format)));
+    connect(preset, &QComboBox::activated, &dlg, [=](int i) {
+        if (i == 0) return;
+        w->setValue(presets[i].w);
+        h->setValue(presets[i].h);
+        fmt->setCurrentIndex(fmt->findData(QString(presets[i].fmt)));
+    });
+    form->addRow(tr("Preset"), preset);
+    form->addRow(tr("Width"), w);
+    form->addRow(tr("Height"), h);
+    form->addRow(tr("Color depth"), fmt);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted) return;
+    DeviceSettings d{ w->value(), h->value(), fmt->currentData().toString() };
+    if (d == m_doc.device()) return;
+    m_doc.undo()->push(new SetDeviceCommand(&m_doc, d));
+    QTimer::singleShot(150, this, [this] { fit(); });
+}
+
+// ------------------------------------------------------------ command palette
+
+void MainWindow::showPalette()
+{
+    struct Entry { QAction *action; QString name; };
+    QList<Entry> entries;
+    std::function<void(QMenu *, const QString &)> walk = [&](QMenu *menu, const QString &path) {
+        for (QAction *a : menu->actions()) {
+            if (a->isSeparator()) continue;
+            const QString name = a->text().remove('&').remove(u'…');
+            if (a->menu()) walk(a->menu(), path + name + ": ");
+            else if (!name.isEmpty()) entries.append({ a, path + name });
+        }
+    };
+    for (QAction *top : menuBar()->actions())
+        if (top->menu()) walk(top->menu(), QString());
+
+    auto *frame = new QFrame(this, Qt::Popup);
+    frame->setObjectName("palette");
+    frame->setAttribute(Qt::WA_DeleteOnClose);
+    auto *l = new QVBoxLayout(frame);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setSpacing(0);
+    auto *edit = new QLineEdit;
+    edit->setPlaceholderText(tr("Type a command"));
+    auto *list = new QListWidget;
+    list->setFrameShape(QFrame::NoFrame);
+    list->setFocusPolicy(Qt::NoFocus);
+    l->addWidget(edit);
+    l->addWidget(list);
+    frame->resize(480, 300);
+    frame->move(mapToGlobal(QPoint((width() - frame->width()) / 2, 56)));
+
+    auto fill = [=](const QString &filter) {
+        list->clear();
+        const QStringList words = filter.toLower().split(' ', Qt::SkipEmptyParts);
+        for (const Entry &e : entries) {
+            bool all = true;
+            for (const QString &w : words) all = all && e.name.toLower().contains(w);
+            if (!all) continue;
+            const QString key = e.action->shortcut().toString(QKeySequence::NativeText);
+            auto *item = new QListWidgetItem(key.isEmpty() ? e.name : e.name + "    " + key);
+            item->setData(Qt::UserRole, QVariant::fromValue(reinterpret_cast<quintptr>(e.action)));
+            item->setFlags(e.action->isEnabled() ? item->flags() : Qt::NoItemFlags);
+            list->addItem(item);
+        }
+        if (list->count()) list->setCurrentRow(0);
+    };
+    fill({});
+    connect(edit, &QLineEdit::textChanged, frame, fill);
+    auto run = [=] {
+        if (auto *it = list->currentItem()) {
+            auto *a = reinterpret_cast<QAction *>(it->data(Qt::UserRole).value<quintptr>());
+            frame->close();
+            QTimer::singleShot(0, a, &QAction::trigger);
+        }
+    };
+    connect(edit, &QLineEdit::returnPressed, frame, run);
+    connect(list, &QListWidget::itemClicked, frame, run);
+    struct Nav : QObject {
+        QListWidget *list;
+        bool eventFilter(QObject *, QEvent *e) override {
+            if (e->type() != QEvent::KeyPress) return false;
+            const int k = static_cast<QKeyEvent *>(e)->key();
+            if (k == Qt::Key_Down) list->setCurrentRow(qMin(list->currentRow() + 1, list->count() - 1));
+            else if (k == Qt::Key_Up) list->setCurrentRow(qMax(list->currentRow() - 1, 0));
+            else return false;
+            return true;
+        }
+    };
+    auto *nav = new Nav;
+    nav->list = list;
+    nav->setParent(frame);
+    edit->installEventFilter(nav);
+    frame->show();
+    edit->setFocus();
+}
+
+void MainWindow::showAbout()
+{
+    QMessageBox::about(this, tr("About mgui Studio"),
+                       tr("<b>mgui Studio</b><br>A visual editor for mgui user interfaces.<br><br>"
+                          "The design surface draws with the same library that runs on your device."));
+}

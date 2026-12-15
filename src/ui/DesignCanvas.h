@@ -1,0 +1,89 @@
+// The design surface. It shows the frame that the real library drew, and lets
+// you select, move and resize elements, and drop new ones from the toolbox.
+#pragma once
+
+#include <QPointer>
+#include <QTimer>
+#include <QWidget>
+#include <optional>
+
+#include "render/Renderer.h"
+#include "ui/Session.h"
+
+class DesignCanvas : public QWidget {
+    Q_OBJECT
+public:
+    explicit DesignCanvas(Session *session, QWidget *parent = nullptr);
+
+    int zoom() const { return m_zoom; }
+    void setZoom(int zoom);
+    int fitZoom(const QSize &viewport) const;
+    QRect rectOf(const Node *node) const;
+    const QStringList &problems() const { return m_render.problems; }
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+signals:
+    void zoomChanged(int zoom);
+    void pointerMoved(QPoint device, bool inside);
+    void rendered();
+    void contextMenuWanted(const QPoint &globalPos);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void leaveEvent(QEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dragMoveEvent(QDragMoveEvent *) override;
+    void dragLeaveEvent(QDragLeaveEvent *) override;
+    void dropEvent(QDropEvent *) override;
+    void contextMenuEvent(QContextMenuEvent *) override;
+
+private:
+    enum Handle { None = -1, TL, T, TR, R, BR, B, BL, L };
+
+    static constexpr int kMargin = 56;
+
+    QPoint origin() const;                      // widget position of device pixel (0, 0)
+    QPoint toDevice(const QPoint &w) const;
+    QRect toWidget(const QRect &deviceRect) const;
+    Node *hitTest(const QPoint &device) const;
+    Node *hitTestIn(Node *n, const QPoint &device) const;
+    Node *containerAt(const QPoint &device) const;
+    int handleAt(const QPoint &w) const;
+    QRect handleRect(const QRect &sel, int handle) const;
+    void renderNow();
+    void scheduleRender();
+    void beginDrag(Node *node, int handle, const QPoint &pressWidget);
+    void updateDrag(const QPoint &widgetPos);
+    void endDrag(bool commit);
+    void nudge(int dx, int dy);
+    bool numericRel(const Node *n, int &x, int &y) const;
+    void updateCursor(const QPoint &w);
+
+    Session *m_session;
+    RenderResult m_render;
+    QTimer m_timer;
+    bool m_dirty = true;
+    int m_zoom = 2;
+
+    QPointer<QWidget> m_unused;
+    quint64 m_hoverUid = 0;
+    quint64 m_dropUid = 0;
+    QPoint m_dropPoint;
+
+    struct Drag {
+        bool active = false, moved = false;
+        quint64 uid = 0;
+        int handle = None;              // None means the whole element moves
+        QPoint pressWidget;
+        QRect startRel;                 // x, y relative to the parent; w, h
+        QHash<QString, std::optional<QString>> original;
+    } m_drag;
+    QString m_chip;
+};

@@ -1,0 +1,59 @@
+// What Studio knows about each tag: how it appears in the toolbox, and which
+// properties it has. The names match the attributes that the runtime reads
+// (see rt/src/mg_rt.c and rt/src/mg_rt_tags.c).
+#pragma once
+
+#include <QList>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+
+enum class PropType {
+    Text,           // free text
+    Integer,
+    Dimension,      // a number of pixels, or a percentage such as 50%
+    Boolean,
+    Color,
+    Choice,
+    Opacity,        // 0 to 255
+    Font,
+    Image,
+    Handler         // the name of an event handler
+};
+
+struct PropDef {
+    QString name;               // the attribute name
+    QString label;              // what the property grid shows
+    PropType type = PropType::Text;
+    QString category;
+    QString fallback;           // the value when the attribute is absent
+    QStringList choices;
+    int min = 0, max = 100000;
+    QString help;
+};
+
+struct TagDef {
+    QString tag;
+    QString title;              // "Button"
+    QString group;              // the toolbox group
+    QString help;
+    QSize defaultSize;          // what a new element gets when dropped
+    bool container = false;     // other elements can go inside it
+    bool hasText = false;       // the element's text is its content
+    QString defaultText;
+    QString textLabel = QStringLiteral("Text");
+    QList<PropDef> props;       // the properties of this tag alone
+};
+
+namespace Schema {
+
+const QList<TagDef> &tags();
+const TagDef *find(const QString &tag);
+
+// The common properties first, then the tag's own.
+QList<PropDef> propertiesFor(const QString &tag);
+const PropDef *property(const QString &tag, const QString &name);
+
+QStringList categories();           // in display order
+
+}  // namespace Schema

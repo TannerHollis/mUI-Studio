@@ -679,6 +679,34 @@ private slots:
         QVERIFY(edit.grab().save(path));
     }
 
+    void undoActsOnTheHistoryThatChangedLast()
+    {
+        select("a.xml");
+        Document *doc = m_win->m_doc;
+        Project &project = m_win->m_project;
+        const int docSteps = doc->undo()->count();
+        const QString screenName = project.screens.value(0);
+
+        project.edit("Add screen", [](Project &p) { p.screens << "zzz.xml"; });
+        QVERIFY(project.screens.contains("zzz.xml"));
+        QVERIFY2(m_win->aUndo->text().contains("Add screen"), qPrintable(m_win->aUndo->text()));
+        m_win->aUndo->trigger();
+        QVERIFY(!project.screens.contains("zzz.xml"));
+        QCOMPARE(doc->undo()->count(), docSteps);                 // the screen's history wasn't touched
+        m_win->aRedo->trigger();
+        QVERIFY(project.screens.contains("zzz.xml"));
+
+        // An edit to the screen makes Undo act on the screen again.
+        Node *added = Edit::add(doc, doc->root(), "label", QPoint(5, 5));
+        QVERIFY(added);
+        QVERIFY2(m_win->aUndo->text().contains(doc->undo()->undoText()), qPrintable(m_win->aUndo->text()));
+        m_win->aUndo->trigger();
+        QVERIFY(!doc->find(added->uid));
+        QVERIFY(project.screens.contains("zzz.xml"));              // and the project's edit is still there
+        project.edit("Remove screen", [](Project &p) { p.screens.removeAll("zzz.xml"); });
+        Q_UNUSED(screenName);
+    }
+
     void editorGoesToALine()
     {
         ScriptEdit edit;

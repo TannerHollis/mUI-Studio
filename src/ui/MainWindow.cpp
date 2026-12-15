@@ -143,6 +143,16 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m.exec(g);
     });
     connect(&m_undoGroup, &QUndoGroup::canUndoChanged, this, [this] { updateStatus(); });
+
+    // Undo and Redo act on one history at a time: the project's, or the screen that is shown. The
+    // one that changed last is the one they use, and so is the one where you click.
+    m_undoGroup.addStack(m_project.undo());
+    connect(m_project.undo(), &QUndoStack::indexChanged, this, [this] { m_undoGroup.setActiveStack(m_project.undo()); });
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        if (!now || !isAncestorOf(now) || !m_explorer) return;
+        if (m_explorer->isAncestorOf(now) || now == m_explorer) m_undoGroup.setActiveStack(m_project.undo());
+        else if (m_doc && !qobject_cast<QMenuBar *>(now) && m_scriptPanel && !m_scriptPanel->isAncestorOf(now)) m_undoGroup.setActiveStack(m_doc->undo());
+    });
     connect(&m_project, &Project::changed, this, [this] { syncDeviceFromProject(); updateTitle(); updateProjectActions(); });
     connect(&m_project, &Project::opened, this, [this] { syncDeviceFromProject(); });
     updateProjectActions();
@@ -359,12 +369,10 @@ void MainWindow::createDocks()
         const int open = tabFor(s);
         if (open >= 0) closeTab(open);
         if (tabFor(s) >= 0) return;                   // you cancelled
-        m_project.screens.removeAll(s);
-        m_project.touch();
+        m_project.edit(tr("Remove screen"), [&](Project &p) { p.screens.removeAll(s); });
     });
     connect(m_explorer, &ProjectExplorer::removeResource, this, [this](const QString &n) {
-        m_project.resources.removeIf([&](const Resource &r) { return r.name == n; });
-        m_project.touch();
+        m_project.edit(tr("Remove resource"), [&](Project &p) { p.resources.removeIf([&](const Resource &r) { return r.name == n; }); });
     });
 
     m_buildDock = new QDockWidget(tr("Build Output"), this);
@@ -505,6 +513,7 @@ Document *MainWindow::adopt(const QString &key, Document *d)
     m_undoGroup.addStack(d->undo());
     connect(d, &Document::titleChanged, this, &MainWindow::updateTitle);
     connect(d, &Document::deviceChanged, this, &MainWindow::updateTitle);
+    connect(d->undo(), &QUndoStack::indexChanged, this, [this, d] { if (d == m_doc) m_undoGroup.setActiveStack(d->undo()); });
     connect(d->undo(), &QUndoStack::cleanChanged, this, &MainWindow::updateTitle);
     return d;
 }
@@ -1030,19 +1039,19 @@ void MainWindow::newScreen()
     }
     f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
     f.close();
-    m_project.screens << rel;
-    m_project.touch();
+    m_project.edit(tr("Add screen"), [&](Project &p) { p.screens << rel; });
     openScreen(rel);
 }
 
 void MainWindow::addExistingScreen()
 {
     const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add Existing Screen"), m_project.dir(), tr(kFilter));
+    QStringList added;
     for (const QString &f : files) {
         const QString rel = m_project.relativeTo(f);
-        if (!m_project.screens.contains(rel)) m_project.screens << rel;
+        if (!m_project.screens.contains(rel) && !added.contains(rel)) added << rel;
     }
-    if (!files.isEmpty()) m_project.touch();
+    if (!added.isEmpty()) m_project.edit(tr("Add screens"), [&](Project &p) { p.screens << added; });
 }
 
 void MainWindow::addResource()
@@ -1059,8 +1068,7 @@ void MainWindow::addResource()
         r.source = m_project.relativeTo(f);
         ResourceDialog dlg(&m_project, r, true, this);
         if (dlg.exec() != QDialog::Accepted) break;
-        m_project.resources << dlg.resource();
-        m_project.touch();
+        m_project.edit(tr("Add resource"), [&](Project &p) { p.resources << dlg.resource(); });
     }
 }
 
@@ -1070,8 +1078,7 @@ void MainWindow::editResource(const QString &name)
     if (!r) return;
     ResourceDialog dlg(&m_project, *r, false, this);
     if (dlg.exec() != QDialog::Accepted) return;
-    *m_project.resource(name) = dlg.resource();
-    m_project.touch();
+    m_project.edit(tr("Change resource"), [&](Project &p) { *p.resource(name) = dlg.resource(); });
 }
 
 void MainWindow::buildResources()

@@ -56,6 +56,54 @@ private slots:
         QCOMPARE(q.display.bakerFormat(), QString("rgb565swap"));
     }
 
+    void projectEditsUndoAndRedo()
+    {
+        QTemporaryDir dir;
+        Project p;
+        fill(p, dir);
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        QVERIFY(!p.isModified());
+        QSignalSpy changed(&p, &Project::changed);
+
+        p.edit("Add screen", [](Project &q) { q.screens << "a.xml"; });
+        p.edit("Change project properties", [](Project &q) { q.display.width = 480; q.display.format = "argb8888"; q.setName("renamed"); });
+        p.edit("Remove resource", [](Project &q) { q.resources.removeIf([](const Resource &r) { return r.name == "logo"; }); });
+        QVERIFY(p.isModified());
+        QCOMPARE(p.undo()->count(), 3);
+        QCOMPARE(p.undo()->undoText(), QString("Remove resource"));
+        QVERIFY(!p.resource("logo"));
+        QVERIFY(changed.count() > 0);
+
+        p.undo()->undo();
+        QVERIFY(p.resource("logo"));
+        QCOMPARE(p.display.width, 480);
+        p.undo()->undo();
+        QCOMPARE(p.display.width, 320);
+        QCOMPARE(p.display.format, QString("rgb565"));
+        QCOMPARE(p.name(), QString("demo"));
+        QCOMPARE(p.screens, QStringList({ "a.xml" }));
+        p.undo()->undo();
+        QVERIFY(p.screens.isEmpty());
+        QVERIFY2(!p.isModified(), "undoing back to the saved project leaves it unmodified");
+
+        p.undo()->redo();
+        p.undo()->redo();
+        p.undo()->redo();
+        QCOMPARE(p.name(), QString("renamed"));
+        QVERIFY(!p.resource("logo"));
+        QVERIFY(p.isModified());
+
+        // Saving makes the current state the clean one, and opening a project starts with no history.
+        QVERIFY(p.save(&err));
+        QVERIFY(!p.isModified());
+        p.undo()->undo();
+        QVERIFY(p.isModified());
+        Project q;
+        QVERIFY(q.load(p.path(), &err));
+        QCOMPARE(q.undo()->count(), 0);
+    }
+
     void validationCatchesMistakes()
     {
         QTemporaryDir dir;

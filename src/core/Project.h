@@ -6,6 +6,8 @@
 
 #include <QList>
 #include <QObject>
+#include <QUndoStack>
+#include <functional>
 #include <QString>
 #include <QStringList>
 
@@ -50,7 +52,7 @@ struct DisplayConfig {
 class Project : public QObject {
     Q_OBJECT
 public:
-    explicit Project(QObject *parent = nullptr) : QObject(parent) {}
+    explicit Project(QObject *parent = nullptr);
 
     bool isOpen() const { return !m_path.isEmpty(); }
     const QString &path() const { return m_path; }
@@ -58,6 +60,23 @@ public:
     QString name() const { return m_name; }
     void setName(const QString &name) { m_name = name; touch(); }
     bool isModified() const { return m_modified; }
+
+    // Everything in a project that a person edits, as one value. A project edit is the change from
+    // one State to another.
+    struct State {
+        QString name;
+        DisplayConfig display;
+        QList<MemoryRegion> memories;
+        QList<Resource> resources;
+        QStringList screens;
+        QString outputDir;
+    };
+    State state() const;
+    void restore(const State &state);
+
+    // Runs `change` on this project and records it for Undo and Redo as one step called `text`.
+    void edit(const QString &text, const std::function<void(Project &)> &change);
+    QUndoStack *undo() { return &m_undo; }
 
     DisplayConfig display;
     QList<MemoryRegion> memories;
@@ -93,4 +112,5 @@ private:
     QString m_path;
     QString m_name;
     bool m_modified = false;
+    QUndoStack m_undo;
 };

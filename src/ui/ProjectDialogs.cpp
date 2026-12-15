@@ -183,14 +183,15 @@ void ProjectPropertiesDialog::apply()
         QMessageBox::warning(this, windowTitle(), problems.join('\n'));
         return;
     }
-    m_project->setName(u->name->text().trimmed());
-    m_project->display.width = u->w->value();
-    m_project->display.height = u->h->value();
-    m_project->display.format = u->format->currentData().toString();
-    m_project->display.swapBytes = u->swap->isChecked() && m_project->display.format == "rgb565";
-    m_project->memories = mems;
-    m_project->outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
-    m_project->touch();
+    m_project->edit(tr("Change project properties"), [&](Project &p) {
+        p.setName(u->name->text().trimmed());
+        p.display.width = u->w->value();
+        p.display.height = u->h->value();
+        p.display.format = u->format->currentData().toString();
+        p.display.swapBytes = u->swap->isChecked() && p.display.format == "rgb565";
+        p.memories = mems;
+        p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
+    });
     accept();
 }
 

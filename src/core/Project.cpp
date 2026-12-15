@@ -68,6 +68,61 @@ Resource *Project::resource(const QString &n)
     return nullptr;
 }
 
+namespace {
+
+// One project edit: the project before, and the project after.
+class ProjectEditCommand : public QUndoCommand {
+public:
+    ProjectEditCommand(Project *p, const QString &text, Project::State before, Project::State after)
+        : m_p(p), m_before(std::move(before)), m_after(std::move(after))
+    {
+        setText(text);
+    }
+    void undo() override { m_p->restore(m_before); }
+    void redo() override
+    {
+        if (m_first) { m_first = false; return; }      // the change is already made
+        m_p->restore(m_after);
+    }
+
+private:
+    Project *m_p;
+    Project::State m_before, m_after;
+    bool m_first = true;
+};
+
+}  // namespace
+
+Project::Project(QObject *parent) : QObject(parent)
+{
+    // Undoing back to the saved state leaves the project unmodified.
+    connect(&m_undo, &QUndoStack::cleanChanged, this, [this](bool clean) {
+        m_modified = !clean;
+        emit changed();
+    });
+}
+
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir }; }
+
+void Project::restore(const State &s)
+{
+    m_name = s.name;
+    display = s.display;
+    memories = s.memories;
+    resources = s.resources;
+    screens = s.screens;
+    outputDir = s.outputDir;
+    emit changed();
+}
+
+void Project::edit(const QString &text, const std::function<void(Project &)> &change)
+{
+    const State before = state();
+    change(*this);
+    m_undo.push(new ProjectEditCommand(this, text, before, state()));
+    emit changed();
+}
+
 void Project::create(const QString &path, const QString &name)
 {
     m_path = path;
@@ -77,7 +132,9 @@ void Project::create(const QString &path, const QString &name)
     resources.clear();
     screens.clear();
     outputDir = QStringLiteral("build");
+    m_undo.clear();
     m_modified = true;
+    m_undo.resetClean();
     emit opened();
     emit changed();
 }
@@ -89,7 +146,9 @@ void Project::close()
     memories.clear();
     resources.clear();
     screens.clear();
+    m_undo.clear();
     m_modified = false;
+    m_undo.setClean();
     emit opened();
     emit changed();
 }
@@ -129,6 +188,7 @@ bool Project::save(QString *error)
         return false;
     }
     m_modified = false;
+    m_undo.setClean();
     emit changed();
     return true;
 }
@@ -186,6 +246,7 @@ bool Project::load(const QString &path, QString *error)
         }
     }
     m_modified = false;
+    m_undo.setClean();
     emit opened();
     emit changed();
     return true;

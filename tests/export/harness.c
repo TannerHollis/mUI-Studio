@@ -102,8 +102,16 @@ int main(int argc, char **argv)
         }
     }
 
-    /* The second screen has scripts. It must open and survive a tick. */
+    /* The second screen has an image, and scripts. Dump its first frame, and then it must
+     * survive a tick. */
     if (!ui_show("settings")) { fprintf(stderr, "ui_show failed\n"); return 1; }
+    mg_refresh();
+    if (argc > 3) {
+        f = fopen(argv[3], "wb");
+        if (!f) return 1;
+        fwrite(g_frame, sizeof g_frame, 1, f);
+        fclose(f);
+    }
     ui_tick(600);
     mg_refresh();
     ui_tick(600);

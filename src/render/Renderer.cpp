@@ -14,9 +14,58 @@ namespace {
 
 const mg_font_t g_font = MG_FONT_MEM(studio_font);
 
+// A picture that stands in for every image, so that the load never fails because
+// of one. It is a checker with a cross, which is plainly not a real picture.
+// The layout is the image asset of docs/ASSETS.md: the 12-byte prefix, the
+// 28-byte header, and 32-bit ARGB pixels.
+constexpr int kPlaceholderSide = 48;
+uint8_t g_placeholderData[28 + kPlaceholderSide * kPlaceholderSide * 4];
+const mg_image_t g_placeholder = MG_IMAGE_MEM(g_placeholderData);
+
+uint32_t crc32(const uint8_t *p, size_t n)
+{
+    uint32_t crc = ~0u;
+    while (n--) {
+        crc ^= *p++;
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+void put16(uint8_t *p, uint32_t v) { p[0] = uint8_t(v); p[1] = uint8_t(v >> 8); }
+void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
+
+void buildPlaceholder()
+{
+    uint8_t *h = g_placeholderData;
+    std::memset(h, 0, sizeof g_placeholderData);
+    const uint32_t payload = kPlaceholderSide * kPlaceholderSide * 4;
+    h[0] = 'M'; h[1] = 'I'; h[2] = 1;
+    put32(h + 4, sizeof g_placeholderData);
+    h[12] = 32;                                     // MG_IMG_ARGB
+    put16(h + 14, kPlaceholderSide);
+    put16(h + 16, kPlaceholderSide);
+    put32(h + 24, payload);
+    for (int y = 0; y < kPlaceholderSide; ++y)
+        for (int x = 0; x < kPlaceholderSide; ++x) {
+            const bool cross = x == y || x == kPlaceholderSide - 1 - y;
+            const bool edge = x == 0 || y == 0 || x == kPlaceholderSide - 1 || y == kPlaceholderSide - 1;
+            const bool dark = ((x / 6) + (y / 6)) % 2 == 0;
+            const uint32_t argb = (cross || edge) ? 0xFFE0A030u : dark ? 0xFF6A6A72u : 0xFF8E8E98u;
+            put32(h + 28 + (y * kPlaceholderSide + x) * 4, argb);
+        }
+    put32(h + 8, crc32(h + 12, sizeof g_placeholderData - 12));
+}
+
 const void *resolve(char kind, const char *, void *)
 {
-    return kind == 'f' ? static_cast<const void *>(&g_font) : nullptr;
+    if (kind == 'f') return &g_font;
+    if (kind == 'i') {
+        static const bool built = (buildPlaceholder(), true);
+        (void)built;
+        return &g_placeholder;
+    }
+    return nullptr;
 }
 
 const mg_rt_tag_t *const g_tags[] = {

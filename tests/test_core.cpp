@@ -134,6 +134,30 @@ private slots:
         QVERIFY(r.image.pixel(60, 44) != r.image.pixel(150, 100));
     }
 
+    // A screen with an <image> loads, and the canvas shows a stand-in for the picture.
+    void anImageDoesNotBreakTheLoad()
+    {
+        Document doc;
+        QString error;
+        QVERIFY2(XmlIO::load(doc, QStringLiteral(MGUI_ROOT_DIR "/studio/tests/export/settings.xml"), &error), qPrintable(error));
+        const RenderResult r = Renderer::instance().render(doc);
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
+        // The canvas is not one flat color, and the image area has the stand-in's pixels.
+        QSet<QRgb> colors;
+        for (int y = 0; y < r.image.height(); y += 4)
+            for (int x = 0; x < r.image.width(); x += 4) colors.insert(r.image.pixel(x, y));
+        QVERIFY(colors.size() > 4);
+        Node *img = nullptr;
+        for (Node *n : doc.root()->children) if (n->tag == "image") img = n;
+        QVERIFY(img);
+        const QRect area = r.rects.value(img->uid);
+        QVERIFY(area.width() >= 8 && area.height() >= 8);
+        QSet<QRgb> inside;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x) inside.insert(r.image.pixel(x, y));
+        QVERIFY(inside.size() >= 2);
+    }
+
     void rendererFollowsDeviceChanges()
     {
         Document doc;

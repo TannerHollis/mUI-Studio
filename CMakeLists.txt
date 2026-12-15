@@ -191,9 +191,9 @@ if(STUDIO_SANITIZE AND MSVC)
     target_compile_options(export_test PRIVATE /fsanitize=address)
     target_link_options(export_test PRIVATE /fsanitize=address)
 endif()
-add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw)
+add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
-target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw")
+target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED export_frame)
 
 # ----------------------------------------------- the main window, driven by a test

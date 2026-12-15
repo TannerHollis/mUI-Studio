@@ -6,7 +6,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QProcess>
+#include <QTimer>
+#include <QSet>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
 #include "core/Exporter.h"
@@ -213,6 +218,17 @@ struct Renderer::Baked {
     mg_image_t imageAsset;
 };
 
+namespace {
+
+QString cacheDir()
+{
+    const QString d = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/bake");
+    QDir().mkpath(d);
+    return d;
+}
+
+}  // namespace
+
 const void *Renderer::asset(char kind, const char *name) const
 {
     for (const auto &b : m_baked)
@@ -220,65 +236,137 @@ const void *Renderer::asset(char kind, const char *name) const
     return nullptr;
 }
 
-// Bakes the resources whose file or settings changed. Returns what went wrong, one line
-// for each resource that couldn't be baked. Those fall back to the stand-in.
+// Everything that decides what the baker writes for a resource: the file, the settings, and the baker.
+QString Renderer::resourceKey(const Resource &r) const
+{
+    const QFileInfo fi(m_project->resolve(r.source));
+    const QFileInfo baker(Exporter::bakerPath());
+    return QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10|%11|%12|%13")
+        .arg(r.name, fi.absoluteFilePath(), QString::number(fi.lastModified().toMSecsSinceEpoch()), QString::number(fi.size()),
+             r.kind == Resource::Kind::Font ? QStringLiteral("font") : QStringLiteral("image"), r.imageType)
+        .arg(r.rle).arg(r.fontSize).arg(r.bpp).arg(r.ranges).arg(r.kerning)
+        .arg(baker.absoluteFilePath(), QString::number(baker.lastModified().toMSecsSinceEpoch()));
+}
+
+
+// Uses what is ready, and starts baking the rest in the background. It never waits. The canvas
+// draws a stand-in for a resource until it is ready, and `assetsChanged` tells it to draw again.
+// Returns what went wrong, one line for each resource that couldn't be baked.
 QStringList Renderer::refreshAssets()
 {
     QStringList problems;
-    QString key;
+    std::vector<std::shared_ptr<Baked>> next;
     if (m_project && m_project->isOpen()) {
+        const QString baker = Exporter::bakerPath();
+        const bool haveBaker = QFileInfo::exists(baker);
+        if (!m_project->resources.isEmpty() && !haveBaker)
+            problems << QObject::tr("The baker isn't there, so the canvas draws stand-ins: %1").arg(baker);
+        QSet<QString> wanted;
         for (const Resource &r : m_project->resources) {
-            const QFileInfo fi(m_project->resolve(r.source));
-            key += QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10;")
-                       .arg(r.name, fi.absoluteFilePath(), QString::number(fi.lastModified().toMSecsSinceEpoch()), QString::number(fi.size()),
-                            r.imageType, QString::number(r.rle), QString::number(r.fontSize), QString::number(r.bpp), r.ranges)
-                       .arg(r.kerning);
-            key += r.kind == Resource::Kind::Font ? 'f' : 'i';
+            if (!haveBaker) break;
+            const QString key = resourceKey(r);
+            wanted.insert(key);
+            if (auto hit = m_cache.value(key)) { next.push_back(hit); continue; }
+            if (m_failed.contains(key)) { problems << m_failed.value(key); continue; }
+            if (m_pending.contains(key)) continue;
+            // The disk keeps what an earlier run baked, so opening a project again doesn't bake again.
+            QFile cached(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
+            if (cached.open(QIODevice::ReadOnly)) {
+                const QByteArray bytes = cached.readAll();
+                if (!bytes.isEmpty()) {
+                    auto b = std::make_shared<Baked>();
+                    b->name = r.name;
+                    b->font = r.kind == Resource::Kind::Font;
+                    b->data = bytes;
+                    const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
+                    b->fontAsset = mg_font_t MG_FONT_MEM(mem);
+                    b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
+                    m_cache.insert(key, b);
+                    next.push_back(b);
+                    continue;
+                }
+            }
+            startBake(r, key, baker);
         }
+        // Forget what the project no longer uses.
+        for (auto it = m_cache.begin(); it != m_cache.end();) it = wanted.contains(it.key()) ? std::next(it) : m_cache.erase(it);
+        for (auto it = m_failed.begin(); it != m_failed.end();) it = wanted.contains(it.key()) ? std::next(it) : m_failed.erase(it);
     }
-    if (key == m_assetKey) return problems;
-    m_assetKey = key;
-
-    // The old assets stay alive until the next change, because a loaded screen may still point at them.
-    m_retired = std::move(m_baked);
-    m_baked.clear();
-    if (key.isEmpty()) return problems;
-
-    if (!m_tmp) m_tmp = std::make_unique<QTemporaryDir>();
-    const QString baker = Exporter::bakerPath();
-    if (!QFileInfo::exists(baker)) {
-        problems << QObject::tr("The baker isn't there, so the canvas draws stand-ins: %1").arg(baker);
-        return problems;
-    }
-    int n = 0;
-    for (const Resource &r : m_project->resources) {
-        const QString stem = QDir(m_tmp->path()).filePath(QStringLiteral("r%1").arg(n++));
-        QStringList args;
-        if (r.kind == Resource::Kind::Font) {
-            args << "font" << m_project->resolve(r.source) << QString::number(r.fontSize) << QString::number(r.bpp) << r.name
-                 << stem + ".c" << stem + ".bin" << "--ranges" << r.ranges;
-            if (r.kerning) args << "--kern";
-        } else {
-            // The canvas draws 32-bit pixels and then simulates the device's depth, so a native image is baked as 32-bit.
-            args << "image" << m_project->resolve(r.source) << r.imageType << "argb8888" << r.name << stem + ".c" << stem + ".bin";
-            if (r.rle) args << "--rle";
-        }
-        QProcess p;
-        p.start(baker, args);
-        const bool ran = p.waitForStarted(5000) && p.waitForFinished(60000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
-        QFile bin(stem + ".bin");
-        if (!ran || !bin.open(QIODevice::ReadOnly)) {
-            problems << QObject::tr("The canvas can't draw “%1”: %2").arg(r.name, QString::fromLocal8Bit(p.readAllStandardOutput() + p.readAllStandardError()).trimmed());
-            continue;
-        }
-        auto b = std::make_shared<Baked>();
-        b->name = r.name;
-        b->font = r.kind == Resource::Kind::Font;
-        b->data = bin.readAll();
-        const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
-        b->fontAsset = mg_font_t MG_FONT_MEM(mem);
-        b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
-        m_baked.push_back(b);
+    if (next != m_baked) {
+        // The old ones stay alive until the next change, because a loaded screen may still point at them.
+        m_retired = std::move(m_baked);
+        m_baked = std::move(next);
     }
     return problems;
+}
+
+void Renderer::startBake(const Resource &r, const QString &key, const QString &baker)
+{
+    if (!m_tmp) m_tmp = std::make_unique<QTemporaryDir>();
+    const QString stem = QDir(m_tmp->path()).filePath(QStringLiteral("r%1").arg(m_jobs++));
+    QStringList args;
+    if (r.kind == Resource::Kind::Font) {
+        args << "font" << m_project->resolve(r.source) << QString::number(r.fontSize) << QString::number(r.bpp) << r.name
+             << stem + ".c" << stem + ".bin" << "--ranges" << r.ranges;
+        if (r.kerning) args << "--kern";
+    } else {
+        // The canvas draws 32-bit pixels and then simulates the device's depth, so a native image is baked as 32-bit.
+        args << "image" << m_project->resolve(r.source) << r.imageType << "argb8888" << r.name << stem + ".c" << stem + ".bin";
+        if (r.rle) args << "--rle";
+    }
+    m_pending.insert(key);
+    auto *p = new QProcess(this);
+    const QString name = r.name;
+    const bool font = r.kind == Resource::Kind::Font;
+    connect(p, &QProcess::finished, this, [=](int code, QProcess::ExitStatus status) {
+        m_pending.remove(key);
+        QFile bin(stem + QStringLiteral(".bin"));
+        if (status == QProcess::NormalExit && code == 0 && bin.open(QIODevice::ReadOnly)) {
+            auto b = std::make_shared<Baked>();
+            b->name = name;
+            b->font = font;
+            b->data = bin.readAll();
+            const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
+            b->fontAsset = mg_font_t MG_FONT_MEM(mem);
+            b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
+            m_cache.insert(key, b);
+            QFile out(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
+            if (out.open(QIODevice::WriteOnly)) out.write(b->data);
+        } else {
+            m_failed.insert(key, QObject::tr("The canvas can't draw “%1”: %2").arg(name, QString::fromLocal8Bit(p->readAllStandardOutput() + p->readAllStandardError()).trimmed()));
+        }
+        p->deleteLater();
+        emit assetsChanged();
+    });
+    connect(p, &QProcess::errorOccurred, this, [=](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart) return;       // the others end in `finished`
+        m_pending.remove(key);
+        m_failed.insert(key, QObject::tr("The canvas can't draw “%1”: the baker didn't start.").arg(name));
+        p->deleteLater();
+        emit assetsChanged();
+    });
+    p->start(baker, args);
+}
+
+bool Renderer::waitForAssets(int timeoutMs)
+{
+    QElapsedTimer clock;
+    clock.start();
+    while (!m_pending.isEmpty()) {
+        const qint64 left = timeoutMs - clock.elapsed();
+        if (left <= 0) return false;
+        QEventLoop loop;
+        QTimer::singleShot(int(qMin<qint64>(left, 50)), &loop, &QEventLoop::quit);
+        connect(this, &Renderer::assetsChanged, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    return true;
+}
+
+void Renderer::forgetAssets()
+{
+    m_retired = std::move(m_baked);
+    m_baked.clear();
+    m_cache.clear();
+    m_failed.clear();
 }

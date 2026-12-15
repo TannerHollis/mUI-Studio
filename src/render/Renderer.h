@@ -7,6 +7,8 @@
 #pragma once
 
 #include <QHash>
+#include <QObject>
+#include <QSet>
 #include <QImage>
 #include <QRect>
 #include <QTemporaryDir>
@@ -22,7 +24,8 @@ struct RenderResult {
     QStringList problems;               // what the runtime reported
 };
 
-class Renderer {
+class Renderer : public QObject {
+    Q_OBJECT
 public:
     static Renderer &instance();
 
@@ -35,8 +38,21 @@ public:
     // A baked image (`kind` is 'i') or font ('f') of the project, or null if there is none by that name.
     const void *asset(char kind, const char *name) const;
 
+    // Waits, with the event loop running, until every resource that was started has finished.
+    // The canvas never calls this. Tests and tools that need the final picture do.
+    bool waitForAssets(int timeoutMs);
+
+    // Drops every baked resource from memory (the copies on disk stay). The next render bakes or loads again.
+    void forgetAssets();
+
+signals:
+    // A resource finished baking, or failed to. The canvas should draw again.
+    void assetsChanged();
+
 private:
     Renderer() = default;
+    QString resourceKey(const Resource &r) const;
+    void startBake(const Resource &r, const QString &key, const QString &baker);
     bool prepare(int width, int height);
     QStringList refreshAssets();
 
@@ -46,6 +62,9 @@ private:
     const Project *m_project = nullptr;
     struct Baked;
     std::vector<std::shared_ptr<Baked>> m_baked, m_retired;
-    QString m_assetKey;
+    QHash<QString, std::shared_ptr<Baked>> m_cache;       // by resourceKey
+    QHash<QString, QString> m_failed;                     // resourceKey -> why
+    QSet<QString> m_pending;
+    int m_jobs = 0;
     std::unique_ptr<QTemporaryDir> m_tmp;
 };

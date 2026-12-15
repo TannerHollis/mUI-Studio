@@ -27,6 +27,7 @@ DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent),
     connect(&m_timer, &QTimer::timeout, this, [this] { if (m_dirty) renderNow(); });
 
     connect(session, &Session::changed, this, &DesignCanvas::scheduleRender);
+    connect(&Renderer::instance(), &Renderer::assetsChanged, this, &DesignCanvas::scheduleRender);
     if (session->project()) {
         connect(session->project(), &Project::changed, this, &DesignCanvas::scheduleRender);
         connect(session->project(), &Project::opened, this, &DesignCanvas::scheduleRender);

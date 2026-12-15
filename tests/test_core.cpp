@@ -8,6 +8,10 @@
 #include "core/ScriptIntel.h"
 #include "core/Project.h"
 #include <QTemporaryDir>
+#include <QElapsedTimer>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include "core/Exporter.h"
 #include "core/ScriptCheck.h"
 #include "core/TsToC.h"
 #include "core/ScriptSyntax.h"
@@ -461,6 +465,8 @@ private slots:
         doc.reset(parsed.root.release(), parsed.device);
 
         Renderer::instance().setProject(&p);
+        Renderer::instance().render(doc);                          // starts baking
+        QVERIFY(Renderer::instance().waitForAssets(30000));
         const RenderResult r = Renderer::instance().render(doc);
         QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
         for (Node *n : doc.root()->children) {
@@ -472,6 +478,83 @@ private slots:
             QCOMPARE(QColor(r.image.pixel(rect.center())).rgb(), pic->color.rgb());
         }
         Renderer::instance().setProject(nullptr);
+    }
+
+    // A baker that takes two seconds must not freeze the program.
+    void slowBakingDoesNotBlockTheWindow()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/bake").removeRecursively();
+        QTemporaryDir dir;
+        const QString realBaker = Exporter::bakerPath();
+        QVERIFY(QFileInfo::exists(realBaker));
+#ifdef Q_OS_WIN
+        const QString slow = dir.filePath("slow_bake.cmd");
+        QFile w(slow);
+        QVERIFY(w.open(QIODevice::WriteOnly));
+        w.write(QString("@echo off\r\nping -n 3 127.0.0.1 >nul\r\n\"%1\" %*\r\n").arg(QDir::toNativeSeparators(realBaker)).toLocal8Bit());
+#else
+        const QString slow = dir.filePath("slow_bake.sh");
+        QFile w(slow);
+        QVERIFY(w.open(QIODevice::WriteOnly));
+        w.write(QString("#!/bin/sh\nsleep 2\nexec \"%1\" \"$@\"\n").arg(realBaker).toLocal8Bit());
+        w.setPermissions(QFile::permissions(slow) | QFile::ExeUser);
+#endif
+        w.close();
+        qputenv("MGUI_BAKE", slow.toLocal8Bit());
+
+        solidPng(dir.filePath("pic.png"), 70, 30, QColor(200, 30, 90));
+        Project p;
+        p.create(dir.filePath("p.mguiproj"), "p");
+        p.display = { 320, 240, "argb8888", false };
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        Resource r;
+        r.name = "pic";
+        r.source = "pic.png";
+        r.memory = "flash";
+        p.resources << r;
+        Document doc;
+        doc.setDevice({ 320, 240, "argb8888" });
+        XmlResult parsed = XmlIO::parse("<mgui><image id='pic' x='5' y='5' src='pic'/></mgui>");
+        doc.reset(parsed.root.release(), parsed.device);
+        Node *img = doc.root()->children[0];
+
+        Renderer &renderer = Renderer::instance();
+        renderer.forgetAssets();
+        renderer.setProject(&p);
+        QSignalSpy ready(&renderer, &Renderer::assetsChanged);
+
+        // The first render comes back at once, with the stand-in.
+        QElapsedTimer clock;
+        clock.start();
+        RenderResult first = renderer.render(doc);
+        QVERIFY2(clock.elapsed() < 800, qPrintable(QString("the render took %1 ms").arg(clock.elapsed())));
+        QCOMPARE(first.rects.value(img->uid).size(), QSize(48, 48));
+
+        // The event loop keeps running while the baker works, so the window can still paint and take clicks.
+        int ticks = 0;
+        QTimer pulse;
+        pulse.setInterval(10);
+        connect(&pulse, &QTimer::timeout, [&] { ++ticks; });
+        pulse.start();
+        QVERIFY(ready.wait(20000));
+        QVERIFY2(ticks >= 50, qPrintable(QString("the event loop ran only %1 times").arg(ticks)));
+        pulse.stop();
+        QVERIFY(renderer.waitForAssets(5000));
+
+        // Then the real picture shows.
+        QCOMPARE(renderer.render(doc).rects.value(img->uid).size(), QSize(70, 30));
+
+        // A second run finds it on disk and doesn't start the baker.
+        renderer.forgetAssets();
+        clock.restart();
+        const RenderResult again = renderer.render(doc);
+        QVERIFY2(clock.elapsed() < 1500, qPrintable(QString("%1 ms").arg(clock.elapsed())));
+        QCOMPARE(again.rects.value(img->uid).size(), QSize(70, 30));
+
+        qunsetenv("MGUI_BAKE");
+        renderer.setProject(nullptr);
+        QStandardPaths::setTestModeEnabled(false);
     }
 
     void canvasUsesTheProjectsFirstFontAndNotesAMissingFile()
@@ -497,6 +580,8 @@ private slots:
             Node *l = Edit::add(&doc, doc.root(), "label", QPoint(5, 5));
             doc.setText(l, "Hello");
             Renderer::instance().setProject(project);
+            Renderer::instance().render(doc);
+            Renderer::instance().waitForAssets(30000);
             return Renderer::instance().render(doc).rects.value(l->uid).height();
         };
         const int plain = labelHeight(nullptr);
@@ -513,6 +598,8 @@ private slots:
         doc.setDevice({ 320, 240, "argb8888" });
         Edit::add(&doc, doc.root(), "label", QPoint(5, 5));
         Renderer::instance().setProject(&p);
+        Renderer::instance().render(doc);
+        Renderer::instance().waitForAssets(30000);
         const RenderResult r = Renderer::instance().render(doc);
         QVERIFY(!r.image.isNull());
         QVERIFY(std::any_of(r.problems.begin(), r.problems.end(), [](const QString &s) { return s.contains("gone"); }));

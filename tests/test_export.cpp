@@ -31,6 +31,8 @@ private:
         Project project;
         QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
         Renderer::instance().setProject(&project);
+        Renderer::instance().render(doc);
+        QVERIFY(Renderer::instance().waitForAssets(30000));
         const RenderResult want = Renderer::instance().render(doc);
         Renderer::instance().setProject(nullptr);
         QVERIFY(!want.image.isNull());

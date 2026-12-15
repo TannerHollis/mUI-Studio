@@ -62,14 +62,13 @@ Studio supports the stable core of the language:
 - Numbers that outlive a screen, with `store`. See [Keep numbers with
   `store`](#keep-numbers-with-store).
 - The `goto` and `back` attributes, which need no script.
-
 - Elements that a script adds and removes, with `add`, `append`, `remove`, and
   `clear`. See [Add and remove elements](#add-and-remove-elements).
-
 - Members that follow an expression, with `bind`. See [Keep a member in step
   with `bind`](#keep-a-member-in-step-with-bind).
 
-Studio reports anything else with the file and line.
+Studio reports anything else with the file and line. See [What the export doesn't
+do](#what-the-export-doesnt-do).
 
 Keep these rules in mind:
 
@@ -178,7 +177,7 @@ the script writes out. Keep these rules in mind:
   `box.add("<label id='n'/>")` and then `n.text = name`.
 - `add` doesn't support the `$1` to `$9` slots that the runtime fills. Studio
   reports them when it builds. `$$` still gives a single `$`.
-- A template can't add a `dialog`. Put the dialog in the screen.
+- A template can't add a `dialog`. Put the dialog in the screen with `open="true"`.
 - Don't put `grow`, `margin`, `self`, `row`, `col`, `row-span`, `col-span`, or `cell` on an
   element at the top level of a template. The export doesn't know the parent.
   Put the attribute on an element inside, or in the screen.
@@ -257,6 +256,25 @@ Programs without a `bind` set `MG_SCRIPT_BINDS` to 0 in `config.h`. On a Cortex-
 GCC 13 at `-Os`, the engine is about 1,340 bytes of flash and 560 bytes of RAM for 8
 bindings and 24 watched elements. Each binding is also a small function.
 
+### What the export doesn't do
+
+The runtime accepts these, and the C export doesn't. Studio reports each one when it
+builds, and the script editor marks it with a yellow "C export" warning. All of them
+have a way around.
+
+| The script does | Why | What to do |
+|---|---|---|
+| Builds the XML of `add()` or `append()` at run time, for example `box.add("<label id='" + n + "'/>")` | Studio turns each XML text into a C function when it builds. | Write the XML out in full. Put the part that changes in a variable, and set it after you add the element: `box.add("<label id='n'/>")` and then `n.text = name`. |
+| Uses `$1` to `$9` in `add()` | There are no slots in the generated function. `$$` still gives a single `$`. | Set the member after you add the element, as above. |
+| Adds a `dialog` in a template | A dialog belongs to the screen. | Put the dialog in the screen with `open="true"`. It opens when the screen opens. |
+| Puts `grow`, `margin`, `self`, `row`, `col`, `row-span`, `col-span`, or `cell` on an element at the top of a template | The export doesn't know the parent. | Put the attribute on an element inside the template, or in the screen. |
+| Uses `on` for a `dialog` | A dialog answers through `onchoice`. The runtime refuses this too. | Name a function in `onchoice`, and read `who.choice` inside it. |
+| Keeps an element in a variable across a `remove()` | A deleted element's memory can belong to a new element later. The runtime has the same rule. | Look the element up again with `find()` after the `remove()`. |
+| Uses a local variable of a function in a `bind` expression | A binding runs later, when the local is gone. | Keep the value in a global variable, or in the `store`. |
+
+Two limits aren't refusals, and the runtime has them too. A binding that reads more than
+3 different elements is dropped when it runs, and at most 8 bindings are live at once.
+
 ## Layout and styles
 
 For the attributes of each tag, see the [tags and attributes
@@ -306,7 +324,7 @@ a screen uses them.
   `NULL` right after your handler runs. Check the pointer before you use it in your
   own code. A script that names the closed dialog gets the error “no such element”,
   and a script that kept a handle to it gets 0 and an error from `get()`. Studio
-  skips a closed dialog and warns you, because exported code can't add elements
+  skips a closed dialog and warns you, because the export can't add a dialog
   at run time.
 
 

@@ -168,7 +168,9 @@ function and member.
 ![The script editor, with the script of the thermostat screen](images/script-editor.png)
 
 The editor underlines problems as you type. It reports mistakes in the script
-and the things that the C export can't do, such as a template that the script builds at run time. A `find` for an id
+and the few things that the C export can't do, such as a template that the script
+builds at run time. [What the export doesn't do](../EXPORT.md#what-the-export-doesnt-do)
+lists them, with a way around each. A `find` for an id
 on another screen of the project is reported too, because a script finds only
 the elements of its own screen.
 

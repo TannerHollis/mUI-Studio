@@ -6,9 +6,12 @@
 // a problem if you export C, so the editor shows it as a warning.
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
+
+class Project;
 
 namespace ScriptCheck {
 
@@ -20,6 +23,11 @@ struct Problem {
 
 // `ids` are the ids of the elements on the screen. A problem comes with one line, so a
 // script with two problems on a line gives two entries.
-QList<Problem> check(const QString &script, const QStringList &ids);
+QList<Problem> check(const QString &script, const QStringList &ids,
+                    const QHash<QString, QString> &otherScreens = {});
+
+// The ids of the elements of the other screens of the project, as id -> screen name. It reads the saved files and
+// remembers what it read until a file changes. `currentPath` is the screen that you are editing, which it skips.
+QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString &currentPath);
 
 }  // namespace ScriptCheck

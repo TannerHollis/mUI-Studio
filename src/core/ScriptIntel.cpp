@@ -155,6 +155,22 @@ int rank(const Item &i, const QString &prefix)
 Context contextAt(const QString &text, int position)
 {
     Context c;
+    // The first argument of find() is a string, and it names an element of the screen.
+    {
+        position = qBound(0, position, int(text.size()));
+        const int start = text.lastIndexOf(QLatin1Char('\n'), position - 1) + 1;
+        const QString head = text.mid(start, position - start);
+        static const QRegularExpression findCall(QStringLiteral("\\bfind\\s*\\(\\s*([\"'])([A-Za-z0-9_$.-]*)$"));
+        const QRegularExpressionMatch m = findCall.match(head);
+        QString before;
+        int ignored = 0;
+        if (m.hasMatch() && codeBefore(text, start + m.capturedStart(), &before, &ignored)) {
+            c.kind = Context::FindId;
+            c.prefix = m.captured(2);
+            c.prefixStart = position - int(c.prefix.size());
+            return c;
+        }
+    }
     QString line;
     int lineStart = 0;
     if (!codeBefore(text, position, &line, &lineStart)) return c;
@@ -192,7 +208,16 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
     QList<Item> items;
     if (ctx.kind == Context::None) return items;
 
-    if (ctx.kind == Context::Member) {
+    if (ctx.kind == Context::FindId) {
+        for (auto it = scope.elements.begin(); it != scope.elements.end(); ++it) {
+            Item e;
+            e.label = e.insert = it.key();
+            e.kind = ItemKind::Element;
+            e.detail = it.value();
+            e.doc = QObject::tr("The %1 with the id “%2” on this screen.").arg(it.value(), it.key());
+            items << e;
+        }
+    } else if (ctx.kind == Context::Member) {
         if (ctx.handlerEvent) {
             for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i) {
                 Item it;

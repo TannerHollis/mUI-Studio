@@ -178,7 +178,10 @@ void ScriptPanel::refreshIds()
 void ScriptPanel::checkNow()
 {
     m_checkTimer->stop();
-    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids) : QList<ScriptCheck::Problem>());
+    QHash<QString, QString> others;
+    if (script() && m_edit->toPlainText().contains(QStringLiteral("find")) && m_session->project() && m_session->doc())
+        others = ScriptCheck::idsOfOtherScreens(*m_session->project(), m_session->doc()->path());
+    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids, others) : QList<ScriptCheck::Problem>());
     updateTitle();
 }
 

@@ -249,7 +249,7 @@ void ScriptEdit::keyPressEvent(QKeyEvent *e)
     }
     editKey(e);
     // Typing a word or a dot opens the list.
-    if (!e->text().isEmpty() && (e->text()[0].isLetterOrNumber() || e->text()[0] == QLatin1Char('_') || e->text()[0] == QLatin1Char('.')))
+    if (!e->text().isEmpty() && (e->text()[0].isLetterOrNumber() || e->text()[0] == QLatin1Char('_') || e->text()[0] == QLatin1Char('.') || e->text()[0] == QLatin1Char('"') || e->text()[0] == QLatin1Char('\'')))
         m_assist->showCompletion(false);
     m_assist->updateHint();
 }

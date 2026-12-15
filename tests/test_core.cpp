@@ -784,6 +784,61 @@ private slots:
         QVERIFY(want != QImage(want.size(), want.format()));
     }
 
+    // find("id") names an element of the script's own screen. Completion offers those ids, and the check says what
+    // happens to an id that is on another screen of the project, or on none.
+    void findCompletesTheIdsOfTheScreen()
+    {
+        ScriptIntel::Scope scope;
+        scope.elements = { { "bar", "progress" }, { "title", "label" } };
+        const QString text = "var h = find(\"b";
+        const auto items = ScriptIntel::complete(text, int(text.size()), scope);
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items[0].label, QString("bar"));
+        QCOMPARE(ScriptIntel::contextAt(text, int(text.size())).kind, ScriptIntel::Context::FindId);
+        // Nothing typed yet lists every id, and a single quote works as well.
+        QCOMPARE(ScriptIntel::complete("find('", 6, scope).size(), 2);
+        // Outside the call, or in a comment, an id isn't offered as a string.
+        QVERIFY(ScriptIntel::complete("# find(\"b", 9, scope).isEmpty());
+        QVERIFY(ScriptIntel::contextAt("print(\"b", 8).kind != ScriptIntel::Context::FindId);
+    }
+
+    void findChecksIdsAgainstTheProject()
+    {
+        const QHash<QString, QString> others = { { "menu", "home" } };
+        const QString script = "var a = find(\"bar\")\nvar b = find(\"menu\")\nvar c = find(\"nowhere\")\n# find(\"menu\")\n";
+        const auto p = ScriptCheck::check(script, { "bar" }, others);
+        QCOMPARE(p.size(), 2);
+        QCOMPARE(p[0].line, 2);
+        QVERIFY2(p[0].message.contains("“menu” is on the screen “home”"), qPrintable(p[0].message));
+        QVERIFY(!p[0].exportOnly);          // at run time it gives nothing, which is a mistake
+        QCOMPARE(p[1].line, 3);
+        QVERIFY(p[1].exportOnly);           // may be an element that the script adds, which the runtime allows
+    }
+
+    void idsOfOtherScreensSkipsTheOpenOneAndFollowsEdits()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto write = [&](const QString &name, const QString &xml) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(xml.toUtf8());
+        };
+        write("home.xml", "<mgui><button id='go' x='0' y='0' w='10' h='10'/></mgui>");
+        write("menu.xml", "<mgui><label id='cap' x='0' y='0'>Hi</label></mgui>");
+        Project project;
+        project.create(dir.filePath("p.mguiproj"), "p");
+        project.screens = { "home.xml", "menu.xml" };
+        QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
+        QCOMPARE(ids.value("cap"), QString("menu"));
+        QVERIFY(!ids.contains("go"));
+        // An edit on disk shows at once (the answer is cached by the file's time and size).
+        QTest::qWait(20);
+        write("menu.xml", "<mgui><label id='cap2' x='0' y='0'>Hi there</label></mgui>");
+        ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
+        QVERIFY(ids.contains("cap2") && !ids.contains("cap"));
+    }
+
     void foldingMakesATreeThatNeedsNoRules()
     {
         XmlResult r = XmlIO::parse("<mgui><style>.hot { bg: red; radius: 8 } button { radius: 2 }</style>"

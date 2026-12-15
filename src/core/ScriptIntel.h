@@ -38,6 +38,7 @@ struct Context {
         None,                   // in a comment or a string, where nothing is offered
         Word,                   // a name, which may be empty
         Member,                 // a name after a dot
+        FindId,                 // the id in `find("`, inside the string
     } kind = None;
     QString prefix;             // what you typed of the name
     int prefixStart = 0;        // where it starts in the text

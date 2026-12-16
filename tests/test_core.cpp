@@ -546,6 +546,39 @@ private slots:
         QCOMPARE(Arrange::gridCell("fill", AlignMode::HCenter), QString("center"));
     }
 
+    // The defaults and ranges that the panel shows are the runtime's: every attribute of Studio's schema that the runtime's table
+    // gives a number range or a default has the same.
+    void thePanelUsesTheRuntimesDefaultsAndRanges()
+    {
+        static const QRegularExpression range("^(-?\\d+)\\.\\.(-?\\d+)$");
+        int checked = 0;
+        for (const TagDef &t : Schema::tags())
+            for (const QString &parent : { QString(), QString("row"), QString("grid") })
+                for (const PropDef &p : Schema::propertiesFor(t.tag, parent)) {
+                    const mg_rt_schema_row_t *best = nullptr;
+                    for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
+                        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+                        if (r->kind != MG_RT_SCHEMA_ATTR || p.name != r->name) continue;
+                        const bool own = t.tag == r->tag;
+                        if (!own && QString("*") != r->tag) continue;
+                        if (r->parent && !parent.isEmpty() && !QString(r->parent).split(',').contains(parent)) continue;
+                        if (!best || own) best = r;
+                    }
+                    if (!best) continue;
+                    const auto m = range.match(QString::fromLatin1(best->range ? best->range : ""));
+                    if (m.hasMatch()) {
+                        QVERIFY2(p.min == m.captured(1).toInt() && p.max == m.captured(2).toInt(),
+                                 qPrintable(QString("%1 %2: %3..%4, runtime %5").arg(t.tag, p.name).arg(p.min).arg(p.max).arg(best->range)));
+                        ++checked;
+                    }
+                    if (best->def && *best->def && p.type != PropType::Boolean)
+                        QVERIFY2(p.fallback == best->def, qPrintable(QString("%1 %2: default \"%3\", runtime \"%4\"").arg(t.tag, p.name, p.fallback, best->def)));
+                }
+        QVERIFY(checked > 20);
+        QCOMPARE(Schema::property("progress", "value")->max, 100);
+        QCOMPARE(Schema::property("button", "w")->min, -32768);
+    }
+
     void theScriptsFunctionNamesAreListedSorted()
     {
         QCOMPARE(ScriptIntel::functionNames("func zed()\nend\nvar x = 1\nfunc Alpha(a, b)\nend\n  func mid ( )\nend\n"),

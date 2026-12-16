@@ -1774,6 +1774,16 @@ private slots:
         QVERIFY(byId("z"));                                          // the project shows the screen
     }
 
+    // A slider's value starts at its minimum, as the runtime's table says, and so does the panel.
+    void aSliderValueDefaultsToItsMinimum()
+    {
+        loadForProperties("<mgui><slider id='s' min='20' max='80'/><slider id='t'/></mgui>");
+        m_win->m_session.select(byId("s"));
+        QCOMPARE(qobject_cast<QSpinBox *>(propertyEditor("Value"))->value(), 20);
+        m_win->m_session.select(byId("t"));
+        QCOMPARE(qobject_cast<QSpinBox *>(propertyEditor("Value"))->value(), 0);
+    }
+
     // The projects that you opened are in File > Open Recent, newest first, ten at most.
     void recentProjectsAreRemembered()
     {

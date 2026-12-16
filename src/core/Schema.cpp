@@ -3,6 +3,8 @@
 #include <QHash>
 
 #include <algorithm>
+#include <QRegularExpression>
+#include "mgui/mg_rt_schema.h"
 
 namespace {
 
@@ -191,6 +193,31 @@ const TagDef *find(const QString &tag)
     return nullptr;
 }
 
+// The runtime's table is the one place that knows the default and the range of an attribute. Studio takes both from it, so a number
+// that the runtime changes is changed here too, and the panel never shows a range that the runtime doesn't use.
+static void fromRuntime(PropDef &p, const QString &tag, const QString &parentTag)
+{
+    const mg_rt_schema_row_t *best = nullptr;
+    for (size_t i = 0, n = mg_rt_schema_count(); i < n; ++i) {
+        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+        if (r->kind != MG_RT_SCHEMA_ATTR || p.name != QLatin1String(r->name)) continue;
+        const bool own = tag == QLatin1String(r->tag);
+        if (!own && QLatin1String(r->tag) != QLatin1String("*")) continue;
+        if (r->parent && !parentTag.isEmpty() && !QString::fromLatin1(r->parent).split(',').contains(parentTag)) continue;
+        if (!best || own) best = r;
+    }
+    if (!best) return;
+    static const QRegularExpression range(QStringLiteral("^(-?\\d+)\\.\\.(-?\\d+)$"));
+    if (best->range) {
+        const auto m = range.match(QString::fromLatin1(best->range));
+        if (m.hasMatch()) {
+            p.min = m.captured(1).toInt();
+            p.max = m.captured(2).toInt();
+        }
+    }
+    if (best->def && *best->def) p.fallback = QString::fromLatin1(best->def);
+}
+
 QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag)
 {
     if (tag == QLatin1String("style")) return {};         // only its rules, which have their own panel
@@ -208,6 +235,7 @@ QList<PropDef> propertiesFor(const QString &tag, const QString &parentTag)
         out.erase(std::remove_if(out.begin(), out.end(), [](const PropDef &p) { return layout.contains(p.name); }), out.end());
     }
     if (t) out += t->props;
+    for (PropDef &p : out) fromRuntime(p, tag, parentTag);
     return out;
 }
 

@@ -149,7 +149,15 @@ QString PropertyGrid::current(const PropDef &def) const
     Node *n = m_session->selected();
     if (!n) return {};
     if (def.name == kTextRow) return n->text;
-    return n->attr(def.name, def.fallback);
+    if (n->has(def.name)) return n->attr(def.name);
+    // A default can be another attribute: a slider's value starts at its minimum.
+    bool number = false;
+    def.fallback.toInt(&number);
+    if (!number && !def.fallback.isEmpty() && def.fallback != QLatin1String("true") && def.fallback != QLatin1String("false")) {
+        if (n->has(def.fallback)) return n->attr(def.fallback);
+        if (const PropDef *other = Schema::property(n->tag, def.fallback)) return other->fallback;
+    }
+    return def.fallback;
 }
 
 void PropertyGrid::write(const PropDef &def, const std::optional<QString> &value)

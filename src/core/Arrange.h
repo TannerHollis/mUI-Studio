@@ -1,0 +1,50 @@
+// The geometry of placing elements: where a moved or resized element snaps to, how a set of elements aligns and spreads out.
+// It works on rectangles only, with no widgets and no document, so a test can run it without a window.
+//
+// A rectangle is in design pixels, as the XML has them: `x` and `y` are the top left, and the right edge is `x + w`.
+#pragma once
+
+#include <QList>
+#include <QPoint>
+#include <QRect>
+
+namespace Arrange {
+
+// What an element can snap to, in the coordinates of one parent.
+struct SnapTargets {
+    QList<QRect> siblings;      // the other elements in the same parent, which stay where they are
+    QRect parent;               // the parent's own rectangle. An empty one means that there is no parent to snap to.
+    int padding = 0;            // the parent's padding. Its inner edges are targets too when this is above 0.
+    int grid = 0;               // the grid size from the parent's top left. 0 means no grid.
+};
+
+// A line that a snap drew on, for the guides on the canvas.
+struct Guide {
+    bool vertical = true;       // a vertical line has an x, and a horizontal line has a y
+    double pos = 0;             // a center of an odd size is half a pixel
+    int from = 0, to = 0;       // the extent along the line, in the other axis
+    bool center = false;        // the center of an element, and not an edge
+    bool grid = false;
+};
+
+struct SnapResult {
+    QRect rect;                 // the rectangle after snapping
+    QPoint delta;               // how far the snap moved it
+    QList<Guide> guides;
+};
+
+// The distance that a snap reaches, in design pixels, for a zoom factor. It is always `screenPixels` on the screen, which is why
+// it gets smaller when you zoom in. It is never below 1.
+int thresholdFor(int zoom, int screenPixels = 6);
+
+// Moves `moving` so that its left, center, or right snaps to a line in x, and its top, middle, or bottom snaps to a line in y.
+// A line is within `threshold` pixels. An element or the parent beats the grid. The nearest line wins.
+SnapResult snapMove(const QRect &moving, const SnapTargets &targets, int threshold);
+
+// Edges of a rectangle that a resize moves.
+enum Edge { EdgeLeft = 1, EdgeTop = 2, EdgeRight = 4, EdgeBottom = 8 };
+
+// Snaps only the edges in `edges`, and leaves the others where they are. A snapped edge can't cross the opposite one.
+SnapResult snapResize(const QRect &rect, int edges, const SnapTargets &targets, int threshold);
+
+}  // namespace Arrange

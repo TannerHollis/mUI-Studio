@@ -1,0 +1,178 @@
+#include "core/Arrange.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace Arrange {
+
+namespace {
+
+// A place to snap to on one axis. Positions are doubled, so that the center of an odd size is a whole number.
+struct Line {
+    int pos2 = 0;
+    bool center = false;
+    bool object = true;         // an element or the parent, and not the grid
+    bool grid = false;
+    QRect source;               // the rectangle that it comes from, for the length of the guide
+    bool hasSource = false;
+};
+
+int lo(const QRect &r, bool x) { return x ? r.left() : r.top(); }
+int len(const QRect &r, bool x) { return x ? r.width() : r.height(); }
+int hi(const QRect &r, bool x) { return lo(r, x) + len(r, x); }          // the edge after the last pixel
+
+void addRect(QList<Line> &out, const QRect &r, bool x, bool centers)
+{
+    Line l;
+    l.source = r;
+    l.hasSource = true;
+    l.pos2 = lo(r, x) * 2;
+    out << l;
+    l.pos2 = hi(r, x) * 2;
+    out << l;
+    if (centers) {
+        l.pos2 = lo(r, x) + hi(r, x);
+        l.center = true;
+        out << l;
+    }
+}
+
+QList<Line> targetsOn(const SnapTargets &t, bool x, bool centers)
+{
+    QList<Line> out;
+    for (const QRect &s : t.siblings)
+        addRect(out, s, x, centers);
+    if (!t.parent.isEmpty()) {
+        addRect(out, t.parent, x, centers);
+        if (t.padding > 0 && len(t.parent, x) > 2 * t.padding) {
+            Line l;
+            l.source = t.parent;
+            l.hasSource = true;
+            l.pos2 = (lo(t.parent, x) + t.padding) * 2;
+            out << l;
+            l.pos2 = (hi(t.parent, x) - t.padding) * 2;
+            out << l;
+        }
+    }
+    return out;
+}
+
+// The grid line nearest to `pos2` (doubled), counted from the parent's top left. It is empty when there is no grid.
+bool gridLine(const SnapTargets &t, bool x, int pos2, Line *out)
+{
+    if (t.grid <= 0 || t.parent.isEmpty()) return false;
+    const int origin = lo(t.parent, x);
+    const int rel = pos2 / 2 - origin;                  // pos2 / 2 rounds toward zero, which is fine for a nearest line
+    const int k = static_cast<int>(std::lround(double(rel) / t.grid));
+    out->pos2 = (origin + k * t.grid) * 2;
+    out->object = false;
+    out->grid = true;
+    out->hasSource = false;
+    return true;
+}
+
+struct Pick {
+    bool found = false;
+    int delta2 = 0;             // the move that reaches the line, doubled
+    Line line;
+    bool ownCenter = false;
+    int rank = 0;               // how much a tie prefers it: center to center, then edge to edge, then the rest, then the grid
+};
+
+// The nearest line to any of `own` (doubled positions, with a flag for the center) within `threshold`.
+Pick nearest(const QList<std::pair<int, bool>> &own, const QList<Line> &lines, const SnapTargets &t, bool x, int threshold)
+{
+    Pick best;
+    auto consider = [&](int mine2, bool mineCenter, const Line &l) {
+        const int d2 = l.pos2 - mine2;
+        if (std::abs(d2) > 2 * threshold) return;
+        const int rank = !l.object ? 0 : (l.center && mineCenter) ? 3 : (!l.center && !mineCenter) ? 2 : 1;
+        const bool better = !best.found || std::abs(d2) < std::abs(best.delta2) || (std::abs(d2) == std::abs(best.delta2) && rank > best.rank);
+        if (!better) return;
+        best.rank = rank;
+        best.found = true;
+        best.delta2 = d2;
+        best.line = l;
+        best.ownCenter = mineCenter;
+    };
+    for (const auto &o : own) {
+        for (const Line &l : lines)
+            consider(o.first, o.second, l);
+        Line g;
+        if (gridLine(t, x, o.first, &g) && !o.second) consider(o.first, o.second, g);
+    }
+    return best;
+}
+
+Guide makeGuide(const Pick &p, const QRect &after, bool x)
+{
+    Guide g;
+    g.vertical = x;
+    g.pos = p.line.pos2 / 2.0;
+    g.center = p.line.center;
+    g.grid = p.line.grid;
+    int a = x ? after.top() : after.left(), b = x ? after.bottom() + 1 : after.right() + 1;
+    if (p.line.hasSource) {
+        a = std::min(a, lo(p.line.source, !x));
+        b = std::max(b, hi(p.line.source, !x));
+    }
+    g.from = a;
+    g.to = b;
+    return g;
+}
+
+}  // namespace
+
+int thresholdFor(int zoom, int screenPixels)
+{
+    zoom = std::max(zoom, 1);
+    return std::max(1, (screenPixels + zoom - 1) / zoom);
+}
+
+SnapResult snapMove(const QRect &moving, const SnapTargets &targets, int threshold)
+{
+    SnapResult r;
+    r.rect = moving;
+    threshold = std::max(threshold, 0);
+    Pick px, py;
+    for (bool x : { true, false }) {
+        const QList<std::pair<int, bool>> own = { { lo(moving, x) * 2, false }, { lo(moving, x) + hi(moving, x), true }, { hi(moving, x) * 2, false } };
+        (x ? px : py) = nearest(own, targetsOn(targets, x, true), targets, x, threshold);
+    }
+    r.delta = QPoint(px.found ? px.delta2 / 2 : 0, py.found ? py.delta2 / 2 : 0);
+    r.rect = moving.translated(r.delta);
+    if (px.found) r.guides << makeGuide(px, r.rect, true);
+    if (py.found) r.guides << makeGuide(py, r.rect, false);
+    return r;
+}
+
+SnapResult snapResize(const QRect &rect, int edges, const SnapTargets &targets, int threshold)
+{
+    SnapResult r;
+    r.rect = rect;
+    threshold = std::max(threshold, 0);
+    int l = rect.left(), t = rect.top(), rt = rect.left() + rect.width(), b = rect.top() + rect.height();
+    for (bool x : { true, false }) {
+        const int minBit = x ? EdgeLeft : EdgeTop, maxBit = x ? EdgeRight : EdgeBottom;
+        for (int bit : { minBit, maxBit }) {
+            if (!(edges & bit)) continue;
+            int &edge = bit == minBit ? (x ? l : t) : (x ? rt : b);
+            const Pick p = nearest({ { edge * 2, false } }, targetsOn(targets, x, false), targets, x, threshold);
+            if (!p.found) continue;
+            int snapped = edge + p.delta2 / 2;
+            // An edge can't cross the one on the other side.
+            if (bit == minBit) snapped = std::min(snapped, x ? rt : b);
+            else snapped = std::max(snapped, x ? l : t);
+            if (snapped == edge) continue;
+            edge = snapped;
+            r.rect = QRect(l, t, rt - l, b - t);
+            r.guides << makeGuide(p, r.rect, x);
+        }
+    }
+    r.rect = QRect(l, t, rt - l, b - t);
+    r.delta = r.rect.topLeft() - rect.topLeft();
+    return r;
+}
+
+}  // namespace Arrange

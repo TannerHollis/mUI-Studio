@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <functional>
 
+#include "core/Arrange.h"
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/Schema.h"
@@ -209,6 +210,114 @@ private slots:
     }
 
     // ---- the script check
+
+    // ---- the geometry of placing
+
+    void thresholdIsSixScreenPixels()
+    {
+        using Arrange::thresholdFor;
+        QCOMPARE(thresholdFor(1), 6);
+        QCOMPARE(thresholdFor(2), 3);
+        QCOMPARE(thresholdFor(3), 2);
+        QCOMPARE(thresholdFor(4), 2);
+        QCOMPARE(thresholdFor(6), 1);
+        QCOMPARE(thresholdFor(16), 1);          // it is never 0, so a snap always has some reach
+        QCOMPARE(thresholdFor(0), 6);           // a zoom that is wrong is 1
+    }
+
+    void movingSnapsToTheEdgesOfASibling()
+    {
+        Arrange::SnapTargets t;
+        t.siblings = { QRect(0, 0, 96, 50) };
+        const auto r = Arrange::snapMove(QRect(100, 200, 40, 20), t, 6);
+        QCOMPARE(r.delta, QPoint(-4, 0));                // the left edge goes to the sibling's right edge, 96
+        QCOMPARE(r.rect, QRect(96, 200, 40, 20));
+        QCOMPARE(r.guides.size(), 1);
+        QVERIFY(r.guides[0].vertical);
+        QCOMPARE(r.guides[0].pos, 96.0);
+        QVERIFY(!r.guides[0].center);
+        QCOMPARE(r.guides[0].from, 0);                   // the line runs from the sibling to the moved element
+        QCOMPARE(r.guides[0].to, 220);
+    }
+
+    void aSnapReachesExactlyTheThresholdAndNoFurther()
+    {
+        Arrange::SnapTargets t;
+        t.siblings = { QRect(0, 0, 94, 10) };           // 6 away from a left edge at 100
+        QCOMPARE(Arrange::snapMove(QRect(100, 200, 40, 20), t, 6).delta.x(), -6);
+        t.siblings = { QRect(0, 0, 93, 10) };           // 7 away
+        const auto r = Arrange::snapMove(QRect(100, 200, 40, 20), t, 6);
+        QCOMPARE(r.delta, QPoint(0, 0));
+        QVERIFY(r.guides.isEmpty());
+        QCOMPARE(Arrange::snapMove(QRect(100, 200, 40, 20), t, 7).delta.x(), -7);
+        QCOMPARE(Arrange::snapMove(QRect(100, 200, 40, 20), t, 0).delta, QPoint(0, 0));
+    }
+
+    void centersSnapToCenters()
+    {
+        Arrange::SnapTargets t;
+        t.siblings = { QRect(0, 0, 100, 40) };          // its center is at x = 50
+        const auto r = Arrange::snapMove(QRect(45, 200, 20, 10), t, 6);       // the center is at 55
+        QCOMPARE(r.rect.x(), 40);
+        QVERIFY(r.guides[0].center);
+        QCOMPARE(r.guides[0].pos, 50.0);
+        // The center of an odd size is half a pixel, and the guide says so. The element ends up within half a pixel of it.
+        t.siblings = { QRect(0, 0, 61, 10) };           // its center is at 30.5
+        const auto o = Arrange::snapMove(QRect(17, 200, 20, 10), t, 6);       // the center is at 27, and the edges are far
+        QCOMPARE(o.guides[0].pos, 30.5);
+        QCOMPARE(o.delta.x(), 3);                       // 3.5 is not a whole pixel
+    }
+
+    void movingSnapsToTheParentAndItsPadding()
+    {
+        Arrange::SnapTargets t;
+        t.parent = QRect(0, 0, 320, 240);
+        auto r = Arrange::snapMove(QRect(270, 100, 46, 10), t, 6);            // its right edge is 316, the parent's is 320
+        QCOMPARE(r.delta.x(), 4);
+        QCOMPARE(r.guides[0].pos, 320.0);
+        t.padding = 8;                                  // the inner edge, 8, is nearer to a left edge at 6 than the edge at 0
+        r = Arrange::snapMove(QRect(6, 100, 46, 10), t, 6);
+        QCOMPARE(r.rect.x(), 8);
+        // Without a parent there is nothing to snap to.
+        QCOMPARE(Arrange::snapMove(QRect(6, 100, 46, 10), Arrange::SnapTargets(), 6).delta, QPoint(0, 0));
+    }
+
+    void movingSnapsToTheGridButAnElementWinsATie()
+    {
+        Arrange::SnapTargets t;
+        t.parent = QRect(0, 0, 320, 240);
+        t.grid = 10;
+        auto r = Arrange::snapMove(QRect(23, 57, 40, 20), t, 6);
+        QCOMPARE(r.rect.topLeft(), QPoint(20, 60));
+        QVERIFY(r.guides[0].grid);
+        // A sibling edge at 26 and a grid line at 20 are both 3 away from 23. The element's edge wins.
+        t.siblings = { QRect(0, 0, 26, 8) };
+        r = Arrange::snapMove(QRect(23, 200, 40, 20), t, 6);
+        QCOMPARE(r.rect.x(), 26);
+        QVERIFY(!r.guides[0].grid);
+        // The grid counts from the parent's top left.
+        t.siblings.clear();
+        t.parent = QRect(5, 5, 300, 200);
+        r = Arrange::snapMove(QRect(28, 33, 40, 20), t, 6);
+        QCOMPARE(r.rect.topLeft(), QPoint(25, 35));
+    }
+
+    void resizingSnapsOnlyTheEdgesThatMove()
+    {
+        Arrange::SnapTargets t;
+        t.siblings = { QRect(154, 300, 10, 10), QRect(0, 0, 97, 10) };
+        auto r = Arrange::snapResize(QRect(100, 100, 50, 50), Arrange::EdgeRight, t, 6);
+        QCOMPARE(r.rect, QRect(100, 100, 54, 50));       // the right edge goes to 154, and the left stays
+        r = Arrange::snapResize(QRect(100, 100, 50, 50), Arrange::EdgeLeft, t, 6);
+        QCOMPARE(r.rect, QRect(97, 100, 53, 50));        // the left edge goes to 97, and the right stays at 150
+        r = Arrange::snapResize(QRect(100, 100, 50, 50), Arrange::EdgeTop, t, 6);
+        QCOMPARE(r.rect, QRect(100, 100, 50, 50));       // nothing near the top edge
+        // An edge can't cross the opposite one.
+        t.siblings = { QRect(0, 0, 112, 10) };
+        r = Arrange::snapResize(QRect(100, 100, 10, 10), Arrange::EdgeLeft, t, 20);
+        QVERIFY(r.rect.width() >= 0);
+        QCOMPARE(r.rect.x() + r.rect.width(), 110);
+    }
 
     void checkFindsMistakesWithLines()
     {

@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 
 #include "core/Commands.h"
+#include "core/ScriptIntel.h"
 #include "core/StyleRules.h"
 #include "ui/Theme.h"
 
@@ -264,31 +265,67 @@ QWidget *PropertyGrid::makeEditor(Row &row)
     }
     case PropType::Font:
     case PropType::Image: {
+        // A fixed list: the project's fonts or images, and (none). A name that the project doesn't have stays in the list, marked, so
+        // that a file you opened with a name that isn't there shows what it says and doesn't lose it.
+        auto *c = new QComboBox;
+        const bool font = def.type == PropType::Font;
+        auto fill = [this, c, def, font] {
+            QSignalBlocker b(c);
+            const QString now = isSet(def) ? current(def) : QString();
+            c->clear();
+            c->addItem(font ? tr("(default font)") : tr("(none)"), QString());
+            bool found = now.isEmpty();
+            for (const Resource &r : m_session->project()->resources)
+                if ((r.kind == Resource::Kind::Font) == font) {
+                    c->addItem(r.name, r.name);
+                    found = found || r.name == now;
+                }
+            if (!found) c->addItem(tr("%1 (not in the project)").arg(now), now);
+            c->setCurrentIndex(std::max(0, c->findData(now)));
+        };
+        connect(c, &QComboBox::activated, this, [this, c, def](int i) {
+            const QString v = c->itemData(i).toString();
+            write(def, v.isEmpty() ? std::nullopt : std::optional<QString>(v));
+        });
+        row.refresh = [fill, c] { if (!c->view()->isVisible()) fill(); };
+        host = c;
+        break;
+    }
+    case PropType::Handler: {
+        // Editable, so that you can name a function that you haven't written yet. The list holds the functions that the script has.
         auto *c = new QComboBox;
         c->setEditable(true);
-        c->lineEdit()->setPlaceholderText(def.type == PropType::Font ? tr("(default font)") : tr("resource name"));
-        c->addItem(QString());
-        for (const Resource &r : m_session->project()->resources)
-            if ((r.kind == Resource::Kind::Font) == (def.type == PropType::Font)) c->addItem(r.name);
+        c->setInsertPolicy(QComboBox::NoInsert);
+        c->lineEdit()->setPlaceholderText(tr("function name"));
         connect(c, &QComboBox::editTextChanged, this, [this, def](const QString &t) {
-            write(def, t.isEmpty() ? std::nullopt : std::optional<QString>(t));
+            write(def, t.isEmpty() ? std::nullopt : std::optional<QString>(t.trimmed()));
+        });
+        connect(c, &QComboBox::activated, this, [this, c, def](int i) {
+            const QString v = c->itemData(i).toString();
+            write(def, v.isEmpty() ? std::nullopt : std::optional<QString>(v));
         });
         row.refresh = [this, c, def] {
             QSignalBlocker b(c);
-            if (!c->lineEdit()->hasFocus()) c->setEditText(isSet(def) ? current(def) : QString());
+            if (c->view()->isVisible() || c->lineEdit()->hasFocus()) return;
+            QString script;
+            std::function<void(const Node *)> find = [&](const Node *n) {
+                if (n->isElement() && n->tag == QLatin1String("script")) script = n->text;
+                for (const Node *k : n->children) find(k);
+            };
+            find(m_session->doc()->root());
+            c->clear();
+            c->addItem(tr("(none)"), QString());
+            for (const QString &f : ScriptIntel::functionNames(script)) c->addItem(f, f);
+            c->setEditText(isSet(def) ? current(def) : QString());
         };
         host = c;
         break;
     }
-    default: {  // text, dimension, handler
+    default: {  // text, dimension
         auto *e = new QLineEdit;
         if (def.type == PropType::Dimension) {
             e->setValidator(new QRegularExpressionValidator(QRegularExpression("^-?\\d{0,5}%?$"), e));
             e->setPlaceholderText(def.fallback.isEmpty() ? tr("(auto)") : def.fallback);
-        } else if (def.type == PropType::Handler) {
-            e->setPlaceholderText(tr("function name"));
-        } else if (def.type == PropType::Font || def.type == PropType::Image) {
-            e->setPlaceholderText(tr("resource name"));
         }
         WordCompleter *classes = nullptr;
         if (def.name == QLatin1String("class")) {

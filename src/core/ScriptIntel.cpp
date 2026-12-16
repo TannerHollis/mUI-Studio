@@ -501,4 +501,11 @@ Help helpAt(const QString &text, int position, const Scope &scope)
     return h;
 }
 
+QStringList functionNames(const QString &script)
+{
+    QStringList out = declarations(script).functions.keys();
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
 }  // namespace ScriptIntel

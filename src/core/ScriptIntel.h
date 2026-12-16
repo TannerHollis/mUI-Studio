@@ -85,4 +85,7 @@ struct Help {
 // Help for the word at `position`. Empty if there is none.
 Help helpAt(const QString &text, int position, const Scope &scope);
 
+// The names of the functions that the script declares with `func`, sorted. The property panel offers them for event handlers.
+QStringList functionNames(const QString &script);
+
 }  // namespace ScriptIntel

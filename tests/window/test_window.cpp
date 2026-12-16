@@ -1699,6 +1699,58 @@ private slots:
     }
 
     // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
+    void fontAndImageAreFixedListsWithNone()
+    {
+        Resource f;
+        f.name = "ui_font";
+        f.kind = Resource::Kind::Font;
+        Resource img;
+        img.name = "logo";
+        m_win->m_project.resources = { f, img };
+        loadForProperties("<mgui><label id='a'>A</label><label id='b' font='ui_font'/><label id='c' font='gone'/><image id='i' src='logo'/></mgui>");
+        auto items = [](QComboBox *c) { QStringList l; for (int k = 0; k < c->count(); ++k) l << c->itemText(k); return l; };
+        m_win->m_session.select(byId("a"));
+        auto *font = qobject_cast<QComboBox *>(propertyEditor("Font"));
+        QVERIFY(font && !font->isEditable());                                    // a list, and not a text box
+        QCOMPARE(items(font), QStringList({ "(default font)", "ui_font" }));        // the project's fonts only
+        QCOMPARE(font->currentIndex(), 0);
+        m_win->m_session.select(byId("b"));
+        QCOMPARE(qobject_cast<QComboBox *>(propertyEditor("Font"))->currentText(), QString("ui_font"));
+        m_win->m_session.select(byId("c"));                                       // a name the project hasn't: shown, marked, kept
+        font = qobject_cast<QComboBox *>(propertyEditor("Font"));
+        QCOMPARE(font->currentText(), QString("gone (not in the project)"));
+        QCOMPARE(byId("c")->attr("font"), QString("gone"));
+        // Picking from the list writes the name, and (none) takes the attribute away.
+        font->setCurrentIndex(1);
+        emit font->activated(1);
+        QCOMPARE(byId("c")->attr("font"), QString("ui_font"));
+        emit font->activated(0);
+        QVERIFY(!byId("c")->has("font"));
+        m_win->m_session.select(byId("i"));
+        auto *src = qobject_cast<QComboBox *>(propertyEditor("Source"));
+        QVERIFY(src && !src->isEditable());
+        QCOMPARE(items(src), QStringList({ "(none)", "logo" }));
+        QCOMPARE(src->currentText(), QString("logo"));
+        m_win->m_project.resources.clear();
+    }
+
+    void anEventHandlerOffersTheFunctionsOfTheScript()
+    {
+        loadForProperties("<mgui><button id='b' onclick='on_go'>B</button><script type='tinyscript'><![CDATA[\nfunc on_go()\n  x = 1\nend\nfunc on_other(a)\nend\n]]></script></mgui>");
+        m_win->m_session.select(byId("b"));
+        auto *c = qobject_cast<QComboBox *>(propertyEditor("On click"));
+        QVERIFY(c && c->isEditable());                                            // you can still type a name that isn't written yet
+        QStringList l;
+        for (int k = 0; k < c->count(); ++k) l << c->itemText(k);
+        QCOMPARE(l, QStringList({ "(none)", "on_go", "on_other" }));
+        QCOMPARE(c->currentText(), QString("on_go"));
+        c->setCurrentIndex(2);
+        emit c->activated(2);
+        QCOMPARE(byId("b")->attr("onclick"), QString("on_other"));
+        emit c->activated(0);
+        QVERIFY(!byId("b")->has("onclick"));
+    }
+
     void aProgressBarWithoutAValueShowsZero()
     {
         loadForProperties("<mgui><progress id='p'/><progress id='q' value='70'/></mgui>");

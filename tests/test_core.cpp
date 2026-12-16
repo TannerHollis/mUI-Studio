@@ -546,6 +546,14 @@ private slots:
         QCOMPARE(Arrange::gridCell("fill", AlignMode::HCenter), QString("center"));
     }
 
+    void theScriptsFunctionNamesAreListedSorted()
+    {
+        QCOMPARE(ScriptIntel::functionNames("func zed()\nend\nvar x = 1\nfunc Alpha(a, b)\nend\n  func mid ( )\nend\n"),
+                 QStringList({ "Alpha", "mid", "zed" }));
+        QVERIFY(ScriptIntel::functionNames("").isEmpty());
+        QVERIFY(ScriptIntel::functionNames("// func hidden()\nx = 1\n").isEmpty());          // a comment declares nothing
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

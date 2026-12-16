@@ -5,8 +5,11 @@
     <label id="reading" x="14" y="36" color="#7b8794" text="Living room"/>
     <slider id="target" x="14" y="72" w="268" h="16" min="10" max="30" value="21"/>
     <progress id="heat" x="14" y="104" w="268" h="12" value="62"/>
-    <checkbox id="eco" x="14" y="132" text="Eco mode" checked/>
-    <toggle id="power" x="14" y="160" on/>
+    <!-- A group: a panel with no box, over the colored card. Its children are placed from its corner. -->
+    <panel id="group1" x="10" y="128" w="120" h="54" bg="none">
+      <checkbox id="eco" x="4" y="4" text="Eco mode" checked/>
+      <toggle id="power" x="4" y="32" on/>
+    </panel>
     <button id="ok" x="198" y="170" w="84" h="30" radius="6" onclick="on_ok">Apply</button>
     <separator x="14" y="124" w="268"/>
     <textfield id="name" x="14" y="190" w="150" h="24" text="Kitchen" capacity="24"/>

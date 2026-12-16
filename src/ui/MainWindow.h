@@ -204,6 +204,13 @@ private:
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions, m_parentActions, m_gapActions;
     QAction *aStepRepeat = nullptr;
+    QAction *aGroup = nullptr, *aUngroup = nullptr;
+    // Wraps the selected elements in a panel with no box, and takes them out again. See Arrange > Group.
+    void groupSelection();
+    void ungroupSelection();
+    // Whether the selection can be grouped or ungrouped, and if not, the reason, for the tooltip.
+    bool canGroup(QString *why) const;
+    bool canUngroup(QString *why) const;
     QToolBar *m_arrangeBar = nullptr;
     QAction *aForward = nullptr, *aBackward = nullptr;
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;

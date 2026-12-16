@@ -467,6 +467,11 @@ QString ScriptEdit::problemAt(int line) const
 
 bool ScriptEdit::event(QEvent *e)
 {
+    // Ctrl+G goes to a line here, and Ctrl+Shift+G does nothing here, so the window's Group and Ungroup don't take the keys.
+    if (e->type() == QEvent::ShortcutOverride) {
+        const auto *k = static_cast<QKeyEvent *>(e);
+        if (k->key() == Qt::Key_G && (k->modifiers() & Qt::ControlModifier)) { e->accept(); return true; }
+    }
     if (e->type() == QEvent::ToolTip) {
         const auto *help = static_cast<QHelpEvent *>(e);
         const QTextCursor c = cursorForPosition(help->pos());

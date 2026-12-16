@@ -28,6 +28,34 @@ private slots:
 
     // Rows, a column and a grid, with grow, margin, self, spans and cells: the exported code lays them out as the runtime does.
     void layoutScreenMatches() { compare("layout.xml", EXPORT_LAYOUT_RAW); }
+    // The group in main.xml is a panel with bg="none" over the colored card. It draws no box: a pixel of it that no child covers is the
+    // color of the card. Without bg="none" the same panel is a box with a color of its own, which is what the test is for.
+    void aGroupDrawsNoBox()
+    {
+        QString err;
+        Project project;
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        auto pixelAt = [&](bool none) {
+            Document doc;
+            if (!XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/main.xml"), &err)) return QRgb(0);
+            Node *g = nullptr;
+            std::function<void(Node *)> walk = [&](Node *n) { if (n->attr("id") == "group1") g = n; for (Node *k : n->children) walk(k); };
+            walk(doc.root());
+            if (!g) return QRgb(0);
+            if (!none) doc.setAttr(g, "bg", std::nullopt);
+            Renderer::instance().setProject(&project);
+            Renderer::instance().render(doc);
+            Renderer::instance().waitForAssets(30000);
+            const RenderResult r = Renderer::instance().render(doc);
+            Renderer::instance().setProject(nullptr);
+            // The group is at (10,128) in the card, which is at (12,12): the corner is (22+60, 140+2), a pixel that no child covers.
+            return r.image.convertToFormat(QImage::Format_ARGB32).pixel(22 + 100, 140 + 20) & 0xFFFFFF;
+        };
+        const QRgb card = 0x1f2933;
+        QCOMPARE(pixelAt(true), card);
+        QVERIFY2(pixelAt(false) != card, "a panel with no bg=\"none\" must be a visible box");
+    }
+
     // A number that doesn't fit its byte is limited as the runtime limits it: radius="300" in layout.xml is 255, and not
     // 44, which is what a cast to a byte gives. A button's corners stop at half its height, so no picture shows the difference.
     void aByteAttributeIsLimitedLikeTheRuntime()

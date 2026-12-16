@@ -200,6 +200,7 @@ same commands. A command is dimmed when it can't apply to the selection.
 | Fill Width, Fill Height, Fill Parent | Ctrl+Alt+I, Ctrl+Alt+J, Ctrl+Alt+F | Gives each element the left edge and width, the top edge and height, or the whole rectangle of its own parent. |
 | Set Gap Between | (menu only) | Asks for a number of pixels, and lays two or more elements one after another, in the order they have now, with that gap. The first one stays. A negative gap makes them overlap. |
 | Step and Repeat | Ctrl+Alt+D | Copies the selection a number of times. Each copy is a step further across and down than the one before. The copies keep their own ids (`b2`, `b3`, and so on), and they are the new selection. |
+| Group, Ungroup | Ctrl+G, Ctrl+Shift+G | Group puts the selected elements in a panel that draws nothing (`bg="none"`), named `group1`, `group2`, and so on, at the box around them. Each element keeps its place on the screen, and its `x` and `y` are now from the corner of the group. A selected group has a dashed outline. Ungroup takes the elements out and removes the panel. If the group has a class, a name that you chose, or a handler, Studio asks first. Elements of a row, column, or grid can't be grouped, because the container places them. A value in percent stays a percent, of the group. If the group's size is not a whole percent, it can move the element by a pixel, and the status bar says so. |
 | Bring Forward, Send Backward | Ctrl+], Ctrl+[ | Moves the selection one place later or earlier among its siblings. A later element covers an earlier one. |
 | Bring to Front, Send to Back | Ctrl+Shift+], Ctrl+Shift+[ | Moves the selection to the end or to the start. |
 
@@ -453,6 +454,7 @@ On the canvas and in the menus:
 | Center in parent | Ctrl+Alt+C |
 | Fill width, fill height, fill parent | Ctrl+Alt+I, Ctrl+Alt+J, Ctrl+Alt+F |
 | Step and repeat | Ctrl+Alt+D |
+| Group, ungroup | Ctrl+G, Ctrl+Shift+G |
 | Bring forward, send backward | Ctrl+], Ctrl+[ |
 | Bring to front, send to back | Ctrl+Shift+], Ctrl+Shift+[ |
 | Zoom in, zoom out | Ctrl+=, Ctrl+- |

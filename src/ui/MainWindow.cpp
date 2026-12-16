@@ -156,6 +156,8 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m.addMenu(tr("Make Same Size"))->addActions(m_sizeActions);
         m.addMenu(tr("In Parent"))->addActions(m_parentActions);
         m.addAction(aStepRepeat);
+        m.addSeparator();
+        m.addActions({ aGroup, aUngroup });
         m.exec(g);
     });
     connect(&m_undoGroup, &QUndoGroup::canUndoChanged, this, [this] { updateStatus(); });
@@ -353,6 +355,16 @@ void MainWindow::createActions()
             if (ok) setGapOfSelection(i == 0 ? Arrange::Axis::Horizontal : Arrange::Axis::Vertical, gap);
         });
     }
+    aGroup = new QAction(tr("&Group"), this);
+    aGroup->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    aGroup->setToolTip(tr("Group (%1)\nPut the selected elements in a panel that draws nothing, so that they move and hide together.").arg(aGroup->shortcut().toString(QKeySequence::NativeText)));
+    aGroup->setEnabled(false);
+    connect(aGroup, &QAction::triggered, this, [this] { groupSelection(); });
+    aUngroup = new QAction(tr("&Ungroup"), this);
+    aUngroup->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    aUngroup->setToolTip(tr("Ungroup (%1)\nTake the elements out of the selected group, and remove its panel.").arg(aUngroup->shortcut().toString(QKeySequence::NativeText)));
+    aUngroup->setEnabled(false);
+    connect(aUngroup, &QAction::triggered, this, [this] { ungroupSelection(); });
     aStepRepeat = new QAction(tr("&Step and Repeat…"), this);
     aStepRepeat->setShortcut(ctrlAlt(Qt::Key_D));
     aStepRepeat->setToolTip(tr("Step and Repeat (%1)\nCopy the selection a number of times, each copy a step further than the one before.").arg(aStepRepeat->shortcut().toString(QKeySequence::NativeText)));
@@ -464,6 +476,8 @@ void MainWindow::createMenus()
     parentMenu->addActions(m_parentActions);
     arrange->addActions(m_gapActions);
     arrange->addAction(aStepRepeat);
+    arrange->addSeparator();
+    arrange->addActions({ aGroup, aUngroup });
     arrange->addSeparator();
     arrange->addActions({ aForward, aBackward, aFront, aBack });
 
@@ -765,7 +779,151 @@ void MainWindow::updateArrangeActions()
     for (QAction *a : m_parentActions) why(a, needFree);
     for (QAction *a : m_gapActions) why(a, tr("Select two or more elements that you place with x and y."));
     why(aStepRepeat, tr("Select an element first."));
+    QString reason;
+    aGroup->setEnabled(canGroup(&reason));
+    why(aGroup, reason);
+    aUngroup->setEnabled(canUngroup(&reason));
+    why(aUngroup, reason);
 }
+
+// The elements that Group takes: every one is placed by x and y, and all of them are in the same container.
+bool MainWindow::canGroup(QString *why) const
+{
+    const QList<Node *> roots = selectionRoots();
+    if (roots.isEmpty()) { if (why) *why = tr("Select one or more elements first."); return false; }
+    Node *parent = roots[0]->parent;
+    for (const Node *n : roots) {
+        const TagDef *def = Schema::find(n->tag);
+        if (n->parent && Schema::placesChildren(n->parent->tag)) {
+            if (why) *why = tr("%1 is in a row, column, or grid, which places its children. Group needs elements that you place with x and y.").arg(n->attr("id").isEmpty() ? n->tag : n->attr("id"));
+            return false;
+        }
+        if (n->parent != parent) { if (why) *why = tr("Select elements that are in the same container."); return false; }
+        if (n->tag == QLatin1String("tab") || (def && def->popup)) {
+            if (why) *why = tr("A %1 can't be put in a group.").arg(n->tag);
+            return false;
+        }
+    }
+    return true;
+}
+
+// A group that sits where x and y place it: its children can then be put back in its own container.
+bool MainWindow::canUngroup(QString *why) const
+{
+    const QList<Node *> roots = selectionRoots();
+    if (roots.isEmpty()) { if (why) *why = tr("Select a group first."); return false; }
+    for (const Node *n : roots) {
+        if (!n->isGroup()) { if (why) *why = tr("Select a group: a panel with the background \"none\"."); return false; }
+        if (n->parent && Schema::placesChildren(n->parent->tag)) {
+            if (why) *why = tr("The group is in a row, column, or grid, which places its children, so the elements could not keep their places.");
+            return false;
+        }
+    }
+    return true;
+}
+
+// Writes a position or a size of `px` pixels as the element has it: a number stays a number, and a percent stays a percent, of
+// `parentDim` now. Returns true if a percent had to be the nearest whole percent, which can move the element by a pixel.
+static bool writeLike(Document *doc, Node *n, const char *attr, int px, int parentDim)
+{
+    const QString cur = n->attr(attr);
+    const bool percent = cur.endsWith(QLatin1Char('%'));
+    const Arrange::Resolved r = Arrange::valueLike(cur, px, parentDim, true);
+    if (percent || n->has(attr) || px != 0) Edit::setAttr(doc, n, attr, r.value);
+    return r.rounded;
+}
+
+void MainWindow::groupSelection()
+{
+    QString why;
+    if (!canGroup(&why)) { statusBar()->showMessage(why, 6000); return; }
+    m_canvas->ensureRendered();
+    const QList<Node *> roots = selectionRoots();
+    Node *parent = roots[0]->parent;
+    // The places now, from the canvas. A child keeps its place on the screen, and what it has in x, y, w, and h changes.
+    QHash<Node *, QRect> where;
+    QRect box;
+    for (Node *n : roots) {
+        where.insert(n, m_canvas->rectOf(n));
+        box = box.united(where[n]);
+    }
+    const QRect rel = box.translated(-m_canvas->rectOf(parent).topLeft());
+    int top = 0;
+    for (Node *n : roots) top = std::max(top, int(parent->children.indexOf(n)));
+
+    m_doc->undo()->beginMacro(tr("Group %n element(s)", nullptr, int(roots.size())));
+    Node *g = Edit::add(m_doc, parent, QStringLiteral("panel"), rel.topLeft(), top + 1);
+    int rounded = 0;
+    if (g) {
+        // A name that the exported code and the script can use, and no box. The panel clips its children to its rectangle, and
+        // the rectangle is the box around them.
+        Edit::setAttrs(m_doc, g, { { "id", m_doc->uniqueId(QStringLiteral("group")) }, { "x", QString::number(rel.x()) }, { "y", QString::number(rel.y()) },
+                                   { "w", QString::number(rel.width()) }, { "h", QString::number(rel.height()) }, { "bg", QStringLiteral("none") } }, tr("Group"));
+        for (Node *n : roots) Edit::move(m_doc, n, g, int(g->children.size()));
+        for (Node *n : roots) {
+            const QRect r = where[n];
+            rounded += writeLike(m_doc, n, "x", r.x() - box.x(), rel.width());
+            rounded += writeLike(m_doc, n, "y", r.y() - box.y(), rel.height());
+            for (const char *k : { "w", "h" })
+                if (n->attr(k).endsWith(QLatin1Char('%'))) rounded += writeLike(m_doc, n, k, k[0] == 'w' ? r.width() : r.height(), k[0] == 'w' ? rel.width() : rel.height());
+        }
+    }
+    m_doc->undo()->endMacro();
+    if (g) m_session.select(g);
+    if (rounded) statusBar()->showMessage(tr("%n percent value(s) are a percent of the group now, and the nearest whole percent moves them by a pixel at most.", nullptr, rounded), 8000);
+    else if (g) statusBar()->showMessage(tr("Grouped as %1.").arg(g->attr("id")), 5000);
+}
+
+void MainWindow::ungroupSelection()
+{
+    QString why;
+    if (!canUngroup(&why)) { statusBar()->showMessage(why, 6000); return; }
+    m_canvas->ensureRendered();
+    const QList<Node *> groups = selectionRoots();
+    // A group that you gave a name or a class, or that has a handler or another value, may be more than a wrapper. Ask before it goes.
+    static const QRegularExpression mine(QStringLiteral("^group\\d+$"));
+    QList<Node *> keep;
+    for (Node *g : groups) {
+        QStringList matters;
+        for (const Attr &a : g->attrs) {
+            if (a.name == QLatin1String("id") ? !mine.match(a.value).hasMatch() : !QStringList { "x", "y", "w", "h", "bg" }.contains(a.name)) matters << a.name;
+        }
+        if (matters.isEmpty()) continue;
+        QMessageBox box(QMessageBox::Question, tr("Ungroup"), tr("%1 has more than a name that Studio gave it: %2.").arg(g->attr("id"), matters.join(", ")), QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, this);
+        box.setInformativeText(tr("Remove the panel too, or take the elements out and keep the panel?"));
+        box.setButtonText(QMessageBox::Yes, tr("Remove the panel"));
+        box.setButtonText(QMessageBox::No, tr("Keep the panel"));
+        const int choice = box.exec();
+        if (choice == QMessageBox::No) keep << g;
+        else if (choice != QMessageBox::Yes) return;
+    }
+    QList<Node *> out;
+    int rounded = 0;
+    m_doc->undo()->beginMacro(tr("Ungroup"));
+    for (Node *g : groups) {
+        Node *parent = g->parent;
+        const QRect pr = m_canvas->rectOf(parent);
+        QList<Node *> kids;
+        QHash<Node *, QRect> where;
+        for (Node *k : g->children)
+            if (k->isElement()) { kids << k; where.insert(k, m_canvas->rectOf(k)); }
+        int at = int(g->indexInParent());
+        for (Node *k : kids) Edit::move(m_doc, k, parent, ++at);
+        for (Node *k : kids) {
+            const QRect r = where[k];
+            rounded += writeLike(m_doc, k, "x", r.x() - pr.x(), pr.width());
+            rounded += writeLike(m_doc, k, "y", r.y() - pr.y(), pr.height());
+            for (const char *a : { "w", "h" })
+                if (k->attr(a).endsWith(QLatin1Char('%'))) rounded += writeLike(m_doc, k, a, a[0] == 'w' ? r.width() : r.height(), a[0] == 'w' ? pr.width() : pr.height());
+        }
+        out << kids;
+        if (!keep.contains(g)) Edit::remove(m_doc, { g });
+    }
+    m_doc->undo()->endMacro();
+    m_session.setSelection(out);
+    if (rounded) statusBar()->showMessage(tr("%n percent value(s) are a percent of the container now, and the nearest whole percent moves them by a pixel at most.", nullptr, rounded), 8000);
+}
+
 
 // The kind of container that every selected element is a child of, or None if they are free, or in different places.
 Arrange::LayoutKind MainWindow::layoutKindOfSelection() const

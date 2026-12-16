@@ -156,6 +156,7 @@ QString readTemplate(const QString &name)
 struct Usage {
     QSet<QString> tags;
     bool style = false, border = false, shadow = false, opacity = false;
+    bool panelNone = false;     // a panel with bg="none"
     bool flexWrap = false, flexAutosize = false;
     bool nav = false;           // a goto or back attribute
 };
@@ -591,8 +592,17 @@ private:
 
             // Style attributes, as the runtime applies them.
             static const char *const styleKeys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
+            // A panel with `bg="none"` draws no box. The switch MG_CFG_PANEL_NONE turns that on in the core, and config.h sets it when a
+            // screen uses it. With the switch off, the call is not compiled, as the runtime ignores the value.
+            const bool noBox = n->isGroup();
+            if (noBox) {
+                m_usage.panelNone = true;
+                L(QStringLiteral("#if MG_CFG_PANEL_NONE"));
+                L(QStringLiteral("mg_panel_set_box(%1, false);").arg(v));
+                L(QStringLiteral("#endif"));
+            }
             bool anyStyle = false;
-            for (const char *k : styleKeys) anyStyle = anyStyle || n->has(QLatin1String(k));
+            for (const char *k : styleKeys) anyStyle = anyStyle || (n->has(QLatin1String(k)) && !(noBox && QLatin1String(k) == QLatin1String("bg")));
             if (anyStyle) {
                 m_usage.style = true;
                 const QString st = QStringLiteral("st_%1_%2").arg(sc.sid).arg(serial);
@@ -829,6 +839,8 @@ private:
         c += QStringLiteral("\n/* Drawing features. */\n");
         c += QStringLiteral("#define MG_CFG_OBJ_STYLE %1\n#define MG_CFG_BORDER %2\n#define MG_CFG_SHADOW %3\n#define MG_CFG_OPACITY %4\n#define MG_CFG_GRADIENT 0\n")
                  .arg(m_usage.style ? 1 : 0).arg(m_usage.border ? 1 : 0).arg(m_usage.shadow ? 1 : 0).arg(m_usage.opacity ? 1 : 0);
+
+        c += QStringLiteral("#define MG_CFG_PANEL_NONE %1\n").arg(m_usage.panelNone ? 1 : 0);
 
         c += QStringLiteral("\n/* Layout features. */\n#define MG_CFG_FLEX_WRAP %1\n#define MG_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
 

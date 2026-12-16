@@ -258,6 +258,14 @@ void DesignCanvas::paintEvent(QPaintEvent *)
         p.drawRect(b.adjusted(0, 0, -1, -1));
     }
 
+    // A group has no box, so a dashed line around a selected one shows where it is.
+    for (Node *n : m_session->selection())
+        if (n->isGroup()) {
+            p.setPen(QPen(c.accent, 1, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(toWidget(rectOf(n)).adjusted(-1, -1, 0, 0));
+        }
+
     // The selection, with handles.
     if (sel && m_session->selection().size() == 1) {
         const QRect s = toWidget(rectOf(sel));

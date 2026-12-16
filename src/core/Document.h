@@ -47,6 +47,8 @@ public:
 
     // True for an element, false for a comment.
     bool isElement() const { return kind == Kind::Element; }
+    // True for a group: a panel that draws no box (`bg="none"`) and only holds elements.
+    bool isGroup() const { return kind == Kind::Element && tag == QLatin1String("panel") && attr(QStringLiteral("bg")) == QLatin1String("none"); }
     // Returns the attribute with this name, or nullptr if the element has none.
     const Attr *find(const QString &name) const;
     // Returns the value of an attribute, or `fallback` if the element has none.

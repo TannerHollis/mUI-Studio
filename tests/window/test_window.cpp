@@ -1201,6 +1201,179 @@ private slots:
         QVERIFY(l.contains("Opacity"));
     }
 
+    // Group puts free elements in a panel with no box, at their bounding box, and every child stays where it is on the screen. One
+    // undo step, and the panel is named group1, group2, and so on.
+    void groupKeepsEveryElementWhereItIs()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        auto abs = [&](const char *id) { m_win->m_canvas->renderNow(); return m_win->m_canvas->rectOf(byId(id)); };
+        const QRect a = abs("a"), b = abs("b"), c = abs("c");
+        s.setSelection({ byId("a"), byId("b") });
+        QString why;
+        QVERIFY(m_win->canGroup(&why));
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->aGroup->trigger();
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        Node *g = byId("group1");
+        QVERIFY(g);
+        QCOMPARE(g->tag, QString("panel"));
+        QCOMPARE(g->attr("bg"), QString("none"));
+        QVERIFY(g->isGroup());
+        QCOMPARE(byId("a")->parent, g);
+        QCOMPARE(byId("b")->parent, g);
+        QCOMPARE(byId("c")->parent, m_win->m_doc->root());
+        QCOMPARE(g->attr("x"), QString("10"));                       // the box around a and b
+        QCOMPARE(g->attr("w"), QString("150"));
+        QCOMPARE(byId("a")->attr("x"), QString("0"));                // from the corner of the group
+        QCOMPARE(byId("b")->attr("x"), QString("90"));
+        QCOMPARE(abs("a"), a);
+        QCOMPARE(abs("b"), b);
+        QCOMPARE(abs("c"), c);
+        QCOMPARE(s.selected(), g);
+        // The group takes the place of the topmost element that it took, so c is still above it.
+        QCOMPARE(m_win->m_doc->root()->children.indexOf(g), 0);
+        QCOMPARE(m_win->m_doc->root()->children.indexOf(byId("c")), 1);
+        m_win->m_doc->undo()->undo();
+        QVERIFY(!byId("group1"));
+        QCOMPARE(abs("a"), a);
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        m_win->m_doc->undo()->redo();
+        // A second group has the next number.
+        s.setSelection({ byId("c"), byId("group1") });
+        m_win->aGroup->trigger();
+        QVERIFY(byId("group2"));
+        QCOMPARE(byId("group1")->parent, byId("group2"));
+        QCOMPARE(abs("a"), a);
+        QCOMPARE(abs("c"), c);
+    }
+
+    // The children of a row, column, or grid are placed by it, so they can't be grouped, and the tooltip says why. Mixed with
+    // free elements, the whole selection is refused.
+    void aLayoutChildCannotBeGrouped()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.select(byId("r1"));
+        QString why;
+        QVERIFY(!m_win->canGroup(&why));
+        QVERIFY(why.contains("row, column, or grid"));
+        QVERIFY(!m_win->aGroup->isEnabled());
+        QVERIFY(m_win->aGroup->toolTip().contains("row, column, or grid"));
+        s.setSelection({ byId("a"), byId("r1") });
+        QVERIFY(!m_win->canGroup(&why));
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->aGroup->trigger();                                   // dimmed, so nothing happens
+        m_win->groupSelection();                                     // and calling it says so, and changes nothing
+        QCOMPARE(m_win->m_doc->undo()->index(), steps);
+        // Elements of different containers.
+        s.setSelection({ byId("a"), byId("r1") });
+        loadForProperties("<mgui><panel id='p' x='0' y='0' w='100' h='100'><button id='in' x='5' y='5'>I</button></panel><button id='out' x='120' y='5'>O</button></mgui>");
+        s.setSelection({ byId("in"), byId("out") });
+        QVERIFY(!m_win->canGroup(&why));
+        QVERIFY(why.contains("same container"));
+    }
+
+    // A percent stays a percent, of the group now. A position of 50% of a 200 px screen is 100 px, and in a group 120 px wide at 40 it
+    // is 50 of 120: 41%, which is 49, so the child can move by a pixel, and the status bar says so. Where it fits exactly, nothing moves.
+    void aPercentChildStaysAPercentInAGroup()
+    {
+        loadForProperties("<mgui><panel id='p' x='0' y='0' w='200' h='100'>"
+                          "<button id='a' x='50%' y='10' w='40' h='20'>A</button><button id='b' x='150' y='10' w='40' h='20'>B</button></panel></mgui>");
+        auto &s = m_win->m_session;
+        m_win->m_canvas->renderNow();
+        const QRect a = m_win->m_canvas->rectOf(byId("a"));
+        s.setSelection({ byId("a"), byId("b") });
+        m_win->aGroup->trigger();
+        QVERIFY(byId("a")->attr("x").endsWith('%'));                 // never turned into pixels
+        QVERIFY(byId("a")->attr("y") == "0");
+        m_win->m_canvas->renderNow();
+        QCOMPARE(m_win->m_canvas->rectOf(byId("a")).y(), a.y());
+        QVERIFY(std::abs(m_win->m_canvas->rectOf(byId("a")).x() - a.x()) <= 1);
+        // The same through Ungroup: back in the panel, a percent of the panel.
+        m_win->aUngroup->trigger();
+        QVERIFY(!byId("group1"));
+        QVERIFY(byId("a")->attr("x").endsWith('%'));
+        m_win->m_canvas->renderNow();
+        QVERIFY(std::abs(m_win->m_canvas->rectOf(byId("a")).x() - a.x()) <= 1);
+    }
+
+    // Ungroup puts the children back where they are on the screen, in the order they had, and takes the panel away. A group that has
+    // a class, a name that you chose, or a handler asks first.
+    void ungroupPutsTheElementsBack()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        auto abs = [&](const char *id) { m_win->m_canvas->renderNow(); return m_win->m_canvas->rectOf(byId(id)); };
+        const QRect a = abs("a"), b = abs("b");
+        s.setSelection({ byId("a"), byId("b") });
+        m_win->aGroup->trigger();
+        QVERIFY(m_win->aUngroup->isEnabled());
+        s.select(byId("a"));                                          // not a group
+        QVERIFY(!m_win->aUngroup->isEnabled());
+        QVERIFY(m_win->aUngroup->toolTip().contains("Select a group"));
+        s.select(byId("group1"));
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->aUngroup->trigger();
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        QCOMPARE(m_asked, 0);                                         // a name that Studio gave: no question
+        QVERIFY(!byId("group1"));
+        QCOMPARE(byId("a")->parent, m_win->m_doc->root());
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(abs("a"), a);
+        QCOMPARE(abs("b"), b);
+        QCOMPARE(s.selection().size(), 2);
+        m_win->m_doc->undo()->undo();
+        QVERIFY(byId("group1"));
+        // A group with a class asks. Keep: the panel stays and is empty. Remove: it goes.
+        s.select(byId("group1"));
+        m_win->m_doc->setAttr(byId("group1"), "class", "tools");
+        answer({ QMessageBox::No });
+        m_win->aUngroup->trigger();
+        QCOMPARE(m_asked, 1);
+        QVERIFY(byId("group1") && byId("group1")->children.isEmpty());
+        QCOMPARE(abs("a"), a);
+        m_win->m_doc->undo()->undo();
+        s.select(byId("group1"));
+        answer({ QMessageBox::Cancel });
+        m_win->aUngroup->trigger();
+        QVERIFY(byId("group1") && byId("a")->parent == byId("group1"));       // nothing changed
+        answer({ QMessageBox::Yes });
+        s.select(byId("group1"));
+        m_win->aUngroup->trigger();
+        QVERIFY(!byId("group1"));
+        QCOMPARE(abs("b"), b);
+    }
+
+    // The group of the export: a panel with no box, as the code that the exporter writes calls it, behind MG_CFG_PANEL_NONE, and config.h
+    // turns the switch on only when a screen has a group.
+    void theExportTurnsTheBoxOffBehindTheSwitch()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("g.mguiproj"), "g");
+        QFile f(p.resolve("main.xml"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mgui><panel id='group1' x='0' y='0' w='100' h='50' bg='none'><button id='b'>B</button></panel></mgui>");
+        f.close();
+        p.screens << "main.xml";
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        StaticExportOptions o;
+        StaticExportReport r = StaticExporter::run(p, o);
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join("; ")));
+        QFile c(QDir(r.outputDir).filePath("ui.c"));
+        QVERIFY(c.open(QIODevice::ReadOnly));
+        const QString code = QString::fromUtf8(c.readAll());
+        const int at = code.indexOf("mg_panel_set_box(");
+        QVERIFY(at > 0);
+        QVERIFY(code.lastIndexOf("#if MG_CFG_PANEL_NONE", at) > code.lastIndexOf("#endif", at));      // inside its own switch
+        QVERIFY(!code.contains("mg_panel_set_color"));                                                // "none" is not a color
+        QFile h(QDir(r.outputDir).filePath("config.h"));
+        QVERIFY(h.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(h.readAll()).contains("#define MG_CFG_PANEL_NONE 1"));
+    }
+
     // A row whose values differ is blank and says "(mixed)", so that the box can't be read as one value. Typing a value sets all.
     void aMixedRowIsBlankAndTypingSetsAll()
     {

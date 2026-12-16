@@ -409,9 +409,15 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         l->addWidget(swatch);
         // Text that isn't a color stays in the box, with a red border and a hint, until you fix it or clear it.
         // The element keeps its last good value meanwhile.
-        connect(edit, &QLineEdit::textEdited, this, [this, def, edit](const QString &t) {
+        // A panel can have the background "none", which draws no box, and this is how a group is made.
+        auto isNone = [this, def](const QString &v) {
+            if (def.name != QLatin1String("bg") || v != QLatin1String("none")) return false;
+            for (const Node *n : m_session->selection()) if (n->tag != QLatin1String("panel")) return false;
+            return true;
+        };
+        connect(edit, &QLineEdit::textEdited, this, [this, def, edit, isNone](const QString &t) {
             const QString v = t.trimmed();
-            const bool bad = !v.isEmpty() && !QColor::isValidColorName(v);
+            const bool bad = !v.isEmpty() && !QColor::isValidColorName(v) && !isNone(v);
             edit->setProperty("invalid", bad);
             edit->setStyleSheet(bad ? QStringLiteral("QLineEdit { border: 1px solid #d9534f; }") : QString());
             edit->setToolTip(bad ? tr("“%1” isn't a color. Use a name such as red, or #rrggbb.").arg(v) : QString());
@@ -427,7 +433,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
             const QString v = current(def);
             QSignalBlocker b(edit);
             if (!edit->hasFocus() && !edit->property("invalid").toBool()) edit->setText(v);
-            const QColor c = QColor::isValidColorName(v) ? QColor(v) : QColor();
+            const QColor c = QColor::isValidColorName(v) ? QColor(v) : QColor();           // "none" has no color, and the swatch is dashed
             swatch->setStyleSheet(c.isValid() ? QStringLiteral("QToolButton { background: %1; border: 1px solid %2; }")
                                                     .arg(c.name(), Theme::colors().border.name())
                                               : QStringLiteral("QToolButton { background: transparent; border: 1px dashed %1; }")

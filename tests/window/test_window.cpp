@@ -1227,6 +1227,49 @@ private slots:
         QVERIFY(m_win->m_canvas->snapEnabled());
     }
 
+    void theGridSnapsWhileItShowsAndNotWhenItDoesNot()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><button id='a' x='10' y='10' w='60' h='30'>A</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->setSnapEnabled(true);
+        cv->setZoom(2);
+        cv->setGridSize(8);
+        cv->setGridShown(false);
+        dragStart("a", 13, 11);                                  // the corner would be at 23, 21
+        QVERIFY(cv->m_guides.isEmpty());
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("23"));            // no grid, no snap: the screen has nothing else to snap to
+        m_win->m_doc->undo()->undo();
+        cv->setGridShown(true);
+        QVERIFY(!cv->grab().isNull());                            // the dots paint
+        dragStart("a", 13, 11);
+        bool onGrid = false;
+        for (const Arrange::Guide &g : cv->m_guides) onGrid = onGrid || g.grid;
+        QVERIFY(onGrid);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("24"));            // the nearest multiple of 8
+        QCOMPARE(byId("a")->attr("y"), QString("24"));
+        m_win->m_doc->undo()->undo();
+        cv->setGridSize(10);
+        dragStart("a", 13, 11);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("20"));
+        QCOMPARE(byId("a")->attr("y"), QString("20"));
+        // The actions and the settings keep to the canvas.
+        m_win->aGrid->setChecked(false);
+        m_win->aGrid->setChecked(true);
+        QVERIFY(cv->gridShown());
+        m_win->aGrid->setChecked(false);
+        QVERIFY(!cv->gridShown());
+        m_win->m_gridSizeActions[3]->trigger();                    // 16
+        QCOMPARE(cv->gridSize(), 16);
+        QCOMPARE(QSettings().value("canvas/gridSize").toInt(), 16);
+        m_win->m_gridSizeActions[1]->trigger();
+        QCOMPARE(cv->gridSize(), 8);
+    }
+
     void resizingSnapsTheEdgeThatMoves()
     {
         snapSetUp(2);

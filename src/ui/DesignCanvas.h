@@ -28,6 +28,12 @@ public:
     // Holding Alt while you drag turns it off for that drag. It is on at the start, and the choice is saved in the settings.
     bool snapEnabled() const { return m_snap; }
     void setSnapEnabled(bool on);
+    // The grid: dots over the screen, and a snap target while it shows. Its lines count from the top left of the parent of the
+    // selected element (the screen when nothing is selected). It is drawn over the canvas and is not in the export.
+    bool gridShown() const { return m_gridOn; }
+    int gridSize() const { return m_gridSize; }
+    void setGridShown(bool on);
+    void setGridSize(int size);
     // Presses on an element and moves it by `dx` and `dy` design pixels, and leaves the button down, so that a picture can show the
     // guides. For pictures only: the next release drops it.
     void demoDrag(const Node *node, int dx, int dy);
@@ -42,6 +48,8 @@ public:
 signals:
     // The snapping was turned on or off.
     void snapChanged(bool on);
+    // The grid was shown or hidden, or got another size.
+    void gridChanged();
     // The scale changed.
     void zoomChanged(int zoom);
     // The pointer moved over the screen, to `device` in device pixels, or left it (`inside` is false).
@@ -137,6 +145,10 @@ private:
     QList<Node *> m_bandBase;           // what stays selected when Shift or Ctrl is held
     void finishBand(bool commit);
     bool m_snap = true;
+    bool m_gridOn = false;
+    int m_gridSize = 8;
+    QPoint gridOrigin() const;           // in device pixels
+    void paintGrid(QPainter &p);
     Qt::KeyboardModifiers m_mods;        // the keys of the last mouse event, for Alt and Shift while dragging
     QList<Arrange::Guide> m_guides;      // the lines that the last snap used, and the distances. They show while a drag lasts.
     QList<Arrange::Gap> m_gaps;

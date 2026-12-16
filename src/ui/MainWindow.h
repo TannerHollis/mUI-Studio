@@ -46,6 +46,7 @@ public:
     // For pictures: moves the element by `dx` and `dy` and holds the button down, and sets the zoom.
     void demoDrag(const QString &id, int dx, int dy);
     void setZoomForPicture(int zoom);
+    void showGridForPicture(int size);                // without saving it
     void showScript();                                // shows the script dock
     // Builds the fonts and images of the project into `.bin` files, and writes `assets.h` (F7).
     void buildResources();
@@ -154,7 +155,8 @@ private:
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
     QToolBar *m_arrangeBar = nullptr;
-    QAction *aSnap = nullptr;
+    QAction *aSnap = nullptr, *aGrid = nullptr;
+    QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

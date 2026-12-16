@@ -231,6 +231,33 @@ void MainWindow::createActions()
         if (m_canvas) m_canvas->setSnapEnabled(on);
     });
 
+    aGrid = act(tr("Show &Grid"), QKeySequence(Qt::CTRL | Qt::Key_Apostrophe));
+    aGrid->setCheckable(true);
+    aGrid->setToolTip(tr("Show Grid (%1)\nDots every few pixels over the screen. While they show, a moved or resized element also snaps to them. They are not in the export.")
+                          .arg(aGrid->shortcut().toString(QKeySequence::NativeText)));
+    aGrid->setChecked(QSettings().value("canvas/grid", false).toBool());
+    connect(aGrid, &QAction::toggled, this, [this](bool on) {
+        QSettings().setValue("canvas/grid", on);
+        if (m_canvas) m_canvas->setGridShown(on);
+    });
+    {
+        auto *sizes = new QActionGroup(this);
+        const int saved = QSettings().value("canvas/gridSize", 8).toInt();
+        for (int s : { 4, 8, 10, 16, 32 }) {
+            QAction *a = act(tr("%1 pixels").arg(s));
+            a->setCheckable(true);
+            a->setData(s);
+            a->setChecked(s == saved);
+            sizes->addAction(a);
+            m_gridSizeActions << a;
+            connect(a, &QAction::triggered, this, [this, s] {
+                QSettings().setValue("canvas/gridSize", s);
+                if (m_canvas) m_canvas->setGridSize(s);
+            });
+        }
+        if (!sizes->checkedAction()) m_gridSizeActions[1]->setChecked(true);
+    }
+
     // Arrange. Every command works on absolute rectangles, so a selection that spans several parents lines up on the screen.
     using namespace Arrange;
     const auto ctrlAlt = [](int key) { return QKeySequence(Qt::CTRL | Qt::ALT | key); };
@@ -350,6 +377,8 @@ void MainWindow::createMenus()
     QMenu *view = menuBar()->addMenu(tr("&View"));
     m_viewMenu = view;
     view->addAction(aSnap);
+    view->addAction(aGrid);
+    view->addMenu(tr("Grid &Size"))->addActions(m_gridSizeActions);
     view->addSeparator();
     view->addActions({ aZoomIn, aZoomOut, aZoom100, aFit });
     view->addSeparator();
@@ -1349,3 +1378,9 @@ void MainWindow::showScript()
 }
 
 void MainWindow::setZoomForPicture(int zoom) { m_canvas->setZoom(zoom); }
+
+void MainWindow::showGridForPicture(int size)
+{
+    m_canvas->setGridSize(size);
+    m_canvas->setGridShown(true);
+}

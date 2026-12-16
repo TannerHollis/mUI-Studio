@@ -24,6 +24,8 @@ const int kZoomSteps[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
 DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
 {
     m_snap = QSettings().value("canvas/snap", true).toBool();
+    m_gridOn = QSettings().value("canvas/grid", false).toBool();
+    m_gridSize = std::clamp(QSettings().value("canvas/gridSize", 8).toInt(), 2, 128);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);
@@ -184,6 +186,7 @@ void DesignCanvas::paintEvent(QPaintEvent *)
     p.drawRect(dev.adjusted(-1, -1, 0, 0));
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(dev, m_render.image);
+    if (m_gridOn) paintGrid(p);
 
     Document *doc = m_session->doc();
     Node *sel = m_session->selected();
@@ -436,6 +439,7 @@ void DesignCanvas::updateDrag(const QPoint &wp)
         for (const Node *s : node->parent->children)
             if (s->isElement() && !m_session->isSelected(s) && s != node && rectOf(s).isValid()) targets.siblings << rectOf(s);
         targets.parent = pAbs;
+        targets.grid = m_gridOn ? m_gridSize : 0;
     }
     const int threshold = Arrange::thresholdFor(m_zoom);
     QPoint eff = delta;
@@ -584,6 +588,50 @@ void DesignCanvas::demoDrag(const Node *node, int dx, int dy)
         mouseMoveEvent(&move);
     }
     repaint();
+}
+
+void DesignCanvas::setGridShown(bool on)
+{
+    if (on == m_gridOn) return;
+    m_gridOn = on;
+    update();
+    emit gridChanged();
+}
+
+void DesignCanvas::setGridSize(int size)
+{
+    size = std::clamp(size, 2, 128);
+    if (size == m_gridSize) return;
+    m_gridSize = size;
+    update();
+    emit gridChanged();
+}
+
+QPoint DesignCanvas::gridOrigin() const
+{
+    const Node *sel = m_session->selected();
+    if (sel && sel->parent) return rectOf(sel->parent).topLeft();
+    return QPoint(0, 0);
+}
+
+// A dot at every crossing of the grid. When the dots would be closer than 5 screen pixels they would only be noise, so the
+// grid draws every second one, or every fourth, until they are not.
+void DesignCanvas::paintGrid(QPainter &p)
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    int step = m_gridSize;
+    while (step * m_zoom < 5) step *= 2;
+    const QPoint o = gridOrigin();
+    QColor dot = Theme::colors().textDim;
+    dot.setAlpha(120);
+    p.setPen(dot);
+    // The first crossing at or after the left and top edge of the screen.
+    const int x0 = o.x() % step, y0 = o.y() % step;
+    for (int y = y0; y <= d.height; y += step)
+        for (int x = x0; x <= d.width; x += step) {
+            const QPoint w = origin() + QPoint(x * m_zoom, y * m_zoom);
+            p.drawPoint(w);
+        }
 }
 
 void DesignCanvas::setSnapEnabled(bool on)

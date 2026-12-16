@@ -33,6 +33,8 @@ int main(int argc, char **argv)
     parser.addOption(drag);
     QCommandLineOption zoom("zoom", "Set the canvas zoom, such as 2. For pictures.", "n");
     parser.addOption(zoom);
+    QCommandLineOption grid("grid", "Show the grid for this run, with this size in pixels. For pictures.", "size");
+    parser.addOption(grid);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -69,6 +71,7 @@ int main(int argc, char **argv)
             w.demoDrag(d[0], d[1].toInt(), d[2].toInt());
         });
     }
+    if (parser.isSet(grid)) w.showGridForPicture(parser.value(grid).toInt());
     if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {

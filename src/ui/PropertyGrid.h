@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QLabel>
+#include <QSet>
 #include <QTreeWidget>
 #include <QWidget>
 #include <functional>
@@ -17,8 +18,12 @@ public:
     // Shows the properties of the element that `session` has selected, and follows its selection and its edits.
     explicit PropertyGrid(Session *session, QWidget *parent = nullptr);
 
+    // Closes these groups for this run only. The settings stay as they are. It is for pictures.
+    void collapseGroupsForThisRun(const QStringList &names);
+
 protected:
     void changeEvent(QEvent *e) override;
+    bool eventFilter(QObject *watched, QEvent *e) override;
 
 private:
     struct Row {
@@ -29,6 +34,11 @@ private:
     };
 
     void rebuild();
+    void selectionChanged();
+    void groupToggled(QTreeWidgetItem *item);
+    void updateHeader(QTreeWidgetItem *category);
+    void setAllGroups(bool open);
+    static QStringList collapsedGroups();
     void refreshValues();
     void write(const PropDef &def, const std::optional<QString> &value);
     void addRow(QTreeWidgetItem *category, const PropDef &def);
@@ -44,4 +54,6 @@ private:
     QTreeWidget *m_tree;
     QList<Row> m_rows;
     bool m_updating = false;
+    QString m_shape;                    // the tag and the parent tag that the rows are for
+    QSet<QString> m_collapsed;          // the names of the groups that are closed, kept in the settings
 };

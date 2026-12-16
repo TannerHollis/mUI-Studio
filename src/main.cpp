@@ -27,6 +27,8 @@ int main(int argc, char **argv)
     QCommandLineOption script("script", "Show the script editor.");
     QCommandLineOption grabPane("grab-pane", "With --grab, save only the pane with this object name, such as properties.", "name");
     parser.addOption(grabPane);
+    QCommandLineOption collapse("collapse", "Close these property groups for this run, such as Layout,Appearance. For pictures.", "names");
+    parser.addOption(collapse);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -54,6 +56,7 @@ int main(int argc, char **argv)
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));
     for (const QString &s : parser.values(screen)) w.openScreen(s);
     if (parser.isSet(select)) w.selectElement(parser.value(select));
+    if (parser.isSet(collapse)) w.collapsePropertyGroups(parser.value(collapse).split(','));
     if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {

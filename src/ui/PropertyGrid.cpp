@@ -1,6 +1,9 @@
 #include "ui/PropertyGrid.h"
 
 #include <QApplication>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QSettings>
 #include <algorithm>
 #include <QCheckBox>
 #include <QCompleter>
@@ -23,6 +26,8 @@
 namespace {
 const QString kTextRow = QStringLiteral("#text");
 constexpr int kMinRowHeight = 22;
+const char *const kCollapsedKey = "properties/collapsedGroups";
+constexpr int kGroupName = Qt::UserRole;      // the group's name on its header item
 }
 
 PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
@@ -42,12 +47,15 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_tree->setHeaderHidden(true);
     m_tree->setIndentation(0);
     m_tree->setRootIsDecorated(false);
-    m_tree->setSelectionMode(QAbstractItemView::NoSelection);
+    m_tree->setSelectionMode(QAbstractItemView::SingleSelection);      // only a group header can be the current item, and it shows the focus
+    m_tree->setExpandsOnDoubleClick(false);                          // one click toggles a group, and two would toggle it back
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_tree->installEventFilter(this);
     m_tree->setUniformRowHeights(false);
     m_tree->header()->setStretchLastSection(true);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_tree->setColumnWidth(0, 112);
-    m_tree->setFocusPolicy(Qt::NoFocus);
+    m_tree->setFocusPolicy(Qt::StrongFocus);
     // The theme pads every tree item. An editor fills its item, so the padding would cut the editor short.
     m_tree->setStyleSheet("QTreeWidget::item { padding: 0; }");
     layout->addWidget(m_tree, 1);
@@ -59,7 +67,19 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_help->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     layout->addWidget(m_help);
 
-    connect(session, &Session::selectionChanged, this, &PropertyGrid::rebuild);
+    for (const QString &g : collapsedGroups()) m_collapsed.insert(g);
+    connect(m_tree, &QTreeWidget::itemClicked, this, [](QTreeWidgetItem *item) {
+        if (!item->parent()) item->setExpanded(!item->isExpanded());
+    });
+    connect(m_tree, &QTreeWidget::itemExpanded, this, &PropertyGrid::groupToggled);
+    connect(m_tree, &QTreeWidget::itemCollapsed, this, &PropertyGrid::groupToggled);
+    connect(m_tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QMenu menu(this);
+        menu.addAction(tr("Collapse all"), this, [this] { setAllGroups(false); });
+        menu.addAction(tr("Expand all"), this, [this] { setAllGroups(true); });
+        menu.exec(m_tree->viewport()->mapToGlobal(pos));
+    });
+    connect(session, &Session::selectionChanged, this, &PropertyGrid::selectionChanged);
     connect(session->project(), &Project::changed, this, &PropertyGrid::rebuild);
     connect(session, &Session::structureChanged, this, &PropertyGrid::rebuild);
     connect(session, &Session::attrChanged, this, [this](Node *n, const QString &name) {
@@ -296,6 +316,7 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     row.def = def;
     row.item = new QTreeWidgetItem(category, { def.label });
     row.item->setToolTip(0, def.help);
+    row.item->setFlags(Qt::ItemIsEnabled);
     row.editor = makeEditor(row);
     QWidget *cell = new QWidget;
     auto *l = new QHBoxLayout(cell);
@@ -313,9 +334,88 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     m_rows.append(row);
 }
 
+void PropertyGrid::collapseGroupsForThisRun(const QStringList &names)
+{
+    m_collapsed = QSet<QString>(names.begin(), names.end());
+    rebuild();
+}
+
+QStringList PropertyGrid::collapsedGroups()
+{
+    return QSettings().value(kCollapsedKey).toStringList();
+}
+
+// The chevron shows the state, and a closed group shows how many of its values you have set, so a change
+// doesn't hide in it.
+void PropertyGrid::updateHeader(QTreeWidgetItem *category)
+{
+    int set = 0;
+    for (const Row &r : std::as_const(m_rows))
+        if (r.item->parent() == category && isSet(r.def)) ++set;
+    const QString name = category->data(0, kGroupName).toString();
+    const bool open = category->isExpanded();
+    category->setText(0, QStringLiteral("%1 %2").arg(open ? QStringLiteral("\u25BE") : QStringLiteral("\u25B8"), name.toUpper()) +
+                             (!open && set > 0 ? QStringLiteral("  (%1)").arg(set) : QString()));
+    category->setToolTip(0, open ? tr("Click to close the group.") : tr("Click to open the group. %n value(s) set.", nullptr, set));
+}
+
+void PropertyGrid::groupToggled(QTreeWidgetItem *item)
+{
+    if (item->parent()) return;
+    const QString name = item->data(0, kGroupName).toString();
+    if (!m_updating) {
+        if (item->isExpanded()) m_collapsed.remove(name);
+        else m_collapsed.insert(name);
+        QSettings().setValue(kCollapsedKey, QStringList(m_collapsed.begin(), m_collapsed.end()));
+    }
+    updateHeader(item);
+}
+
+void PropertyGrid::setAllGroups(bool open)
+{
+    for (int k = 0; k < m_tree->topLevelItemCount(); ++k) m_tree->topLevelItem(k)->setExpanded(open);
+}
+
+// Space and Enter toggle the group that has the focus, Right opens it, and Left closes it.
+bool PropertyGrid::eventFilter(QObject *watched, QEvent *e)
+{
+    if (watched == m_tree && e->type() == QEvent::KeyPress) {
+        QTreeWidgetItem *item = m_tree->currentItem();
+        if (item && !item->parent()) {
+            switch (static_cast<QKeyEvent *>(e)->key()) {
+            case Qt::Key_Space:
+            case Qt::Key_Return:
+            case Qt::Key_Enter: item->setExpanded(!item->isExpanded()); return true;
+            case Qt::Key_Right: item->setExpanded(true); return true;
+            case Qt::Key_Left: item->setExpanded(false); return true;
+            default: break;
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, e);
+}
+
+// Another element of the same kind has the same rows, so only the values change. The panel keeps its scroll position and
+// its focus.
+void PropertyGrid::selectionChanged()
+{
+    Node *n = m_session->selected();
+    const QString shape = n ? n->tag + QLatin1Char('/') + (n->parent ? n->parent->tag : QString()) : QString();
+    if (n && shape == m_shape && !m_rows.isEmpty()) {
+        refreshValues();
+        showHelp(nullptr);
+        return;
+    }
+    rebuild();
+}
+
 void PropertyGrid::rebuild()
 {
     m_updating = true;
+    {
+        Node *sel = m_session->selected();
+        m_shape = sel ? sel->tag + QLatin1Char('/') + (sel->parent ? sel->parent->tag : QString()) : QString();
+    }
     m_tree->clear();
     m_rows.clear();
     Node *n = m_session->selected();
@@ -352,17 +452,18 @@ void PropertyGrid::rebuild()
             if (p.category != cat) continue;
             if (!parent) {
                 parent = new QTreeWidgetItem(m_tree, { cat.toUpper() });
+                parent->setData(0, kGroupName, cat);
                 QFont f = parent->font(0);
                 f.setPointSizeF(8);
                 f.setBold(true);
                 parent->setFont(0, f);
                 parent->setFirstColumnSpanned(true);
                 parent->setForeground(0, Theme::colors().textDim);
-                parent->setFlags(Qt::ItemIsEnabled);
+                parent->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
             }
             addRow(parent, p);
         }
-        if (parent) parent->setExpanded(true);
+        if (parent) parent->setExpanded(!m_collapsed.contains(cat));
     }
     m_updating = false;
     refreshValues();
@@ -380,6 +481,7 @@ void PropertyGrid::refreshValues()
         r.item->setFont(0, f);
         r.item->setForeground(0, isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
     }
+    for (int k = 0; k < m_tree->topLevelItemCount(); ++k) updateHeader(m_tree->topLevelItem(k));
     if (Node *n = m_session->selected()) {
         const QString id = n->attr("id");
         const TagDef *tag = Schema::find(n->tag);

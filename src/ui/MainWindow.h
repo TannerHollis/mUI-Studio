@@ -38,7 +38,9 @@ public:
     // Opens a `.mguiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
-    void selectElement(const QString &id);           // selects the element with this id in the shown screen
+    void selectElement(const QString &id);
+    // Closes these property groups for this run only, for pictures.
+    void collapsePropertyGroups(const QStringList &names);           // selects the element with this id in the shown screen
     void showScript();                                // shows the script dock
     // Builds the fonts and images of the project into `.bin` files, and writes `assets.h` (F7).
     void buildResources();

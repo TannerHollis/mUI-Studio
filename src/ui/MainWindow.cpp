@@ -1180,6 +1180,11 @@ void MainWindow::exportCCode()
     statusBar()->showMessage(rep.ok ? tr("C code exported") : tr("Export failed"), 6000);
 }
 
+void MainWindow::collapsePropertyGroups(const QStringList &names)
+{
+    m_props->collapseGroupsForThisRun(names);
+}
+
 void MainWindow::selectElement(const QString &id)
 {
     std::function<Node *(Node *)> walk = [&](Node *n) -> Node * {

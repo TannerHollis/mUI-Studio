@@ -55,6 +55,7 @@
 #include "ui/DesignCanvas.h"
 #include "ui/ProjectDialogs.h"
 #include "ui/MainWindow.h"
+#include "ui/PropertyGrid.h"
 #include "ui/ScriptAssist.h"
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptFindBar.h"
@@ -1130,6 +1131,62 @@ private slots:
         QTest::keyClicks(edit, "red");
         QVERIFY(!edit->property("invalid").toBool());
         QCOMPARE(byId("p")->attr("bg"), QString("red"));
+    }
+
+    // The header item of a property group, by its name.
+    static QTreeWidgetItem *groupHeader(QTreeWidget *tree, const QString &name)
+    {
+        for (int k = 0; k < tree->topLevelItemCount(); ++k)
+            if (tree->topLevelItem(k)->data(0, Qt::UserRole).toString() == name) return tree->topLevelItem(k);
+        return nullptr;
+    }
+
+    // A click on a group's header opens or closes it. The state is for the group's name, so it holds for the next element
+    // of the same kind, without a rebuild (which would reset the scroll position and the focus), and for a new grid, such
+    // as the one after a restart. A closed group shows how many of its values are set.
+    void aGroupCollapsesAndStaysCollapsed()
+    {
+        QSettings().remove("properties/collapsedGroups");
+        loadForProperties("<mgui><button id='a' bg='red'>x</button><button id='b'>y</button></mgui>");
+        m_win->m_session.select(byId("a"));
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QTreeWidgetItem *head = groupHeader(tree, "Appearance");
+        QVERIFY(head);
+        QVERIFY(head->isExpanded());
+        QVERIFY(!head->text(0).contains("("));
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(head).center());
+        QVERIFY(!head->isExpanded());
+        QVERIFY2(head->text(0).contains("(1)"), qPrintable(head->text(0)));     // the background of "a" is set
+
+        m_win->m_session.select(byId("b"));
+        QCOMPARE(groupHeader(tree, "Appearance"), head);                           // the same item: no rebuild
+        QVERIFY(!head->isExpanded());
+        QVERIFY(!head->text(0).contains("("));                                     // "b" sets nothing there
+        QVERIFY(groupHeader(tree, "Layout")->isExpanded());                        // the other groups are as they were
+
+        PropertyGrid later(&m_win->m_session);                                     // what a restart builds
+        QVERIFY(!groupHeader(later.findChild<QTreeWidget *>("propertyTree"), "Appearance")->isExpanded());
+        QVERIFY(groupHeader(later.findChild<QTreeWidget *>("propertyTree"), "Layout")->isExpanded());
+
+        // The keyboard: Space and Enter toggle, Right opens, Left closes.
+        tree->setCurrentItem(head);
+        QTest::keyClick(tree, Qt::Key_Space);
+        QVERIFY(head->isExpanded());
+        QTest::keyClick(tree, Qt::Key_Return);
+        QVERIFY(!head->isExpanded());
+        QTest::keyClick(tree, Qt::Key_Right);
+        QVERIFY(head->isExpanded());
+        QTest::keyClick(tree, Qt::Key_Left);
+        QVERIFY(!head->isExpanded());
+
+        // A different kind of element has other rows, and the group is still closed.
+        loadForProperties("<mgui><slider id='s'/></mgui>");
+        m_win->m_session.select(byId("s"));
+        QVERIFY(!groupHeader(tree, "Appearance")->isExpanded());
+
+        head = groupHeader(tree, "Appearance");
+        head->setExpanded(true);                                                   // leave the setting as it was
+        QVERIFY(QSettings().value("properties/collapsedGroups").toStringList().isEmpty());
     }
 
     // An editor in the property grid is never shorter than its own minimum height, so no text, border, or

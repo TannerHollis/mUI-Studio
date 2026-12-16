@@ -60,6 +60,9 @@ public:
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
     void selectElement(const QString &id);
+    bool runCommand(const QString &text);            // for pictures: triggers the enabled command with this text
+    QDialog *stepDialog();                           // the Step and Repeat box. The caller runs it and deletes it.
+    void stepAndRepeatForPicture(int count, int dx, int dy) { stepAndRepeat(count, dx, dy); }
     // Closes these property groups for this run only, for pictures.
     void collapsePropertyGroups(const QStringList &names);           // selects the element with this id in the shown screen
     // For pictures: moves the element by `dx` and `dy` and holds the button down, and sets the zoom.

@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDialog>
 #include <QLineEdit>
 #include <QMenu>
 #include <QSettings>
@@ -42,6 +43,10 @@ int main(int argc, char **argv)
     parser.addOption(recent);
     QCommandLineOption search("search", "Type this in the search box of the property panel. For pictures.", "text");
     parser.addOption(search);
+    QCommandLineOption doCmd("do", "Run the command with this text, such as \"Center in Parent\", after the selection. For pictures.", "text");
+    parser.addOption(doCmd);
+    QCommandLineOption step("step", "Run Step and Repeat with these values. For pictures.", "count,dx,dy");
+    parser.addOption(step);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -78,6 +83,11 @@ int main(int argc, char **argv)
     if (parser.isSet(select)) w.selectElement(parser.value(select));
     if (parser.isSet(search))
         if (auto *box = w.findChild<QLineEdit *>("propertySearch")) box->setText(parser.value(search));
+    if (parser.isSet(doCmd)) w.runCommand(parser.value(doCmd));
+    if (parser.isSet(step)) {
+        const QStringList v = parser.value(step).split(',');
+        if (v.size() == 3) w.stepAndRepeatForPicture(v[0].toInt(), v[1].toInt(), v[2].toInt());
+    }
     if (parser.isSet(collapse)) w.collapsePropertyGroups(parser.value(collapse).split(','));
     if (parser.isSet(drag)) {
         const QStringList d = parser.value(drag).split(',');
@@ -94,6 +104,12 @@ int main(int argc, char **argv)
         const QString path = parser.value(grab);
         QTimer::singleShot(900, &w, [&w, path, &app, &parser, &grabPane] {
             QWidget *pane = parser.isSet(grabPane) ? w.findChild<QWidget *>(parser.value(grabPane)) : nullptr;
+            if (parser.isSet(grabPane) && parser.value(grabPane) == QLatin1String("stepDialog")) {
+                QDialog *d = w.stepDialog();
+                d->show();
+                QTimer::singleShot(400, &w, [d, path, &app] { d->grab().save(path); app.quit(); });
+                return;
+            }
             if (auto *menu = qobject_cast<QMenu *>(pane)) {         // a menu has to be open to have a picture
                 menu->popup(w.mapToGlobal(QPoint(60, 40)));
                 QTimer::singleShot(400, &w, [menu, path, &app] { menu->grab().save(path); app.quit(); });

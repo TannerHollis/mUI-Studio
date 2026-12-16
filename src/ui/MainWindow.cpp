@@ -350,24 +350,14 @@ void MainWindow::createActions()
     aStepRepeat->setToolTip(tr("Step and Repeat (%1)\nCopy the selection a number of times, each copy a step further than the one before.").arg(aStepRepeat->shortcut().toString(QKeySequence::NativeText)));
     aStepRepeat->setEnabled(false);
     connect(aStepRepeat, &QAction::triggered, this, [this] {
-        QDialog d(this);
-        d.setWindowTitle(tr("Step and Repeat"));
-        auto *form = new QFormLayout(&d);
-        auto spin = [&](int v, int lo, int hi) { auto *s = new QSpinBox; s->setRange(lo, hi); s->setValue(v); return s; };
-        QSpinBox *count = spin(3, 1, 99), *dx = spin(m_lastStepDx, -4096, 4096), *dy = spin(m_lastStepDy, -4096, 4096);
-        dx->setSuffix(tr(" px"));
-        dy->setSuffix(tr(" px"));
-        form->addRow(tr("Copies:"), count);
-        form->addRow(tr("Step across:"), dx);
-        form->addRow(tr("Step down:"), dy);
-        auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        form->addRow(box);
-        connect(box, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-        connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-        if (d.exec() != QDialog::Accepted) return;
-        m_lastStepDx = dx->value();
-        m_lastStepDy = dy->value();
-        stepAndRepeat(count->value(), dx->value(), dy->value());
+        QDialog *d = stepDialog();
+        const bool ok = d->exec() == QDialog::Accepted;
+        if (ok) {
+            m_lastStepDx = d->findChild<QSpinBox *>("stepDx")->value();
+            m_lastStepDy = d->findChild<QSpinBox *>("stepDy")->value();
+            stepAndRepeat(d->findChild<QSpinBox *>("stepCount")->value(), m_lastStepDx, m_lastStepDy);
+        }
+        delete d;
     });
 
     aZoomIn = act(tr("Zoom &In"), QKeySequence(Qt::CTRL | Qt::Key_Equal));
@@ -868,6 +858,41 @@ void MainWindow::writeRects(const QString &text, const QList<Node *> &set, const
     if (changed > 1) m_doc->undo()->endMacro();
 }
 
+
+// The box of Step and Repeat. The caller runs it and deletes it.
+QDialog *MainWindow::stepDialog()
+{
+    auto *d = new QDialog(this);
+    d->setObjectName("stepDialog");
+    d->setWindowTitle(tr("Step and Repeat"));
+    auto *form = new QFormLayout(d);
+    auto spin = [&](const char *name, int v, int lo, int hi) {
+        auto *s = new QSpinBox;
+        s->setObjectName(name);
+        s->setRange(lo, hi);
+        s->setValue(v);
+        return s;
+    };
+    QSpinBox *dx = spin("stepDx", m_lastStepDx, -4096, 4096), *dy = spin("stepDy", m_lastStepDy, -4096, 4096);
+    dx->setSuffix(tr(" px"));
+    dy->setSuffix(tr(" px"));
+    form->addRow(tr("Copies:"), spin("stepCount", 3, 1, 99));
+    form->addRow(tr("Step across:"), dx);
+    form->addRow(tr("Step down:"), dy);
+    auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(box);
+    connect(box, &QDialogButtonBox::accepted, d, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, d, &QDialog::reject);
+    return d;
+}
+
+// For pictures: runs a command by its text, such as "Center in Parent".
+bool MainWindow::runCommand(const QString &text)
+{
+    for (QAction *a : findChildren<QAction *>())
+        if (a->text().remove('&').remove(QStringLiteral("…")) == text && a->isEnabled()) { a->trigger(); return true; }
+    return false;
+}
 
 void MainWindow::arrangeInParent(const QString &text, const std::function<QRect(const QRect &, const QRect &)> &fn)
 {

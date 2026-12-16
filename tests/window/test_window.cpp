@@ -1261,6 +1261,52 @@ private slots:
         QCOMPARE(m_win->m_session.selected()->attr("x"), QString("50%"));
     }
 
+    // A dimmed command says in its tooltip what it needs, the Step and Repeat box starts from the last values, and every Arrange
+    // command is in the toolbar at the default window width (no extension button) and in the command palette's menus.
+    void dimmedArrangeCommandsSayWhyAndTheLastValuesAreKept()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.select(byId("a"));
+        QVERIFY(!m_win->m_distributeActions[0]->isEnabled());
+        QVERIFY(m_win->m_distributeActions[0]->toolTip().contains("three or more"));
+        QVERIFY(!m_win->m_sizeActions[0]->isEnabled());
+        QVERIFY(m_win->m_sizeActions[0]->toolTip().contains("two or more"));
+        QVERIFY(!m_win->m_gapActions[0]->isEnabled() && m_win->m_gapActions[0]->toolTip().contains("two or more"));
+        s.setSelection({ byId("a"), byId("b"), byId("c") });
+        QVERIFY(m_win->m_distributeActions[0]->isEnabled());
+        QVERIFY(!m_win->m_distributeActions[0]->toolTip().contains("Select three"));        // enabled: no reason
+        QVERIFY(m_win->m_distributeActions[0]->toolTip().contains("Distribute"));           // and the text stays
+        // A child of a row has no x and y, and the parent commands say so.
+        s.select(byId("r1"));
+        QVERIFY(!m_win->m_parentActions[0]->isEnabled());
+        QVERIFY(m_win->m_parentActions[0]->toolTip().contains("row, column, or grid"));
+        // The last step is kept.
+        QSettings().setValue("arrange/stepDx", 33);
+        QSettings().setValue("arrange/stepCount", 7);
+        QDialog *d = m_win->stepDialog();
+        QCOMPARE(d->findChild<QSpinBox *>("stepDx")->value(), 33);
+        QCOMPARE(d->findChild<QSpinBox *>("stepCount")->value(), 7);
+        delete d;
+        QSettings().remove("arrange");
+        // The toolbar has room for every command at the default size.
+        m_win->resize(1280, 800);
+        QApplication::processEvents();
+        auto *bar = m_win->findChild<QToolBar *>("arrange");
+        QVERIFY(bar);
+        QToolButton *ext = bar->findChild<QToolButton *>("qt_toolbar_ext_button");
+        QVERIFY(!ext || !ext->isVisible());
+        for (QAction *a : m_win->m_parentActions) QVERIFY(bar->actions().contains(a));
+        // Every Arrange command is in a menu, so the command palette lists it.
+        QMenu *menu = m_win->findChild<QMenu *>("arrangeMenu");
+        QVERIFY(menu);
+        QStringList names;
+        std::function<void(QMenu *)> walk = [&](QMenu *m) { for (QAction *a : m->actions()) { if (a->menu()) walk(a->menu()); else names << a->text().remove('&'); } };
+        walk(menu);
+        for (const char *want : { "Center in Parent", "Fill Parent", "Align Left", "Distribute Horizontally", "Same Size", "Step and Repeat…" })
+            QVERIFY2(names.contains(want), want);
+    }
+
     void theParentToolsWriteNumbersAsOneUndoStep()
     {
         loadForProperties("<mgui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"

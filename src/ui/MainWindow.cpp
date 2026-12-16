@@ -348,7 +348,8 @@ void MainWindow::createActions()
         m_gapActions[i]->setEnabled(false);
         connect(m_gapActions[i], &QAction::triggered, this, [this, i] {
             bool ok = false;
-            const int gap = QInputDialog::getInt(this, tr("Set Gap"), tr("Pixels between the elements:"), 8, -1000, 1000, 1, &ok);
+            const int gap = QInputDialog::getInt(this, tr("Set Gap"), tr("Pixels between the elements:"), QSettings().value("arrange/gap", 8).toInt(), -1000, 1000, 1, &ok);
+            if (ok) QSettings().setValue("arrange/gap", gap);
             if (ok) setGapOfSelection(i == 0 ? Arrange::Axis::Horizontal : Arrange::Axis::Vertical, gap);
         });
     }
@@ -360,9 +361,14 @@ void MainWindow::createActions()
         QDialog *d = stepDialog();
         const bool ok = d->exec() == QDialog::Accepted;
         if (ok) {
+            const int count = d->findChild<QSpinBox *>("stepCount")->value();
             m_lastStepDx = d->findChild<QSpinBox *>("stepDx")->value();
             m_lastStepDy = d->findChild<QSpinBox *>("stepDy")->value();
-            stepAndRepeat(d->findChild<QSpinBox *>("stepCount")->value(), m_lastStepDx, m_lastStepDy);
+            QSettings s;
+            s.setValue("arrange/stepCount", count);
+            s.setValue("arrange/stepDx", m_lastStepDx);
+            s.setValue("arrange/stepDy", m_lastStepDy);
+            stepAndRepeat(count, m_lastStepDx, m_lastStepDy);
         }
         delete d;
     });
@@ -454,6 +460,7 @@ void MainWindow::createMenus()
     QMenu *sizeMenu = arrange->addMenu(tr("Make Same &Size"));
     sizeMenu->addActions(m_sizeActions);
     QMenu *parentMenu = arrange->addMenu(tr("In &Parent"));
+    for (QMenu *m : { arrange, alignMenu, distMenu, sizeMenu, parentMenu }) m->setToolTipsVisible(true);        // a dimmed command says why
     parentMenu->addActions(m_parentActions);
     arrange->addActions(m_gapActions);
     arrange->addAction(aStepRepeat);
@@ -524,6 +531,8 @@ void MainWindow::createToolBar()
     m_arrangeBar->addActions(m_distributeActions);
     m_arrangeBar->addSeparator();
     m_arrangeBar->addActions(m_sizeActions);
+    m_arrangeBar->addSeparator();
+    m_arrangeBar->addActions(m_parentActions);
     m_arrangeBar->addSeparator();
     m_arrangeBar->addAction(aSnap);
     for (QAction *a : { aNew, aOpen, aSave, aUndo, aRedo, aCut, aCopy, aPaste, aDelete, aFit, aDevice })
@@ -742,6 +751,20 @@ void MainWindow::updateArrangeActions()
     for (QAction *a : m_parentActions) a->setEnabled(free >= 1);
     for (QAction *a : m_gapActions) a->setEnabled(free >= 2);
     aStepRepeat->setEnabled(!m_canvas->arrangeSet(false).isEmpty());
+    // A dimmed command says in its tooltip what it needs.
+    const QString needFree = tr("Select an element that you place with x and y. A child of a row, column, or grid is placed by its container.");
+    auto why = [](QAction *a, const QString &need) {
+        if (a->property("baseTip").isNull()) a->setProperty("baseTip", a->toolTip());
+        const QString base = a->property("baseTip").toString();
+        a->setToolTip(a->isEnabled() ? base : base + QStringLiteral("\n\n") + need);
+    };
+    for (QAction *a : m_alignActions) why(a, layoutOnly ? tr("Select an element first.") : needFree);
+    why(m_distributeActions[0], tr("Select three or more elements that you place with x and y."));
+    why(m_distributeActions[1], tr("Select three or more elements that you place with x and y."));
+    for (QAction *a : m_sizeActions) why(a, tr("Select two or more elements. The first one that you select is the model."));
+    for (QAction *a : m_parentActions) why(a, needFree);
+    for (QAction *a : m_gapActions) why(a, tr("Select two or more elements that you place with x and y."));
+    why(aStepRepeat, tr("Select an element first."));
 }
 
 // The kind of container that every selected element is a child of, or None if they are free, or in different places.
@@ -892,10 +915,14 @@ QDialog *MainWindow::stepDialog()
         s->setValue(v);
         return s;
     };
+    // The last values are kept between runs, and a run for a picture has settings of its own.
+    QSettings last;
+    m_lastStepDx = last.value("arrange/stepDx", m_lastStepDx).toInt();
+    m_lastStepDy = last.value("arrange/stepDy", m_lastStepDy).toInt();
     QSpinBox *dx = spin("stepDx", m_lastStepDx, -4096, 4096), *dy = spin("stepDy", m_lastStepDy, -4096, 4096);
     dx->setSuffix(tr(" px"));
     dy->setSuffix(tr(" px"));
-    form->addRow(tr("Copies:"), spin("stepCount", 3, 1, 99));
+    form->addRow(tr("Copies:"), spin("stepCount", last.value("arrange/stepCount", 3).toInt(), 1, 99));
     form->addRow(tr("Step across:"), dx);
     form->addRow(tr("Step down:"), dy);
     auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

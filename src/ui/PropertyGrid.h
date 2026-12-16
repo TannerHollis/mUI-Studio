@@ -60,6 +60,9 @@ private:
     QString current(const PropDef &def) const;
     // For a set of elements: true when they don't all have the same value for this row.
     bool isMixed(const PropDef &def) const;
+    // Blanks the editor of a row whose value differs between the selected elements, with "(mixed)" as its placeholder, so that the box
+    // doesn't look as if the values were the same. Typing a value applies it to all of them. Undoes that when they are the same.
+    void showMixed(Row &row, bool mixed);
     // The tags that the selection is made of, which decide the rows. One for a single element.
     QString shapeOfSelection() const;
 

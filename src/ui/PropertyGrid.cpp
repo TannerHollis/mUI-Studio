@@ -180,7 +180,7 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     connect(session, &Session::structureChanged, this, &PropertyGrid::rebuild);
     connect(session, &Session::attrChanged, this, [this](Node *n, const QString &name) {
         // The tabs of the selected tab view are listed in its panel, so a change to a tab's title is a change there.
-        if (n == m_session->selected() || (n->parent && n->parent == m_session->selected() && name == QLatin1String("title"))) refreshValues();
+        if (m_session->selection().contains(n) || (n->parent && n->parent == m_session->selected() && name == QLatin1String("title"))) refreshValues();
     });
     connect(session, &Session::textChanged, this, [this] { refreshValues(); });
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
@@ -940,14 +940,72 @@ void PropertyGrid::applyFilter()
     m_updating = was;
 }
 
+void PropertyGrid::showMixed(Row &row, bool mixed)
+{
+    QWidget *e = row.editor;
+    if (!e || qobject_cast<ListEditor *>(e)) return;               // a list shows its rows, and the label says "(mixed)"
+    if (!mixed && !e->property("mixedShown").toBool()) return;
+    const QString word = tr("(mixed)");
+    if (auto *s = qobject_cast<QSpinBox *>(e)) {
+        if (s->hasFocus()) return;
+        QLineEdit *le = s->findChild<QLineEdit *>();
+        QSignalBlocker b(s);
+        if (mixed) {
+            le->clear();
+            le->setPlaceholderText(word);
+        } else if (e->property("mixedShown").toBool()) {
+            le->setPlaceholderText(QString());
+            const int v = s->value();                       // moving the value makes the box write its text again
+            s->setValue(v == s->minimum() ? s->maximum() : s->minimum());
+            s->setValue(v);
+        }
+    } else if (auto *c = qobject_cast<QComboBox *>(e)) {
+        QSignalBlocker b(c);
+        if (c->isEditable()) {
+            if (mixed) c->lineEdit()->clear();
+            c->lineEdit()->setPlaceholderText(mixed ? word : tr("function name"));
+        } else if (mixed) {
+            c->setPlaceholderText(word);
+            c->setCurrentIndex(-1);
+        } else if (e->property("mixedShown").toBool()) {
+            c->setPlaceholderText(QString());
+        }
+    } else if (auto *k = qobject_cast<QCheckBox *>(e)) {
+        QSignalBlocker b(k);
+        k->setTristate(mixed);
+        if (mixed) k->setCheckState(Qt::PartiallyChecked);
+    } else {
+        // A color has a swatch that shows the color of the first, so it shows none.
+        if (mixed)
+            for (QToolButton *sw : e->findChildren<QToolButton *>())
+                sw->setStyleSheet(QStringLiteral("QToolButton { background: transparent; border: 1px dashed %1; }").arg(Theme::colors().textDim.name()));
+        for (QLineEdit *le : e->findChildren<QLineEdit *>()) {
+            if (le->hasFocus()) continue;
+            if (!le->property("plain").isValid()) le->setProperty("plain", le->placeholderText());
+            QSignalBlocker b(le);
+            if (mixed) le->clear();
+            le->setPlaceholderText(mixed ? word : le->property("plain").toString());
+        }
+        if (auto *le = qobject_cast<QLineEdit *>(e)) {
+            if (le->hasFocus()) return;
+            if (!le->property("plain").isValid()) le->setProperty("plain", le->placeholderText());
+            QSignalBlocker b(le);
+            if (mixed) le->clear();
+            le->setPlaceholderText(mixed ? word : le->property("plain").toString());
+        }
+    }
+    e->setProperty("mixedShown", mixed);
+}
+
 void PropertyGrid::refreshValues()
 {
     const bool was = m_updating;
     m_updating = true;
     for (Row &r : m_rows) {
         if (r.refresh) r.refresh();
-        // A row whose value differs between the selected elements says so. The editor shows the value of the first.
+        // A row whose value differs between the selected elements says so. The editor is blank, and says "(mixed)".
         const bool mixed = isMixed(r.def);
+        showMixed(r, mixed);
         r.item->setText(0, mixed ? tr("%1  (mixed)").arg(r.def.label) : r.def.label);
         QFont f = r.item->font(0);
         f.setBold(isSet(r.def));

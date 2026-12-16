@@ -144,8 +144,8 @@ The first element that you select is the *primary*. Commands that copy a size
 use it as the model. Dragging, the arrow keys, Delete, and the commands in the **Arrange** menu act on
 the whole selection, and so do Cut, Copy, Duplicate, and Paste. The **Properties**
 panel shows the rows that every selected element has. A value that differs
-shows "(mixed)" on its label, and a change that you make applies to every
-selected element in one undo step. The status bar shows how many are selected.
+shows "(mixed)" on its label, and its box is blank with "(mixed)" in it. What you
+type applies to every selected element in one undo step. The status bar shows how many are selected.
 
 ### Resize and move with the keyboard
 

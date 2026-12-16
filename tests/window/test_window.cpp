@@ -1201,6 +1201,68 @@ private slots:
         QVERIFY(l.contains("Opacity"));
     }
 
+    // A row whose values differ is blank and says "(mixed)", so that the box can't be read as one value. Typing a value sets all.
+    void aMixedRowIsBlankAndTypingSetsAll()
+    {
+        loadForProperties("<mgui><button id='a' x='10' bg='#112233' checked='true'>A</button><button id='b' x='20'>B</button></mgui>");
+        auto &s = m_win->m_session;
+        s.setSelection({ byId("a"), byId("b") });
+        auto *left = qobject_cast<QLineEdit *>(propertyEditor("Left  (mixed)"));
+        QVERIFY(left);
+        QVERIFY(left->text().isEmpty());
+        QCOMPARE(left->placeholderText(), QString("(mixed)"));
+        auto *top = qobject_cast<QSpinBox *>(propertyEditor("Corner radius"));
+        QVERIFY(top);
+        auto *bg = propertyEditor("Background  (mixed)");
+        QVERIFY(bg);
+        QLineEdit *bgText = bg->findChild<QLineEdit *>();
+        QVERIFY(bgText && bgText->text().isEmpty() && bgText->placeholderText() == "(mixed)");
+        // The same value in both: the box shows it again.
+        left->setText("15");
+        emit left->textEdited("15");
+        QCOMPARE(byId("a")->attr("x"), QString("15"));
+        QCOMPARE(byId("b")->attr("x"), QString("15"));
+        left = qobject_cast<QLineEdit *>(propertyEditor("Left"));
+        QVERIFY(left && left->text() == "15" && left->placeholderText() != "(mixed)");
+        // A color typed into the blank box goes to both.
+        bgText->setText("red");
+        emit bgText->textEdited("red");
+        QCOMPARE(byId("a")->attr("bg"), QString("red"));
+        QCOMPARE(byId("b")->attr("bg"), QString("red"));
+        QVERIFY(propertyEditor("Background"));
+        // A check box that is on for one is neither on nor off.
+        s.select(byId("a"));
+        s.setSelection({ byId("a"), byId("b") });
+        QWidget *chk = propertyEditor("Checked (toggle)  (mixed)");
+        if (!chk) chk = propertyEditor("Checked  (mixed)");
+        if (auto *box = qobject_cast<QCheckBox *>(chk)) QCOMPARE(box->checkState(), Qt::PartiallyChecked);
+    }
+
+    // Ctrl+A is Select All for the screen, and it must not take the key from a box that is being typed in. The widgets that edit text
+    // accept the ShortcutOverride that Qt sends before it runs a shortcut, so the key goes to them.
+    void selectAllKeyStaysWithATextBox()
+    {
+        auto claims = [](QWidget *w) {
+            QKeyEvent e(QEvent::ShortcutOverride, Qt::Key_A, Qt::ControlModifier, "a");
+            e.setAccepted(false);
+            QCoreApplication::sendEvent(w, &e);
+            return e.isAccepted();
+        };
+        ScriptEdit script;
+        QLineEdit line;
+        QPlainTextEdit plain;
+        QVERIFY(claims(&script));
+        QVERIFY(claims(&line));
+        QVERIFY(claims(&plain));
+        QVERIFY(claims(m_win->findChild<QLineEdit *>("propertySearch")));
+        QSpinBox spin;
+        QVERIFY(claims(spin.findChild<QLineEdit *>()));
+        // The canvas does not claim it, so the shortcut runs there.
+        QVERIFY(!claims(m_win->m_canvas));
+        // The action has the standard key, and it is in the Edit menu.
+        QCOMPARE(m_win->aSelectAll->shortcut(), QKeySequence(QKeySequence::SelectAll));
+    }
+
     // The line "Also set in the file" removes what it lists, and Ctrl+Backspace in an editor resets its value. Each is one undo step.
     void hiddenValuesCanBeRemovedAndAValueCanBeResetByKey()
     {

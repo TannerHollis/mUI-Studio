@@ -13,7 +13,9 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QFileInfo>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QRegularExpressionValidator>
 #include <QSpinBox>
 #include <QToolButton>
@@ -28,6 +30,18 @@ namespace {
 const QString kTextRow = QStringLiteral("#text");
 constexpr int kMinRowHeight = 22;
 const char *const kCollapsedKey = "properties/collapsedGroups";
+// The text of an element can have lines. Three lines tall, and it grows to six, so that a long text isn't one cramped line.
+class LinesEdit : public QPlainTextEdit {
+public:
+    using QPlainTextEdit::QPlainTextEdit;
+    QSize sizeHint() const override
+    {
+        const int line = fontMetrics().lineSpacing();
+        return { 120, line * 3 + 2 * frameWidth() + 10 };
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+};
+
 constexpr int kRowIndent = 12;                // how far a row is in from its group header
 constexpr int kHintRole = Qt::UserRole + 1;   // the hint on a row's label, without the line that says it is set
 constexpr int kGroupName = Qt::UserRole;      // the group's name on its header item
@@ -316,6 +330,31 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         host = c;
         break;
     }
+    case PropType::Screen: {
+        // The screens of the project, by name. A name that isn't one stays in the list, marked, like a font that isn't there.
+        auto *c = new QComboBox;
+        auto fill = [this, c, def] {
+            QSignalBlocker b(c);
+            const QString now = isSet(def) ? current(def) : QString();
+            c->clear();
+            c->addItem(tr("(none)"), QString());
+            bool found = now.isEmpty();
+            for (const QString &s : m_session->project()->screens) {
+                const QString name = QFileInfo(s).completeBaseName();
+                c->addItem(name, name);
+                found = found || name == now;
+            }
+            if (!found) c->addItem(tr("%1 (no such screen)").arg(now), now);
+            c->setCurrentIndex(std::max(0, c->findData(now)));
+        };
+        connect(c, &QComboBox::activated, this, [this, c, def](int i) {
+            const QString v = c->itemData(i).toString();
+            write(def, v.isEmpty() ? std::nullopt : std::optional<QString>(v));
+        });
+        row.refresh = [fill, c] { if (!c->view()->isVisible()) fill(); };
+        host = c;
+        break;
+    }
     case PropType::Handler: {
         // Editable, so that you can name a function that you haven't written yet. The list holds the functions that the script has.
         auto *c = new QComboBox;
@@ -347,6 +386,17 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         break;
     }
     default: {  // text, dimension
+        if (def.name == kTextRow) {
+            auto *e = new LinesEdit;
+            e->setTabChangesFocus(true);
+            connect(e, &QPlainTextEdit::textChanged, this, [this, def, e] { write(def, std::optional<QString>(e->toPlainText())); });
+            row.refresh = [this, e, def] {
+                QSignalBlocker b(e);
+                if (!e->hasFocus() && e->toPlainText() != current(def)) e->setPlainText(current(def));
+            };
+            host = e;
+            break;
+        }
         auto *e = new QLineEdit;
         if (def.type == PropType::Dimension) {
             e->setValidator(new QRegularExpressionValidator(QRegularExpression("^-?\\d{0,5}%?$"), e));
@@ -423,7 +473,8 @@ void PropertyGrid::collapseGroupsForThisRun(const QStringList &names)
 // The widgets of an editor that take the focus, in the order that Tab visits them.
 QList<QWidget *> PropertyGrid::focusParts(QWidget *editor)
 {
-    if (qobject_cast<QSpinBox *>(editor) || qobject_cast<QComboBox *>(editor) || qobject_cast<QCheckBox *>(editor) || qobject_cast<QLineEdit *>(editor))
+    if (qobject_cast<QSpinBox *>(editor) || qobject_cast<QComboBox *>(editor) || qobject_cast<QCheckBox *>(editor) || qobject_cast<QLineEdit *>(editor) ||
+        qobject_cast<QPlainTextEdit *>(editor))
         return { editor };
     QList<QWidget *> out;                        // a color: the swatch, then the box
     for (QObject *o : editor->children())

@@ -20,7 +20,8 @@ enum class PropType {
     Opacity,        // 0 to 255
     Font,
     Image,
-    Handler         // the name of an event handler
+    Handler,        // the name of an event handler
+    Screen          // the name of a screen of the project
 };
 
 // One property of a tag, which is one attribute that the property grid edits.

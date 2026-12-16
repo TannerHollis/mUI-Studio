@@ -20,6 +20,7 @@
 #include <QTabBar>
 #include <QLayout>
 #include <QCheckBox>
+#include <QPlainTextEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QToolBar>
@@ -1772,6 +1773,48 @@ private slots:
         QCOMPARE(m_win->m_project.display.width, 200);
         QCOMPARE(m_win->m_project.display.height, 100);
         QVERIFY(byId("z"));                                          // the project shows the screen
+    }
+
+    // goto is a list of the screens of the project (their names), with (none), and a name that isn't a screen stays, marked.
+    void goToScreenIsAListOfTheProjectsScreens()
+    {
+        loadForProperties("<mgui><button id='a' goto='b'>A</button><button id='b' goto='nowhere'>B</button><button id='c'>C</button></mgui>");
+        auto items = [](QComboBox *c) { QStringList l; for (int k = 0; k < c->count(); ++k) l << c->itemText(k); return l; };
+        m_win->m_session.select(byId("a"));
+        auto *c = qobject_cast<QComboBox *>(propertyEditor("Go to screen"));
+        QVERIFY(c && !c->isEditable());
+        QCOMPARE(items(c), QStringList({ "(none)", "a", "b", "c" }));
+        QCOMPARE(c->currentText(), QString("b"));
+        m_win->m_session.select(byId("b"));
+        c = qobject_cast<QComboBox *>(propertyEditor("Go to screen"));
+        QCOMPARE(c->currentText(), QString("nowhere (no such screen)"));
+        QCOMPARE(byId("b")->attr("goto"), QString("nowhere"));                  // shown, and not lost
+        m_win->m_session.select(byId("c"));
+        c = qobject_cast<QComboBox *>(propertyEditor("Go to screen"));
+        c->setCurrentIndex(3);
+        emit c->activated(3);
+        QCOMPARE(byId("c")->attr("goto"), QString("c"));
+        emit c->activated(0);
+        QVERIFY(!byId("c")->has("goto"));
+        auto *back = qobject_cast<QCheckBox *>(propertyEditor("Go back"));
+        QVERIFY(back);
+        back->setChecked(true);
+        QCOMPARE(byId("c")->attr("back"), QString("true"));
+    }
+
+    // The text of an element has room for lines.
+    void theTextOfAnElementCanHaveLines()
+    {
+        loadForProperties("<mgui><label id='l'>One\nTwo</label></mgui>");
+        m_win->m_session.select(byId("l"));
+        auto *e = qobject_cast<QPlainTextEdit *>(propertyEditor("Text"));
+        QVERIFY(e);
+        QCOMPARE(e->toPlainText(), QString("One\nTwo"));
+        QVERIFY(e->sizeHint().height() >= e->fontMetrics().lineSpacing() * 3);
+        e->setPlainText("One\nTwo\nThree");
+        QCOMPARE(byId("l")->text, QString("One\nTwo\nThree"));
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("l")->text, QString("One\nTwo"));
     }
 
     // A slider's value starts at its minimum, as the runtime's table says, and so does the panel.

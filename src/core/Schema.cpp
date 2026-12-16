@@ -59,6 +59,8 @@ QList<PropDef> commonProps()
         P("font", "Font", PropType::Font, look),
         P("hidden", "Hidden", PropType::Boolean, behavior, "false"),
         P("disabled", "Disabled", PropType::Boolean, behavior, "false"),
+        P("goto", "Go to screen", PropType::Screen, behavior, {}, "A click shows this screen, and needs no script. Empty stays on this one."),
+        P("back", "Go back", PropType::Boolean, behavior, "false", "A click returns to the screen that came before."),
         P("onclick", "On click", PropType::Handler, events),
         P("onchange", "On change", PropType::Handler, events),
         P("onsubmit", "On submit", PropType::Handler, events),

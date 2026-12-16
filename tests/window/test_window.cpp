@@ -1498,7 +1498,7 @@ private slots:
         XmlResult parsed = XmlIO::parse("<mgui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button></row>"
                                         "<column id='col' x='0' y='60' w='80' h='100'><label id='p'>P</label></column>"
                                         "<grid id='grd' x='100' y='60' w='200' h='100' rows='40,40' cols='1fr,1fr'>"
-                                        "<button id='g' row='0' col='0'>G</button><button id='h' row='1' col='1' cell='bottom'>H</button></grid></mgui>");
+                                        "<button id='g' row='0' col='0'>G</button><button id='h' row='1' col='1' cell='bottom'>H</button><button id='k'>K</button></grid></mgui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         auto &s = m_win->m_session;
@@ -1524,6 +1524,14 @@ private slots:
         QCOMPARE(byId("h")->attr("cell"), QString("bottom-right"));
         QCOMPARE(m_win->m_doc->undo()->index() - before, 1);
         QVERIFY(!m_win->m_distributeActions[0]->isEnabled() && !m_win->m_distributeActions[1]->isEnabled());
+        // A child with no row and no col isn't placed by the runtime, and `cell` does nothing for it. Align writes both, as 0.
+        QVERIFY(!byId("k")->has("row"));
+        s.select(byId("k"));
+        m_win->m_alignActions[0]->trigger();
+        QCOMPARE(byId("k")->attr("row"), QString("0"));
+        QCOMPARE(byId("k")->attr("col"), QString("0"));
+        QCOMPARE(byId("k")->attr("cell"), QString("left"));
+        QCOMPARE(byId("h")->attr("row"), QString("1"));              // a child that has them keeps them
     }
 
     void resizingAChildOfARowChangesOnlyItsSize()

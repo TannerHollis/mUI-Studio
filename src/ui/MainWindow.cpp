@@ -706,7 +706,12 @@ bool MainWindow::arrangeInLayout(QAction *action)
         if (kind == Arrange::LayoutKind::Grid) {
             const QList<Node *> set = m_canvas->arrangeSet(false);
             m_doc->undo()->beginMacro(text);
-            for (Node *n : set) Edit::setAttr(m_doc, n, "cell", Arrange::gridCell(n->attr("cell"), mode), text);
+            // The runtime places a grid child only when it has a row or a col, and ignores `cell` otherwise. So the command writes
+            // both, with 0 for the one that is missing, which is what the runtime reads for it.
+            for (Node *n : set)
+                Edit::setAttrs(m_doc, n, { { "row", n->has("row") ? n->attr("row") : QStringLiteral("0") },
+                                           { "col", n->has("col") ? n->attr("col") : QStringLiteral("0") },
+                                           { "cell", Arrange::gridCell(n->attr("cell"), mode) } }, text);
             m_doc->undo()->endMacro();
             return true;
         }

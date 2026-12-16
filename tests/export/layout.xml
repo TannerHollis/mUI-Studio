@@ -7,7 +7,6 @@
     .accent { radius: 12 }
   </style>
   <column id="page" w="320" h="240" padding="8" gap="6">
-    <label id="title" text="Layout"/>
     <row id="bar" w="304" h="34" gap="10" align="center">
       <button id="back" text="Back"/>
       <label id="mid" grow="1" text="Takes what is left"/>
@@ -18,11 +17,25 @@
       <button w="60" h="26" text="Two" margin="2" self="end" radius="300"/>
       <button w="60" h="26" class="accent quiet" radius="1" text="Three"/>
     </row>
-    <grid id="form" w="304" h="80" rows="28,1fr" cols="100,1fr,60" gap="6">
+    <grid id="form" w="304" h="62" rows="24,1fr" cols="100,1fr,60" gap="6">
       <label row="0" col="0" text="Name"/>
       <textfield row="0" col="1" col-span="2" text="Ada"/>
       <panel row="1" col="0" col-span="2" class="note" bg="#2D6CDF"/>
       <button row="1" col="2" cell="right" text="OK"/>
+    </grid>
+    <!-- Every value of cell. The first panel has no row or col, so the runtime ignores its cell and it fills cell 0,0 behind the others. -->
+    <grid id="cells" w="304" h="44" rows="1fr,1fr" cols="1fr,1fr,1fr,1fr,1fr" gap="2">
+      <panel w="20" h="14" bg="#808080" cell="center"/>
+      <panel row="0" col="0" w="14" h="10" bg="#C0392B" cell="fill"/>
+      <panel row="0" col="1" w="14" h="10" bg="#E67E22" cell="center"/>
+      <panel row="0" col="2" w="14" h="10" bg="#F1C40F" cell="left"/>
+      <panel row="0" col="3" w="14" h="10" bg="#27AE60" cell="right"/>
+      <panel row="0" col="4" w="14" h="10" bg="#16A085" cell="top"/>
+      <panel row="1" col="0" w="14" h="10" bg="#2980B9" cell="bottom"/>
+      <panel row="1" col="1" w="14" h="10" bg="#8E44AD" cell="top-left"/>
+      <panel row="1" col="2" w="14" h="10" bg="#D35400" cell="top-right"/>
+      <panel row="1" col="3" w="14" h="10" bg="#7F8C8D" cell="bottom-left"/>
+      <panel row="1" col="4" w="14" h="10" bg="#2C3E50" cell="bottom-right"/>
     </grid>
     <column id="note" gap="2">
       <label text="One under"/>

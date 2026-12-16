@@ -135,13 +135,17 @@ If another element has the same name, the **Name** row turns amber.
   out.
 - Drag on an empty part of the screen to draw a rubber band. Every element that
   the band touches joins the selection. Hold Shift or Ctrl to keep what you had.
+- Press Ctrl+A to select all the elements in the same container as the primary
+  element. Press Ctrl+Shift+A to select every element on the screen.
 - Click an empty part of the screen to select the screen itself. Press Esc to clear
   the selection.
 
 The first element that you select is the *primary*. Commands that copy a size
 use it as the model. Dragging, the arrow keys, Delete, and the commands in the **Arrange** menu act on
-the whole selection. Duplicate and the **Properties** panel use the primary
-element.
+the whole selection, and so do Cut, Copy, Duplicate, and Paste. The **Properties**
+panel shows the rows that every selected element has. A value that differs
+shows "(mixed)" on its label, and a change that you make applies to every
+selected element in one undo step. The status bar shows how many are selected.
 
 ### Resize and move with the keyboard
 
@@ -219,8 +223,10 @@ grid. Bring Forward and Send Backward move a child one place along its container
 
 ### Duplicate and copy
 
-Press Ctrl+D to duplicate the primary element next to the original. Press Ctrl+C
-and Ctrl+V to copy and paste an element. Use **Arrange > Step and Repeat**
+Press Ctrl+D to duplicate the selected elements, each next to its original. Press
+Ctrl+C and Ctrl+V to copy and paste the selection. Elements that sit inside
+another selected element are copied once, with it. Each paste goes a little
+further down and right than the one before. Use **Arrange > Step and Repeat**
 to make a row of copies in one step.
 
 ### Edit properties
@@ -247,8 +253,9 @@ A row tells you where its value comes from:
 | An amber name and border | The file sets a value that the runtime limits, such as a size below 0, or a number above the largest that the runtime reads. The hint says what the runtime does. |
 | A hint that says "Elements inside it use this" | The element is a container, and its children use this value unless they set their own. |
 
-Click the reset button to take the value out of the file, so that the default
-applies again. This is one undo step. Hover over a name for what the value does
+Click the reset button, press Ctrl+Backspace in the box, or right-click the
+name and choose **Reset to default** to take the value out of the file, so that
+the default applies again. This is one undo step. Hover over a name for what the value does
 and for its default and range.
 
 Studio shows only what the runtime uses for the element. A label has no
@@ -258,7 +265,9 @@ click**. The table "What a tag draws" in the
 uses. **Go to screen** and
 **Go back** are only for elements that send a click, a button and a dialog. Studio
 never removes a value from the file when it hides a row. A line at the end of the
-panel, "Also set in the file", lists the values that the panel hides.
+panel, "Also set in the file", lists the values that the panel hides. Right-click
+that line and choose **Remove these from the file** to delete them in one undo
+step.
 
 #### Units and numbers
 
@@ -426,6 +435,8 @@ On the canvas and in the menus:
 | New project, open project | Ctrl+Shift+N, Ctrl+Shift+O |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
+| Select all in the container, select all on the screen | Ctrl+A, Ctrl+Shift+A |
+| Reset a property to its default (in its box) | Ctrl+Backspace |
 | Duplicate | Ctrl+D |
 | Delete | Delete |
 | Add to the selection, or take out | Shift+click, Ctrl+click |

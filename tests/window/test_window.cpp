@@ -1698,6 +1698,85 @@ private slots:
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
     }
 
+    // The project is the default: the Open dialog lists projects first, and a name without the suffix gets it.
+    void theProjectIsTheDefaultFormat()
+    {
+        const QStringList filters = MainWindow::openFilter().split(";;");
+        QCOMPARE(filters.size(), 3);
+        QVERIFY(filters[0].contains("*.mguiproj"));                 // the first filter is the one that the dialog starts with
+        QVERIFY(filters[1].contains("*.xml"));
+        QVERIFY(filters[2].contains("All files"));
+        QCOMPARE(MainWindow::withProjectSuffix("demo"), QString("demo.mguiproj"));
+        QCOMPARE(MainWindow::withProjectSuffix("demo.mguiproj"), QString("demo.mguiproj"));
+        QCOMPARE(MainWindow::withProjectSuffix("DEMO.MGUIPROJ"), QString("DEMO.MGUIPROJ"));
+        QCOMPARE(MainWindow::withProjectSuffix("demo.xml"), QString("demo.xml.mguiproj"));      // a screen's name isn't a project's
+    }
+
+    // New is an untitled project: no project yet, and the one that was open is closed. Save then makes the project.
+    void newIsAnUntitledProjectAndSaveMakesIt()
+    {
+        QVERIFY(m_win->m_project.isOpen());
+        m_win->newDocument();
+        QVERIFY(!m_win->m_project.isOpen());
+        QVERIFY(m_win->m_doc->path().isEmpty());
+        QTemporaryDir dir;
+        const QString proj = dir.filePath("fresh.mguiproj");
+        QVERIFY(m_win->wrapInProject(proj));
+        QVERIFY(QFileInfo::exists(proj));
+        QVERIFY(QFileInfo::exists(dir.filePath("main.xml")));       // the screen, next to the project
+        QVERIFY(m_win->m_project.isOpen());
+        QCOMPARE(m_win->m_project.screens, QStringList({ "main.xml" }));
+        QCOMPARE(m_win->m_project.name(), QString("fresh"));
+        // And it opens again as a project.
+        Project p;
+        QString err;
+        QVERIFY2(p.load(proj, &err), qPrintable(err));
+        QCOMPARE(p.screens, QStringList({ "main.xml" }));
+    }
+
+    // A screen that you opened on its own gets a project around it, and the file is not rewritten.
+    void aBareScreenIsWrappedAndItsFileIsKept()
+    {
+        QTemporaryDir dir;
+        const QString xml = dir.filePath("lone.xml");
+        const QByteArray original = "<?mgui-studio width=\"200\" height=\"100\" format=\"argb8888\"?>\n<mgui>   <button id='z'  x='3' y='4' w='50' h='20'>Z</button>\n</mgui>\n";
+        {
+            QFile f(xml);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(original);
+        }
+        m_win->newDocument();
+        QVERIFY(m_win->openFile(xml));
+        QVERIFY(!m_win->m_project.isOpen());
+        QVERIFY(m_win->wrapInProject(dir.filePath("lone.mguiproj")));
+        QFile f(xml);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), original);                            // byte for byte: nothing wrote it
+        QCOMPARE(m_win->m_project.screens, QStringList({ "lone.xml" }));
+        QCOMPARE(m_win->m_project.display.width, 200);
+        QCOMPARE(m_win->m_project.display.height, 100);
+        QVERIFY(byId("z"));                                          // the project shows the screen
+    }
+
+    // A path that ends in .mguiproj opens as a project from every way in (the Open dialog, the command line, a drop).
+    void openingAProjectFileOpensTheProject()
+    {
+        QTemporaryDir dir;
+        {
+            QFile f(dir.filePath("s.xml"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(kScreen);
+        }
+        Project p;
+        p.create(dir.filePath("other.mguiproj"), "other");
+        p.screens = { "s.xml" };
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        QVERIFY(m_win->openFile(dir.filePath("other.mguiproj")));
+        QCOMPARE(m_win->m_project.name(), QString("other"));
+        QCOMPARE(m_win->m_project.screens, QStringList({ "s.xml" }));
+    }
+
     // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
     void aRowIsOneStepInFromItsGroupHeader()
     {

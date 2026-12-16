@@ -37,7 +37,17 @@ public:
     // The undo stacks go before the actions do. Stop their last signals from reaching a window that is half gone.
     ~MainWindow() override { m_undoGroup.disconnect(this); m_session.disconnect(this); m_project.disconnect(this); }
     // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
+    // Opens a project (`.mguiproj`) or a single screen (`.xml`), whichever the path is.
     bool openFile(const QString &path);
+    // The filters of the Open dialog: projects first, which is the default, then screens, then every file.
+    static QString openFilter();
+    // The filter of the dialogs that make or open a project.
+    static QString projectFilter();
+    // `path` with `.mguiproj` on the end unless it has it.
+    static QString withProjectSuffix(const QString &path);
+    // Makes the shown screen, which isn't in a project, the first screen of a new project in `projectPath`. A screen with a file
+    // keeps it, and a new one is saved next to the project as `main.xml`. Returns false, and says why, if it can't.
+    bool wrapInProject(const QString &projectPath);
     // Opens a `.mguiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
@@ -60,6 +70,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dropEvent(QDropEvent *) override;
 
 private:
     void createActions();
@@ -147,6 +159,7 @@ private:
     QString m_screen;                       // the open screen, relative to the project
     QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
     bool m_switching = false;
+    QString m_offered;                      // the screen file that Save has already offered a project for
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;
     QLabel *m_pointerLabel = nullptr;

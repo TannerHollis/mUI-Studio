@@ -16,7 +16,12 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QPushButton>
 #include <QPushButton>
 #include <QTimer>
 #include <QSettings>
@@ -119,6 +124,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
     setCentralWidget(center);
 
     createActions();
+    setAcceptDrops(true);
     createMenus();
     createToolBar();
     createDocks();
@@ -927,14 +933,29 @@ bool MainWindow::maybeSaveAll()
     return true;
 }
 
+// An untitled project: a blank screen with no file yet. Save asks for the name of the project.
 void MainWindow::newDocument()
 {
-    if (!maybeSaveAll()) return;
+    if (!maybeSaveAll() || !maybeSaveProject()) return;
+    m_project.close();
     replaceAll(blankDocument());
+}
+
+QString MainWindow::projectFilter() { return tr("mgui Studio projects (*.mguiproj)"); }
+
+QString MainWindow::openFilter()
+{
+    return projectFilter() + QStringLiteral(";;") + tr("mgui documents (*.xml)") + QStringLiteral(";;") + tr("All files (*)");
+}
+
+QString MainWindow::withProjectSuffix(const QString &path)
+{
+    return path.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive) ? path : path + QStringLiteral(".mguiproj");
 }
 
 bool MainWindow::openFile(const QString &path)
 {
+    if (path.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive)) return openProjectFile(path);
     Document *d = loadDocument(path);
     if (!d) return false;
     replaceAll(d);
@@ -943,12 +964,13 @@ bool MainWindow::openFile(const QString &path)
 
 void MainWindow::open()
 {
-    if (!maybeSaveAll()) return;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open"), QSettings().value("dir").toString(), tr(kFilter));
+    if (!maybeSaveAll() || !maybeSaveProject()) return;
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open"), QSettings().value("dir").toString(), openFilter());
     if (path.isEmpty()) return;
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
     openFile(path);
 }
+
 bool MainWindow::save()
 {
     if (m_doc->path().isEmpty()) return saveAs();
@@ -957,11 +979,35 @@ bool MainWindow::save()
         QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
         return false;
     }
+    // A screen that you opened on its own has no project. The file is saved as it is, and then Studio offers a project around it,
+    // once for each file, so that Ctrl+S doesn't ask every time.
+    if (!m_project.isOpen() && m_offered != m_doc->path()) {
+        m_offered = m_doc->path();
+        const QFileInfo fi(m_doc->path());
+        QMessageBox box(QMessageBox::Question, tr("mgui Studio"), tr("%1 is a screen on its own. Make a project around it?").arg(fi.fileName()),
+                        QMessageBox::NoButton, this);
+        box.setInformativeText(tr("A project holds the display, the memories, and the other screens. The file stays where it is."));
+        QPushButton *make = box.addButton(tr("Make a project…"), QMessageBox::AcceptRole);
+        box.addButton(tr("Not now"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() == make) {
+            const QString p = QFileDialog::getSaveFileName(this, tr("New Project"), fi.absolutePath() + "/" + fi.completeBaseName(), projectFilter());
+            if (!p.isEmpty()) wrapInProject(withProjectSuffix(p));
+        }
+    }
     return true;
 }
 
 bool MainWindow::saveAs()
 {
+    // With no project open, the thing to save is a project: its name, then the screen next to it.
+    if (!m_project.isOpen()) {
+        const QString p = QFileDialog::getSaveFileName(this, tr("Save Project"), QSettings().value("dir").toString() + "/" + m_doc->title(),
+                                                       projectFilter());
+        if (p.isEmpty()) return false;
+        QSettings().setValue("dir", QFileInfo(p).absolutePath());
+        return wrapInProject(withProjectSuffix(p));
+    }
     QString path = QFileDialog::getSaveFileName(this, tr("Save As"), QSettings().value("dir").toString() + "/" + m_doc->title(),
                                                 tr(kFilter));
     if (path.isEmpty()) return false;
@@ -973,6 +1019,66 @@ bool MainWindow::saveAs()
         return false;
     }
     return true;
+}
+
+bool MainWindow::wrapInProject(const QString &projectPath)
+{
+    QString screenPath = m_doc->path();
+    const QDir dir = QFileInfo(projectPath).absoluteDir();
+    const QString name = QFileInfo(projectPath).completeBaseName();
+    if (screenPath.isEmpty()) {
+        QString rel = QStringLiteral("main.xml");
+        if (dir.exists(rel)) rel = name + QStringLiteral(".xml");
+        if (dir.exists(rel)) {
+            QMessageBox::warning(this, tr("Save Project"), tr("%1 and main.xml are already in that folder. Pick another folder or name.").arg(rel));
+            return false;
+        }
+        screenPath = dir.filePath(rel);
+    }
+    // A file that you opened is written only if you changed it, so that making a project doesn't rewrite your file.
+    QString err;
+    if ((m_doc->path().isEmpty() || m_doc->isModified()) && !XmlIO::save(*m_doc, screenPath, &err)) {
+        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
+        return false;
+    }
+    const DeviceSettings dev = m_doc->device();
+    replaceAll(blankDocument());
+    m_project.create(projectPath, name);
+    if (dev.width > 0 && dev.height > 0) {
+        m_project.display.width = dev.width;
+        m_project.display.height = dev.height;
+        m_project.display.format = dev.format;
+    }
+    const QString rel = m_project.relativeTo(screenPath);
+    m_project.screens << rel;
+    if (!saveProject()) return false;
+    QSettings().setValue("dir", dir.absolutePath());
+    openScreen(rel);
+    return true;
+}
+
+// A project or a screen that you drop on the window opens, as it does from the Open dialog.
+void MainWindow::dragEnterEvent(QDragEnterEvent *e)
+{
+    for (const QUrl &u : e->mimeData()->urls())
+        if (u.isLocalFile() && (u.toLocalFile().endsWith(".mguiproj", Qt::CaseInsensitive) || u.toLocalFile().endsWith(".xml", Qt::CaseInsensitive))) {
+            e->acceptProposedAction();
+            return;
+        }
+}
+
+void MainWindow::dropEvent(QDropEvent *e)
+{
+    for (const QUrl &u : e->mimeData()->urls()) {
+        if (!u.isLocalFile()) continue;
+        const QString path = u.toLocalFile();
+        if (!path.endsWith(".mguiproj", Qt::CaseInsensitive) && !path.endsWith(".xml", Qt::CaseInsensitive)) continue;
+        e->acceptProposedAction();
+        QTimer::singleShot(0, this, [this, path] {          // out of the drop, which holds the other program until it returns
+            if (maybeSaveAll() && maybeSaveProject()) openFile(path);
+        });
+        return;
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *e)
@@ -1253,9 +1359,9 @@ void MainWindow::newProject()
 {
     if (!maybeSaveAll() || !maybeSaveProject()) return;
     QString path = QFileDialog::getSaveFileName(this, tr("New Project"), QSettings().value("dir").toString(),
-                                                tr("mgui Studio projects (*.mguiproj)"));
+                                                projectFilter());
     if (path.isEmpty()) return;
-    if (QFileInfo(path).suffix().isEmpty()) path += ".mguiproj";
+    path = withProjectSuffix(path);
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
 
     replaceAll(blankDocument());
@@ -1279,8 +1385,8 @@ void MainWindow::openProject()
 {
     if (!maybeSaveAll() || !maybeSaveProject()) return;
     const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"), QSettings().value("dir").toString(),
-                                                      tr("mgui Studio projects (*.mguiproj)"));
-    if (!path.isEmpty()) openProjectFile(path);
+                                                      openFilter());
+    if (!path.isEmpty()) openFile(path);
 }
 
 bool MainWindow::openProjectFile(const QString &path)

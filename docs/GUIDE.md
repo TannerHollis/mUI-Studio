@@ -79,6 +79,18 @@ hardware that they run on.
 
 To change these settings later, choose **Project > Project Properties**.
 
+You can also start with **File > New** (Ctrl+N), which is an untitled project. Design
+the first screen, and then choose **File > Save** (Ctrl+S). Studio asks for a name
+for the project, writes the `.mguiproj` file, and saves the screen next to it as
+`main.xml`.
+
+The **File > Open** dialog lists projects first. To work on a single screen, open
+its `.xml` file: choose "mgui documents" in the dialog, or drop the file on the
+window. When you save it, Studio offers to make a project around it. It saves the
+file as it is, and it doesn't change the file until you edit it. You can also
+pass a `.mguiproj` file (or an `.xml` file) as the argument when you start
+Studio, or drop either on the window.
+
 If your display isn't 32-bit color, the status bar shows **preview**. The canvas
 draws in 32-bit color and then reduces the colors, so a blended pixel can differ
 by one step from the device. See
@@ -242,8 +254,8 @@ Studio remembers your choice.
 
 | Action | Shortcut |
 | --- | --- |
-| New, open, save a screen | Ctrl+N, Ctrl+O, Ctrl+S |
-| Save as | Ctrl+Shift+S |
+| New (untitled project), open (project or screen), save | Ctrl+N, Ctrl+O, Ctrl+S |
+| Save as (asks for the project name when there is no project) | Ctrl+Shift+S |
 | New project, open project | Ctrl+Shift+N, Ctrl+Shift+O |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |

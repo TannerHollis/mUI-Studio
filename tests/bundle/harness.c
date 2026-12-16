@@ -36,6 +36,15 @@ static uint32_t program(const char *name, uint32_t addr)
     return n;
 }
 
+static void flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
+{
+    (void)ctx;
+    (void)area;
+    (void)pixels;
+    (void)len;
+    mg_display_flush_done();
+}
+
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 /* The bytes of an entry, from memory or through the driver. */
@@ -53,6 +62,12 @@ static int same(const mg_bundle_t *a, const mg_bundle_t *b, const char *name, ui
 
 int main(void)
 {
+    mg_display_t display = { 0 };
+    display.width = 320;
+    display.height = 240;
+    display.band_lines = 8;
+    display.flush = flush;
+    CHECK(mg_init(&display));
     static const mg_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
     CHECK(mg_storage_init(&driver, 4096));
     memset(flash, 0xFF, sizeof flash);
@@ -72,14 +87,33 @@ int main(void)
     CHECK(mg_bundle_check(&mgui_ui));
     CHECK(mg_bundle_check(other));
     CHECK(mg_rt_set_bundle(other));
-    CHECK(same(&mgui_ui, other, MGUI_SCREEN_MAIN, MG_BUNDLE_XML));
-    CHECK(same(&mgui_ui, other, MGUI_SCREEN_MY_SCREEN, MG_BUNDLE_XML));
+    CHECK(same(&mgui_ui, other, MGUI_SCREEN_MAIN, MG_BUNDLE_SCREEN));
+    CHECK(same(&mgui_ui, other, MGUI_SCREEN_MY_SCREEN, MG_BUNDLE_SCREEN));
     CHECK(same(&mgui_ui, other, "ui_font", MG_BUNDLE_FONT));
     CHECK(same(&mgui_ui, other, "logo", MG_BUNDLE_IMAGE));
     mg_asset_t font;
     uint32_t size;
     CHECK(mg_bundle_find(other, "ui_font", MG_BUNDLE_FONT, &font, &size));
     CHECK(mg_asset_verify(&font));
+
+    /* The runtime builds widgets from the compiled screens. */
+    static const mg_rt_tag_t *const tags[] = {
+        &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+        &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator, &mg_rt_tag_textfield,
+        &mg_rt_tag_image, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid, &mg_rt_tag_tabview, &mg_rt_tag_tab,
+        &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
+    };
+    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
+    const char *const screens[] = { MGUI_SCREEN_MAIN, MGUI_SCREEN_MY_SCREEN };
+    for (int i = 0; i < 2; i++) {
+        mg_asset_t screen;
+        mg_rt_error_t error;
+        CHECK(mg_bundle_find(other, screens[i], MG_BUNDLE_SCREEN, &screen, &size));
+        if (!mg_rt_load_screen(mg_screen(), &screen, size, &error)) {
+            printf("FAIL %s: status %d, line %u, <%s>\n", screens[i], (int)error.status, (unsigned)error.line, error.tag);
+            return 1;
+        }
+    }
     printf("ok\n");
     return 0;
 }

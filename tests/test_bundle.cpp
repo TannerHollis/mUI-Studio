@@ -76,8 +76,17 @@ private slots:
         QVERIFY(mg_bundle_open(&b, &at));
         mg_asset_t screen;
         uint32_t size = 0;
-        QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_XML, &screen, &size));
-        QCOMPARE(QByteArray(reinterpret_cast<const char *>(screen.mem), int(size)), read("menu.xml"));
+        QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_SCREEN, &screen, &size));
+        QVERIFY(!mg_bundle_find(&b, "menu", MG_BUNDLE_XML, &screen, &size));
+        const QByteArray xml = read("menu.xml");
+        uint8_t *compiled = nullptr;
+        uint32_t compiledSize = 0;
+        char why[96];
+        QVERIFY(mg_bundle_compile_screen(xml.constData(), size_t(xml.size()), &compiled, &compiledSize, why));
+        const QByteArray expected(reinterpret_cast<const char *>(compiled), qsizetype(compiledSize));
+        free(compiled);
+        QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_SCREEN, &screen, &size));
+        QCOMPARE(QByteArray(reinterpret_cast<const char *>(screen.mem), int(size)), expected);
         // No memory is chosen, so the header gives no address.
         QVERIFY(!read("build/bundle/bin/ui_bundle.h").contains("MGUI_UI_ADDR"));
         QVERIFY(read("build/bundle/c/mgui_bundle.c").contains("MGUI_SCREENS_SECTION static const union"));

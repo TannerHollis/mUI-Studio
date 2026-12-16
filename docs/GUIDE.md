@@ -473,6 +473,11 @@ Studio writes the `bundle` folder inside the output folder:
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
+The bundle holds each screen in compiled form, not as XML text, so the **Pack
+documents** setting doesn't apply to it. If your firmware loads only compiled
+screens, set `MG_RT_XML` to 0 to leave out the XML parser. Studio compiles with
+the default `MG_XML_*` limits, so don't set lower ones on the board.
+
 To run the scripts, build `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c` into your
 firmware, and call `mg_rt_sc_start()` after `mg_rt_set_bundle()`.
 

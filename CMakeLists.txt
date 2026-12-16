@@ -58,7 +58,7 @@ set(ROOT ${MGUI_ROOT})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MGUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c)
+file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c ${ROOT}/rt/tools/mg_screen_write.c)
 # The compiler and VM of the typed script language.
 list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c ${ROOT}/rt/sc/mg_sc_xml.c ${ROOT}/rt/sc/mg_sc_emit.c)
 add_library(studio_mgui STATIC ${MGUI_CORE} ${MGUI_RT})

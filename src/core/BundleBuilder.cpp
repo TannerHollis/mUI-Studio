@@ -8,13 +8,13 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <array>
+#include <cstdlib>
 
 #include "core/Exporter.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
 extern "C" {
-#include "mg_rt_pack.h"
 #include "mgui/mg_bundle.h"
 }
 
@@ -175,18 +175,17 @@ BundleReport run(const Project &project)
             rep.errors << why;
             continue;
         }
-        if (project.packDocuments) {
-            QByteArray out(int(mg_rt_pack_bound(size_t(doc.size()))), 0);
-            const size_t n = mg_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
-                                        reinterpret_cast<uint8_t *>(out.data()), 10);
-            if (!n) {
-                rep.errors << QObject::tr("Could not pack %1.").arg(screen);
-                continue;
-            }
-            out.resize(int(n));
-            doc = out;
+        // The bundle holds the compiled screen only: the runtime would prefer it to XML of the same name anyway.
+        uint8_t *compiled = nullptr;
+        uint32_t compiledSize = 0;
+        char error[96];
+        if (!mg_bundle_compile_screen(doc.constData(), size_t(doc.size()), &compiled, &compiledSize, error)) {
+            rep.errors << QObject::tr("Could not compile %1: %2").arg(screen, QString::fromUtf8(error));
+            continue;
         }
-        items << Item{ name.toUtf8(), doc, MG_BUNDLE_XML, MG_SECTION_SCREENS, number };
+        items << Item{ name.toUtf8(), QByteArray(reinterpret_cast<const char *>(compiled), qsizetype(compiledSize)),
+                       MG_BUNDLE_SCREEN, MG_SECTION_SCREENS, number };
+        free(compiled);
     }
     if (const MemoryRegion *m = project.memory(project.documentMemory)) align[MG_SECTION_SCREENS] = powerOfTwo(m->align);
     QTemporaryDir obj;

@@ -1203,7 +1203,8 @@ void MainWindow::rebuildRecentMenu()
     int n = 0;
     for (const QString &p : list) {
         const bool missing = !QFileInfo::exists(p);
-        QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3").arg(++n % 10).arg(QFileInfo(p).fileName(), missing ? tr("  (missing)") : QString()));
+        const bool screen = !p.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive);
+        QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3%4").arg(++n % 10).arg(QFileInfo(p).fileName(), screen ? tr("  (screen)") : QString(), missing ? tr("  (missing)") : QString()));
         a->setToolTip(QDir::toNativeSeparators(p));
         a->setStatusTip(QDir::toNativeSeparators(p));
         if (missing) {
@@ -1237,6 +1238,7 @@ bool MainWindow::openFile(const QString &path)
     Document *d = loadDocument(path);
     if (!d) return false;
     replaceAll(d);
+    addRecent(path);                  // a screen on its own is in the list too
     return true;
 }
 

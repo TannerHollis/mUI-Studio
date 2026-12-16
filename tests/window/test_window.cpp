@@ -2489,6 +2489,22 @@ private slots:
         QVERIFY(!m_win->openRecent(QDir::cleanPath(made[11])));
         QVERIFY(!MainWindow::recentProjects().contains(QDir::cleanPath(made[11])));
         QCOMPARE(m_asked, 1);
+        // A screen on its own is remembered too, is marked in the menu, and opens again from it.
+        const QString bare = dir.filePath("bare.xml");
+        {
+            QFile f(bare);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("<mgui><button id='k'>K</button></mgui>");
+        }
+        QVERIFY(m_win->openFile(bare));
+        QCOMPARE(QFileInfo(MainWindow::recentProjects().first()).fileName(), QString("bare.xml"));
+        emit menu->aboutToShow();
+        QVERIFY(menu->actions().first()->text().contains("(screen)"));
+        QVERIFY(!menu->actions()[1]->text().contains("(screen)"));
+        QVERIFY(m_win->openFile(made[3]));                                 // another file, then back to the screen
+        QVERIFY(!m_win->m_doc->path().endsWith("bare.xml"));
+        QVERIFY(m_win->openRecent(QDir::cleanPath(bare)));
+        QVERIFY(m_win->m_doc->path().endsWith("bare.xml"));
         // A new window opens nothing, whatever the list holds.
         {
             MainWindow fresh;

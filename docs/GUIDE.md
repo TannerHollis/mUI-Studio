@@ -91,8 +91,9 @@ file as it is, and it doesn't change the file until you edit it. You can also
 pass a `.mguiproj` file (or an `.xml` file) as the argument when you start
 Studio, or drop either on the window.
 
-Studio remembers the last ten projects that you opened or saved. Choose **File >
-Open Recent** to open one again. A project that is no longer on disk shows in
+Studio remembers the last ten projects and screens that you opened or saved. A
+screen on its own shows "(screen)". Choose **File > Open Recent** to open one
+again. A project that is no longer on disk shows in
 italics with "(missing)"; choose it to remove it from the list, or choose **Clear
 Recent** to empty the list. Studio opens nothing when it starts.
 

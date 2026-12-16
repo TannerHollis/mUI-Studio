@@ -1,6 +1,7 @@
 #include "ui/PropertyGrid.h"
 
 #include <QApplication>
+#include <algorithm>
 #include <QCheckBox>
 #include <QCompleter>
 #include <QStringListModel>
@@ -21,6 +22,7 @@
 
 namespace {
 const QString kTextRow = QStringLiteral("#text");
+constexpr int kMinRowHeight = 22;
 }
 
 PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
@@ -46,7 +48,8 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_tree->setColumnWidth(0, 112);
     m_tree->setFocusPolicy(Qt::NoFocus);
-    m_tree->setStyleSheet("QTreeWidget::item { padding: 2px 0; }");
+    // The theme pads every tree item. An editor fills its item, so the padding would cut the editor short.
+    m_tree->setStyleSheet("QTreeWidget::item { padding: 0; }");
     layout->addWidget(m_tree, 1);
 
     m_help = new QLabel(this);
@@ -69,6 +72,13 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
             if (now && r.editor && (now == r.editor || r.editor->isAncestorOf(now))) { showHelp(&r.def); return; }
     });
     rebuild();
+}
+
+// A new font or style changes how tall an editor needs to be.
+void PropertyGrid::changeEvent(QEvent *e)
+{
+    QWidget::changeEvent(e);
+    if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange) rebuild();
 }
 
 // The class names that the rules of the screen define.
@@ -280,15 +290,20 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     row.def = def;
     row.item = new QTreeWidgetItem(category, { def.label });
     row.item->setToolTip(0, def.help);
-    row.item->setSizeHint(0, QSize(0, 26));
-    row.item->setSizeHint(1, QSize(0, 26));
     row.editor = makeEditor(row);
     QWidget *cell = new QWidget;
     auto *l = new QHBoxLayout(cell);
     l->setContentsMargins(0, 1, 6, 1);
     l->addWidget(row.editor, 1);
+    // The row is as tall as its editor needs for the font and the style's padding. A fixed height cut the
+    // bottom off the text boxes, and it did so more when the font was larger.
     row.editor->setContextMenuPolicy(Qt::DefaultContextMenu);
     m_tree->setItemWidget(row.item, 1, cell);
+    row.editor->ensurePolished();       // in the tree, where its style sheet applies, so the size hint is the real one
+    row.editor->ensurePolished();
+    const int height = std::max({ kMinRowHeight, row.editor->sizeHint().height(), row.editor->minimumSizeHint().height() }) + l->contentsMargins().top() + l->contentsMargins().bottom();
+    row.item->setSizeHint(0, QSize(0, height));
+    row.item->setSizeHint(1, QSize(0, height));
     m_rows.append(row);
 }
 

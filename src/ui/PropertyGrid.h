@@ -17,6 +17,9 @@ public:
     // Shows the properties of the element that `session` has selected, and follows its selection and its edits.
     explicit PropertyGrid(Session *session, QWidget *parent = nullptr);
 
+protected:
+    void changeEvent(QEvent *e) override;
+
 private:
     struct Row {
         PropDef def;

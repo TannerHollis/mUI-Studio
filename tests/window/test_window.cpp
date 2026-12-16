@@ -18,6 +18,7 @@
 #include <QAbstractButton>
 #include <QMessageBox>
 #include <QTabBar>
+#include <QLayout>
 #include <QTimer>
 #include <QUndoGroup>
 #include <QHash>
@@ -1067,6 +1068,61 @@ private slots:
         // A new rule shows in the list at once.
         m_win->m_doc->setText(byId("b")->parent->children[0], ".hot { bg: red } .warm { bg: orange }");
         QCOMPARE(model->stringList(), QStringList({ "hot", "warm" }));
+    }
+
+    // An editor in the property grid is never shorter than its own minimum height, so no text, border, or
+    // drop-down is cut off. The check is for every kind of element, at the normal font and at a large one, which is
+    // what a high-DPI screen or a bigger system font gives to the rows.
+    void thePropertyEditorsAreNeverClipped()
+    {
+        const QByteArray xml =
+            "<mgui><style>.a { bg: red }</style><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button>"
+            "<checkbox id='chk'/><toggle id='tgl'/><slider id='sld'/><progress id='prg'/><textfield id='txt'/>"
+            "<image id='img'/><separator id='sep'/><tabview id='tabs'><tab id='t1'/></tabview>"
+            "<row id='rw'><button id='rb'>x</button></row><column id='col'/><grid id='grd' rows='20' cols='1fr'><label id='gl'/></grid>"
+            "<keyboard id='kbd'/><dialog id='dlg' open='true'/></mgui>";
+        XmlResult parsed = XmlIO::parse(xml);
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QVERIFY(tree);
+        const QFont normal = QApplication::font();
+        QStringList clipped;
+        int rows = 0;
+        for (const double scale : { 1.0, 2.0 }) {
+            QFont f = normal;
+            f.setPointSizeF(normal.pointSizeF() * scale);
+            QApplication::setFont(f);
+            for (const char *id : { "pan", "lab", "btn", "chk", "tgl", "sld", "prg", "txt", "img", "sep", "tabs", "t1", "rw", "rb", "col", "grd", "gl", "kbd", "dlg" }) {
+                m_win->m_session.select(nullptr);
+                m_win->m_session.select(byId(id));
+                tree->doItemsLayout();
+                QApplication::processEvents();
+                std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *item) {
+                    if (QWidget *cell = tree->itemWidget(item, 1)) {
+                        QWidget *top = cell->layout()->itemAt(0)->widget();
+                        const auto edits = top->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
+                        QList<QWidget *> parts = edits;
+                        parts.prepend(top);
+                        for (QWidget *w : std::as_const(parts)) {
+                            if (!qobject_cast<QLineEdit *>(w) && !qobject_cast<QSpinBox *>(w) && !qobject_cast<QComboBox *>(w)) continue;
+                            if (qobject_cast<QComboBox *>(w->parentWidget())) continue;       // the combo box sizes its own line edit
+                            ++rows;
+                            // The room that the row gives the editor. The cell has its place from the tree even when the row is off screen, but the editor in it has no layout yet.
+                            const QMargins m = cell->layout()->contentsMargins();
+                            const int room = cell->height() - m.top() - m.bottom();
+                            if (room < w->minimumSizeHint().height())
+                                clipped << QString("%1 x%2: %3 is %4 tall and needs %5 (hint %6, cell %7, item %8)").arg(id).arg(scale).arg(item->text(0)).arg(room).arg(w->minimumSizeHint().height()).arg(w->sizeHint().height()).arg(cell->height()).arg(tree->visualItemRect(item).height());
+                        }
+                    }
+                    for (int k = 0; k < item->childCount(); ++k) walk(item->child(k));
+                };
+                for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            }
+        }
+        QApplication::setFont(normal);
+        QVERIFY2(rows > 100, "the check looked at too few editors");
+        QVERIFY2(clipped.isEmpty(), qPrintable(clipped.mid(0, 6).join("\n") + QString("\n(%1 clipped of %2)").arg(clipped.size()).arg(rows)));
     }
 
     // ---- the icon

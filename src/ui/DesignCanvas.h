@@ -107,7 +107,23 @@ private:
         QHash<QString, std::optional<QString>> original;
         bool reorder = false;           // a child of a row, column or grid moves in the order of its siblings
         int index = -1;                 // where it would go, as an index in the parent's children
+        // The other selected elements that move with it. A child of a row, column or grid isn't one, because the layout places it.
+        struct Member {
+            quint64 uid = 0;
+            QRect startRel;
+            QHash<QString, std::optional<QString>> original;
+        };
+        QList<Member> group;
+        bool collapse = false;          // a press on one of several, which selects only that one if it doesn't move
     } m_drag;
+    // The rubber band from an empty place on the screen. The corners are in widget pixels.
+    bool m_band = false, m_bandMoved = false;
+    QPoint m_bandStart, m_bandNow;
+    QList<Node *> m_bandBase;           // what stays selected when Shift or Ctrl is held
+    void finishBand(bool commit);
+    // The elements that the arrows, align, and the like act on: the selection without the root, and without layout children
+    // when `free` is set, because their layout places them.
+    QList<Node *> selectedElements(bool free) const;
     // Where an element would go among the children of a row, column or grid: an index in `container->children`.
     // `skip` is the element being moved. `marker` gets the line to draw, in device pixels.
     int insertionIndex(const Node *container, const QPoint &device, const Node *skip, QRect *marker) const;

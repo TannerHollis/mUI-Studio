@@ -10,6 +10,7 @@
 #include "core/XmlIO.h"
 #include "core/ScriptIntel.h"
 #include "core/Project.h"
+#include "core/Session.h"
 #include <QTemporaryDir>
 #include <QElapsedTimer>
 #include <QSignalSpy>
@@ -210,6 +211,80 @@ private slots:
     }
 
     // ---- the script check
+
+    // ---- the selection
+
+    void aSelectionHasAPrimaryAndOthers()
+    {
+        Document doc;
+        Node *a = Edit::add(&doc, doc.root(), "button", QPoint(0, 0));
+        Node *b = Edit::add(&doc, doc.root(), "label", QPoint(0, 0));
+        Node *c = Edit::add(&doc, doc.root(), "panel", QPoint(0, 0));
+        Project project;
+        Session s(&doc, &project);
+        QSignalSpy spy(&s, &Session::selectionChanged);
+        s.select(a);
+        QCOMPARE(s.selected(), a);
+        QCOMPARE(s.selection(), QList<Node *>({ a }));
+        QCOMPARE(spy.count(), 1);
+
+        s.toggle(b);                                   // adds it, and the primary stays
+        s.toggle(c);
+        QCOMPARE(s.selected(), a);
+        QCOMPARE(s.selection(), QList<Node *>({ a, b, c }));
+        QVERIFY(s.isSelected(c));
+        QCOMPARE(spy.count(), 3);
+
+        s.toggle(a);                                   // taking out the primary makes the next one primary
+        QCOMPARE(s.selected(), b);
+        QCOMPARE(s.selection(), QList<Node *>({ b, c }));
+        s.toggle(c);
+        s.toggle(c);                                   // out and in again: at the end
+        QCOMPARE(s.selection(), QList<Node *>({ b, c }));
+
+        s.select(c);                                   // a plain select drops the others
+        QCOMPARE(s.selection(), QList<Node *>({ c }));
+        const int before = spy.count();
+        s.select(c);
+        QCOMPARE(spy.count(), before);                 // nothing changed, so no signal
+        s.setSelection({ b, a, b });                   // the first is the primary, and a repeat counts once
+        QCOMPARE(s.selection(), QList<Node *>({ b, a }));
+        s.select(nullptr);
+        QVERIFY(!s.selected());
+        QVERIFY(s.selection().isEmpty());
+    }
+
+    void theRootIsNeverOneOfSeveral()
+    {
+        Document doc;
+        Node *a = Edit::add(&doc, doc.root(), "button", QPoint(0, 0));
+        Project project;
+        Session s(&doc, &project);
+        s.select(doc.root());
+        QCOMPARE(s.selected(), doc.root());            // alone, it can be selected
+        s.toggle(a);
+        QCOMPARE(s.selection(), QList<Node *>({ a }));
+        s.setSelection({ doc.root(), a });
+        QCOMPARE(s.selection(), QList<Node *>({ a }));
+    }
+
+    void anElementThatIsRemovedLeavesTheSelection()
+    {
+        Document doc;
+        Node *a = Edit::add(&doc, doc.root(), "button", QPoint(0, 0));
+        Node *b = Edit::add(&doc, doc.root(), "label", QPoint(0, 0));
+        Node *c = Edit::add(&doc, doc.root(), "panel", QPoint(0, 0));
+        Project project;
+        Session s(&doc, &project);
+        s.setSelection({ a, b, c });
+        Edit::remove(&doc, { a });
+        QCOMPARE(s.selection(), QList<Node *>({ b, c }));
+        QCOMPARE(s.selected(), b);                     // the next one is primary
+        doc.undo()->undo();                            // the element is back, and the selection doesn't grow again
+        QCOMPARE(s.selection(), QList<Node *>({ b, c }));
+        Edit::remove(&doc, { b, c });
+        QVERIFY(s.selection().isEmpty());
+    }
 
     // ---- the geometry of placing
 

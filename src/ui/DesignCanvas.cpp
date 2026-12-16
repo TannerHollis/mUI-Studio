@@ -161,7 +161,7 @@ QRect DesignCanvas::handleRect(const QRect &s, int h) const
 int DesignCanvas::handleAt(const QPoint &w) const
 {
     Node *sel = m_session->selected();
-    if (!sel || sel == m_session->doc()->root()) return None;
+    if (!sel || sel == m_session->doc()->root() || m_session->selection().size() > 1) return None;
     const QRect s = toWidget(rectOf(sel));
     for (int h = TL; h <= L; ++h)
         if (handleRect(s, h).adjusted(-2, -2, 2, 2).contains(w)) return h;
@@ -211,8 +211,45 @@ void DesignCanvas::paintEvent(QPaintEvent *)
         }
     }
 
+    // Several selected: each outlined, and one dashed box around all of them.
+    if (m_session->selection().size() > 1) {
+        QRect box;
+        for (Node *n : m_session->selection()) {
+            const QRect r = toWidget(rectOf(n));
+            box = box.united(r);
+            p.setPen(QPen(c.accent, n == sel ? 2 : 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(r.adjusted(0, 0, -1, -1));
+        }
+        p.setPen(QPen(c.accent, 1, Qt::DashLine));
+        p.drawRect(box.adjusted(-2, -2, 1, 1));
+        if (m_drag.active && !m_chip.isEmpty()) {
+            QFont f = font();
+            f.setPointSizeF(8.5);
+            p.setFont(f);
+            const QFontMetrics fm(f);
+            const QRect chip(box.left(), box.bottom() + 10, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
+            p.setPen(Qt::NoPen);
+            p.setBrush(c.accent);
+            p.drawRoundedRect(chip, 2, 2);
+            p.setPen(c.accentText);
+            p.drawText(chip, Qt::AlignCenter, m_chip);
+        }
+    }
+
+    // The rubber band.
+    if (m_band && m_bandMoved) {
+        QColor a = c.accent;
+        a.setAlpha(40);
+        const QRect b = QRect(m_bandStart, m_bandNow).normalized();
+        p.fillRect(b, a);
+        p.setPen(QPen(c.accent, 1, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(b.adjusted(0, 0, -1, -1));
+    }
+
     // The selection, with handles.
-    if (sel) {
+    if (sel && m_session->selection().size() == 1) {
         const QRect s = toWidget(rectOf(sel));
         p.setPen(QPen(c.accent, 1));
         p.setBrush(Qt::NoBrush);
@@ -341,6 +378,27 @@ void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
         const Attr *a = node->find(k);
         m_drag.original[k] = a ? std::optional<QString>(a->value) : std::nullopt;
     }
+    // Several selected, and this one is among them: they all move.
+    const QList<Node *> sel = m_session->selection();
+    if (handle == None && sel.size() > 1 && sel.contains(node)) {
+        m_drag.reorder = false;
+        m_drag.collapse = true;
+        for (Node *o : sel) {
+            if (o == node || o == m_session->doc()->root()) continue;
+            if (o->parent && Schema::placesChildren(o->parent->tag)) continue;
+            int ox, oy;
+            if (!numericRel(o, ox, oy)) continue;
+            Drag::Member m;
+            m.uid = o->uid;
+            const QRect orr = rectOf(o);
+            m.startRel = QRect(ox, oy, orr.width(), orr.height());
+            for (const char *k : { "x", "y", "w", "h" }) {
+                const Attr *a = o->find(k);
+                m.original[k] = a ? std::optional<QString>(a->value) : std::nullopt;
+            }
+            m_drag.group << m;
+        }
+    }
 }
 
 void DesignCanvas::updateDrag(const QPoint &wp)
@@ -376,6 +434,14 @@ void DesignCanvas::updateDrag(const QPoint &wp)
     const bool placed = node->parent && Schema::placesChildren(node->parent->tag);
     if (!placed) { put("x", r.x()); put("y", r.y()); }
     if (h != None) { put("w", r.width()); put("h", r.height()); }
+    for (const Drag::Member &m : m_drag.group)
+        if (Node *o = doc->find(m.uid)) {
+            doc->setAttr(o, "x", QString::number(m.startRel.x() + delta.x()));
+            doc->setAttr(o, "y", QString::number(m.startRel.y() + delta.y()));
+        }
+    if (h == None && m_session->selection().size() > 1)
+        m_chip = tr("%1 elements   %2, %3").arg(m_session->selection().size()).arg(delta.x() > 0 ? "+" + QString::number(delta.x()) : QString::number(delta.x())).arg(delta.y() > 0 ? "+" + QString::number(delta.y()) : QString::number(delta.y()));
+    else
     m_chip = h == None ? tr("x %1   y %2").arg(r.x()).arg(r.y())
                        : tr("%1 × %2").arg(r.width()).arg(r.height());
     renderNow();
@@ -402,19 +468,35 @@ void DesignCanvas::endDrag(bool commit)
         return;
     }
     const int handle = m_drag.handle;
-    QList<std::pair<QString, std::optional<QString>>> finals;
-    if (node && moved) {
+    using Finals = QList<std::pair<QString, std::optional<QString>>>;
+    QList<std::pair<Node *, Finals>> all;       // the primary, then the others that moved with it
+    auto takeFinals = [&](Node *n, const QHash<QString, std::optional<QString>> &original) {
+        Finals finals;
         for (const char *k : { "x", "y", "w", "h" }) {
-            const Attr *a = node->find(k);
+            const Attr *a = n->find(k);
             finals.append({ k, a ? std::optional<QString>(a->value) : std::nullopt });
             // Put the original back, so the undo step records the real change.
-            doc->setAttr(node, k, m_drag.original[k]);
+            doc->setAttr(n, k, original[k]);
         }
+        all.append({ n, finals });
+    };
+    if (node && moved) {
+        takeFinals(node, m_drag.original);
+        for (const Drag::Member &m : m_drag.group)
+            if (Node *o = doc->find(m.uid)) takeFinals(o, m.original);
     }
+    const bool collapse = m_drag.collapse && !moved && commit;
     m_drag = Drag();
     m_chip.clear();
+    if (collapse && node) m_session->select(node);
     if (node && moved && commit) {
-        Edit::setAttrs(doc, node, finals, handle == None ? tr("Move %1").arg(node->tag) : tr("Resize %1").arg(node->tag));
+        if (all.size() == 1) {
+            Edit::setAttrs(doc, node, all[0].second, handle == None ? tr("Move %1").arg(node->tag) : tr("Resize %1").arg(node->tag));
+        } else {
+            doc->undo()->beginMacro(tr("Move %1 elements").arg(all.size()));
+            for (const auto &one : all) Edit::setAttrs(doc, one.first, one.second, tr("Move %1").arg(one.first->tag));
+            doc->undo()->endMacro();
+        }
     } else if (moved) {
         scheduleRender();
     }
@@ -423,13 +505,47 @@ void DesignCanvas::endDrag(bool commit)
 
 void DesignCanvas::nudge(int dx, int dy)
 {
-    Node *n = m_session->selected();
-    if (!n || n == m_session->doc()->root()) return;
-    if (n->parent && Schema::placesChildren(n->parent->tag)) return;       // the layout places it
-    int x, y;
-    if (!numericRel(n, x, y)) return;
-    Edit::setAttrs(m_session->doc(), n,
-                   { { "x", QString::number(x + dx) }, { "y", QString::number(y + dy) } }, tr("Move %1").arg(n->tag));
+    const QList<Node *> set = selectedElements(true);
+    if (set.isEmpty()) return;
+    Document *doc = m_session->doc();
+    if (set.size() > 1) doc->undo()->beginMacro(tr("Move %1 elements").arg(set.size()));
+    for (Node *n : set) {
+        int x, y;
+        if (!numericRel(n, x, y)) continue;
+        Edit::setAttrs(doc, n, { { "x", QString::number(x + dx) }, { "y", QString::number(y + dy) } }, tr("Move %1").arg(n->tag));
+    }
+    if (set.size() > 1) doc->undo()->endMacro();
+}
+
+QList<Node *> DesignCanvas::selectedElements(bool free) const
+{
+    QList<Node *> out;
+    for (Node *n : m_session->selection()) {
+        if (n == m_session->doc()->root()) continue;
+        if (free && n->parent && Schema::placesChildren(n->parent->tag)) continue;       // the layout places it
+        out << n;
+    }
+    return out;
+}
+
+void DesignCanvas::finishBand(bool commit)
+{
+    if (!m_band) return;
+    const bool moved = m_bandMoved;
+    const QRect band = QRect(toDevice(m_bandStart), toDevice(m_bandNow)).normalized();
+    m_band = m_bandMoved = false;
+    if (commit && moved) {
+        QList<Node *> set = m_bandBase;
+        for (Node *n : m_session->doc()->root()->children) {
+            if (!n->isElement()) continue;
+            const QRect r = rectOf(n);
+            if (r.isValid() && r.intersects(band) && !set.contains(n)) set << n;
+        }
+        if (set.isEmpty()) m_session->select(m_session->doc()->root());
+        else m_session->setSelection(set);
+    }
+    m_bandBase.clear();
+    update();
 }
 
 // ---------------------------------------------------------------------- events
@@ -456,8 +572,28 @@ void DesignCanvas::mousePressEvent(QMouseEvent *e)
         return;
     }
     Node *hit = hitTest(toDevice(e->pos()));
-    m_session->select(hit ? hit : m_session->doc()->root());
-    if (e->button() == Qt::LeftButton && hit && hit != m_session->doc()->root()) beginDrag(hit, None, e->pos());
+    Node *root = m_session->doc()->root();
+    const bool left = e->button() == Qt::LeftButton;
+    const bool add = left && (e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
+    const bool onElement = hit && hit != root;
+    if (add && onElement) { m_session->toggle(hit); return; }          // Shift or Ctrl adds it, or takes it out
+    if (onElement && m_session->isSelected(hit) && m_session->selection().size() > 1) {
+        if (left) beginDrag(hit, None, e->pos());                      // the set stays, and moves together
+        return;
+    }
+    if (!onElement) {
+        // An empty place on the screen: the root, and a rubber band from here.
+        if (!add) m_session->select(root);
+        if (left) {
+            m_band = true;
+            m_bandMoved = false;
+            m_bandStart = m_bandNow = e->pos();
+            m_bandBase = add ? m_session->selection() : QList<Node *>();
+        }
+        return;
+    }
+    m_session->select(hit);
+    if (left) beginDrag(hit, None, e->pos());
 }
 
 void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
@@ -465,6 +601,12 @@ void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
     const QPoint dp = toDevice(e->pos());
     const DeviceSettings &d = m_session->doc()->device();
     emit pointerMoved(dp, QRect(0, 0, d.width, d.height).contains(dp));
+    if (m_band) {
+        m_bandNow = e->pos();
+        if ((m_bandNow - m_bandStart).manhattanLength() >= 4) m_bandMoved = true;
+        update();
+        return;
+    }
     if (m_drag.active) {
         updateDrag(e->pos());
         return;
@@ -477,7 +619,10 @@ void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
 
 void DesignCanvas::mouseReleaseEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton) endDrag(true);
+    if (e->button() == Qt::LeftButton) {
+        finishBand(true);
+        endDrag(true);
+    }
 }
 
 void DesignCanvas::leaveEvent(QEvent *)
@@ -496,11 +641,16 @@ void DesignCanvas::keyPressEvent(QKeyEvent *e)
     case Qt::Key_Up: nudge(0, -step); break;
     case Qt::Key_Down: nudge(0, step); break;
     case Qt::Key_Escape:
-        if (m_drag.active) {
+        if (m_band) {
+            finishBand(false);
+        } else if (m_drag.active) {
             // Cancel: put everything back as it was.
             m_marker = QRect();
             Node *n = m_session->doc()->find(m_drag.uid);
             if (n) for (const char *k : { "x", "y", "w", "h" }) m_session->doc()->setAttr(n, k, m_drag.original[k]);
+            for (const Drag::Member &m : m_drag.group)
+                if (Node *o = m_session->doc()->find(m.uid))
+                    for (const char *k : { "x", "y", "w", "h" }) m_session->doc()->setAttr(o, k, m.original[k]);
             m_drag = Drag();
             m_chip.clear();
             scheduleRender();
@@ -525,7 +675,7 @@ void DesignCanvas::wheelEvent(QWheelEvent *e)
 void DesignCanvas::contextMenuEvent(QContextMenuEvent *e)
 {
     Node *hit = hitTest(toDevice(e->pos()));
-    if (hit) m_session->select(hit);
+    if (hit && !m_session->isSelected(hit)) m_session->select(hit);
     emit contextMenuWanted(e->globalPos());
 }
 

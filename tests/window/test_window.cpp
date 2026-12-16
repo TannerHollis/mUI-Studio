@@ -932,6 +932,98 @@ private slots:
         QCOMPARE(byId("f")->attr("x"), QString("21"));
     }
 
+    void loadThreeFreeElements()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui>"
+            "<button id='a' x='10' y='10' w='60' h='30'>A</button>"
+            "<button id='b' x='100' y='10' w='60' h='30'>B</button>"
+            "<label id='c' x='10' y='100' w='80' h='20'>C</label>"
+            "<row id='row' x='150' y='100' w='150' h='40'><button id='r1' w='40' h='30'>1</button><button id='r2' w='40' h='30'>2</button></row></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        m_win->m_session.select(nullptr);
+        m_win->m_canvas->renderNow();
+    }
+
+    void shiftAddsToTheSelectionAndAPlainClickCollapsesIt()
+    {
+        loadThreeFreeElements();
+        DesignCanvas *cv = m_win->m_canvas;
+        auto at = [&](const char *id) { return cv->toWidget(cv->rectOf(byId(id))).center(); };
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::NoModifier, at("a"));
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::ShiftModifier, at("b"));
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::ControlModifier, at("c"));
+        QCOMPARE(m_win->m_session.selection(), QList<Node *>({ byId("a"), byId("b"), byId("c") }));
+        QCOMPARE(m_win->m_session.selected(), byId("a"));
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::ShiftModifier, at("b"));              // takes it out
+        QCOMPARE(m_win->m_session.selection(), QList<Node *>({ byId("a"), byId("c") }));
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::NoModifier, at("c"));                 // no move: only this one stays
+        QCOMPARE(m_win->m_session.selection(), QList<Node *>({ byId("c") }));
+    }
+
+    void aRubberBandSelectsTheElementsItTouches()
+    {
+        loadThreeFreeElements();
+        DesignCanvas *cv = m_win->m_canvas;
+        const QRect a = cv->toWidget(cv->rectOf(byId("a"))), b = cv->toWidget(cv->rectOf(byId("b")));
+        const QPoint from = a.topLeft() - QPoint(6, 6);                                  // an empty place
+        const QPoint to = b.bottomRight() + QPoint(6, 6);
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(cv, from + QPoint(20, 20));
+        QTest::mouseMove(cv, to);
+        QVERIFY(cv->m_bandMoved);
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, to);
+        const QList<Node *> got = m_win->m_session.selection();
+        QCOMPARE(QSet<Node *>(got.begin(), got.end()), QSet<Node *>({ byId("a"), byId("b") }));
+        // A click on an empty place without a move selects the screen, and ends the band.
+        QTest::mouseClick(cv, Qt::LeftButton, Qt::NoModifier, from);
+        QCOMPARE(m_win->m_session.selected(), m_win->m_doc->root());
+        QVERIFY(!cv->m_band);
+    }
+
+    void severalMoveTogetherAsOneUndoStep()
+    {
+        loadThreeFreeElements();
+        DesignCanvas *cv = m_win->m_canvas;
+        m_win->m_session.setSelection({ byId("a"), byId("b"), byId("r1") });
+        const int steps = m_win->m_doc->undo()->index();
+        const QPoint from = cv->toWidget(cv->rectOf(byId("a"))).center();
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(cv, from + QPoint(10, 10));
+        QTest::mouseMove(cv, from + QPoint(40, 20));
+        const int dx = int(std::lround(40.0 / cv->m_zoom)), dy = int(std::lround(20.0 / cv->m_zoom));
+        QCOMPARE(byId("b")->attr("x"), QString::number(100 + dx));                      // it follows while dragging
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, from + QPoint(40, 20));
+        QCOMPARE(byId("a")->attr("x"), QString::number(10 + dx));
+        QCOMPARE(byId("a")->attr("y"), QString::number(10 + dy));
+        QCOMPARE(byId("b")->attr("y"), QString::number(10 + dy));
+        QVERIFY(!byId("r1")->has("x"));                                                 // the row places it
+        QCOMPARE(m_win->m_session.selection().size(), 3);                              // the set stays
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);                             // one macro holds both moves
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(m_win->m_doc->undo()->index(), steps);
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(byId("b")->attr("x"), QString("100"));
+    }
+
+    void arrowsMoveEverySelectedElementAndDeleteRemovesThem()
+    {
+        loadThreeFreeElements();
+        DesignCanvas *cv = m_win->m_canvas;
+        m_win->m_session.setSelection({ byId("a"), byId("c") });
+        QTest::keyClick(cv, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(byId("a")->attr("x"), QString("20"));
+        QCOMPARE(byId("c")->attr("x"), QString("20"));
+        QCOMPARE(byId("b")->attr("x"), QString("100"));
+        m_win->m_doc->undo()->undo();                                                   // one step for both
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(byId("c")->attr("x"), QString("10"));
+        m_win->deleteSelected();
+        QVERIFY(!byId("a") && !byId("c") && byId("b"));
+        m_win->m_doc->undo()->undo();
+        QVERIFY(byId("a") && byId("c"));
+    }
+
     void resizingAChildOfARowChangesOnlyItsSize()
     {
         loadLayoutScreen();

@@ -784,10 +784,11 @@ void MainWindow::paste()
 
 void MainWindow::deleteSelected()
 {
-    Node *n = m_session.selected();
-    if (!n || n == m_doc->root()) return;
-    Node *next = n->parent;
-    Edit::remove(m_doc, { n });
+    QList<Node *> set = m_session.selection();
+    set.removeAll(m_doc->root());
+    if (set.isEmpty()) return;
+    Node *next = set.first()->parent;
+    Edit::remove(m_doc, set);
     m_session.select(next);
 }
 

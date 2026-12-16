@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QUndoStack>
 #include <functional>
@@ -39,6 +40,13 @@ struct Resource {
     int bpp = 4;                            // 1, 2, 4 or 8
     QString ranges = QStringLiteral("ascii");
     bool kerning = true;
+};
+
+// A guide that you put on a screen: a line across it that elements snap to. It is Studio's own, and is not in the export.
+struct ScreenGuide {
+    bool vertical = true;                   // a vertical guide has an x, and a horizontal one has a y
+    int pos = 0;                            // in design pixels, from the top left of the screen
+    bool operator==(const ScreenGuide &o) const { return vertical == o.vertical && pos == o.pos; }
 };
 
 // The display that the screens run on.
@@ -84,6 +92,7 @@ public:
         QString outputDir;
         QString documentMemory;
         bool packDocuments = false;
+        QMap<QString, QList<ScreenGuide>> guides;
     };
     // Returns the current settings as one value.
     State state() const;
@@ -99,6 +108,7 @@ public:
     QList<MemoryRegion> memories;
     QList<Resource> resources;
     QStringList screens;                    // relative to the project file
+    QMap<QString, QList<ScreenGuide>> guides;   // the guides of each screen, by the path in `screens`
     QString outputDir = QStringLiteral("build");
 
     // Runtime documents. When `documentMemory` names a memory, the build puts each screen in it as a

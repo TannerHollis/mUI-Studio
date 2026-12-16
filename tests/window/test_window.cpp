@@ -1270,6 +1270,82 @@ private slots:
         QCOMPARE(cv->gridSize(), 8);
     }
 
+    // Presses at `from`, moves to `to` in two steps, and releases there.
+    void pointerDrag(const QPoint &from, const QPoint &to)
+    {
+        DesignCanvas *cv = m_win->m_canvas;
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(cv, from + (to - from) / 2);
+        QTest::mouseMove(cv, to);
+        QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, to);
+    }
+
+    void aGuideComesOutOfARulerMovesAndGoesBackIn()
+    {
+        snapSetUp(2);
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->setRulersShown(true);
+        cv->clearGuides();
+        const QPoint o = cv->toWidget(QRect(0, 0, 1, 1)).topLeft();
+        // From the left ruler to x = 40: a vertical guide.
+        pointerDrag(QPoint(o.x() - 8, o.y() + 100), QPoint(o.x() + 40 * 2, o.y() + 100));
+        QCOMPARE(cv->guides().size(), 1);
+        QVERIFY(cv->guides()[0].vertical);
+        QCOMPARE(cv->guides()[0].pos, 40);
+        // From the top ruler to y = 90: a horizontal one.
+        pointerDrag(QPoint(o.x() + 200, o.y() - 8), QPoint(o.x() + 200, o.y() + 90 * 2));
+        QCOMPARE(cv->guides().size(), 2);
+        QVERIFY(!cv->guides()[1].vertical);
+        QCOMPARE(cv->guides()[1].pos, 90);
+        // Pick the first one up and move it to 46.
+        pointerDrag(QPoint(o.x() + 40 * 2, o.y() + 150), QPoint(o.x() + 46 * 2, o.y() + 150));
+        QCOMPARE(cv->guides()[0].pos, 46);
+        // A press that ends back on the ruler takes it away.
+        pointerDrag(QPoint(o.x() + 46 * 2, o.y() + 150), QPoint(o.x() - 8, o.y() + 150));
+        QCOMPARE(cv->guides().size(), 1);
+        // Nothing of this is in the document or its undo history: guides belong to the screen, and not to the elements.
+        QVERIFY(!m_win->m_doc->isModified() || m_win->m_doc->undo()->count() == 0);
+        // And the render doesn't draw them, so the export can't have them.
+        cv->renderNow();
+        const QImage before = cv->m_render.image;
+        cv->clearGuides();
+        cv->renderNow();
+        QCOMPARE(cv->m_render.image, before);
+        QCOMPARE(cv->guides().size(), 0);
+    }
+
+    void elementsSnapToGuidesAndTheProjectSavesThem()
+    {
+        QTemporaryDir dir;
+        const QString shot = dir.filePath("s.xml");
+        XmlResult parsed = XmlIO::parse("<mgui><button id='a' x='10' y='100' w='60' h='30'>A</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        QVERIFY(XmlIO::save(*m_win->m_doc, shot, nullptr));
+        m_win->m_project.create(dir.filePath("p.mguiproj"), "p");
+        m_win->m_project.screens = { "s.xml" };
+        m_win->m_doc->setPath(shot);
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->setSnapEnabled(true);
+        cv->setGridShown(false);
+        cv->setRulersShown(true);
+        cv->setZoom(2);
+        cv->renderNow();
+        const QPoint o = cv->toWidget(QRect(0, 0, 1, 1)).topLeft();
+        pointerDrag(QPoint(o.x() - 8, o.y() + 20), QPoint(o.x() + 150 * 2, o.y() + 20));      // a guide at x = 150
+        QCOMPARE(cv->guides().size(), 1);
+        QCOMPARE(m_win->m_project.guides.value("s.xml").size(), 1);          // it is in the project, so the project file keeps it
+        QVERIFY(m_win->m_project.isModified());
+        dragStart("a", 77, 0);                                  // the right edge would be at 147
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("90"));           // 90 + 60 = 150
+        m_win->m_doc->undo()->undo();
+        cv->clearGuides();
+        QVERIFY(m_win->m_project.guides.isEmpty());
+        m_win->m_doc->setPath(QString());
+        m_win->m_project.close();
+    }
+
     void resizingSnapsTheEdgeThatMoves()
     {
         snapSetUp(2);

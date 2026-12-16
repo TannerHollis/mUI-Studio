@@ -25,6 +25,7 @@ DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent),
 {
     m_snap = QSettings().value("canvas/snap", true).toBool();
     m_gridOn = QSettings().value("canvas/grid", false).toBool();
+    m_rulers = QSettings().value("canvas/rulers", true).toBool();
     m_gridSize = std::clamp(QSettings().value("canvas/gridSize", 8).toInt(), 2, 128);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -187,6 +188,10 @@ void DesignCanvas::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
     p.drawImage(dev, m_render.image);
     if (m_gridOn) paintGrid(p);
+    if (m_rulers) {
+        paintUserGuides(p);
+        paintRulers(p);
+    }
 
     Document *doc = m_session->doc();
     Node *sel = m_session->selected();
@@ -440,6 +445,8 @@ void DesignCanvas::updateDrag(const QPoint &wp)
             if (s->isElement() && !m_session->isSelected(s) && s != node && rectOf(s).isValid()) targets.siblings << rectOf(s);
         targets.parent = pAbs;
         targets.grid = m_gridOn ? m_gridSize : 0;
+        if (m_rulers)
+            for (const ScreenGuide &g : guides()) (g.vertical ? targets.xLines : targets.yLines) << g.pos;
     }
     const int threshold = Arrange::thresholdFor(m_zoom);
     QPoint eff = delta;
@@ -590,6 +597,185 @@ void DesignCanvas::demoDrag(const Node *node, int dx, int dy)
     repaint();
 }
 
+// ------------------------------------------------------------ rulers and guides
+
+void DesignCanvas::setRulersShown(bool on)
+{
+    if (on == m_rulers) return;
+    m_rulers = on;
+    update();
+    emit rulersChanged();
+}
+
+QString DesignCanvas::screenKey() const
+{
+    const Project *project = m_session->project();
+    const Document *doc = m_session->doc();
+    if (!project || !project->isOpen() || !doc || doc->path().isEmpty()) return QString();
+    const QString rel = project->relativeTo(doc->path());
+    return project->screens.contains(rel) ? rel : QString();
+}
+
+QList<ScreenGuide> DesignCanvas::guides() const
+{
+    const QString key = screenKey();
+    if (!key.isEmpty()) return m_session->project()->guides.value(key);
+    return m_loose.value(m_session->doc());
+}
+
+void DesignCanvas::storeGuides(const QList<ScreenGuide> &g, const QString &text)
+{
+    const QString key = screenKey();
+    if (key.isEmpty()) {
+        m_loose[m_session->doc()] = g;
+    } else {
+        m_session->project()->edit(text, [&](Project &p) {
+            if (g.isEmpty()) p.guides.remove(key);
+            else p.guides[key] = g;
+        });
+    }
+    update();
+}
+
+void DesignCanvas::clearGuides()
+{
+    if (!guides().isEmpty()) storeGuides({}, tr("Clear guides"));
+}
+
+QRect DesignCanvas::leftRuler() const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    return QRect(origin().x() - kRuler, origin().y(), kRuler, d.height * m_zoom);
+}
+
+QRect DesignCanvas::topRuler() const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    return QRect(origin().x(), origin().y() - kRuler, d.width * m_zoom, kRuler);
+}
+
+// The guide within 3 pixels of a place on the canvas, or -1.
+int DesignCanvas::guideAt(const QPoint &w) const
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    const QPoint o = origin();
+    const QList<ScreenGuide> list = guides();
+    for (int i = int(list.size()) - 1; i >= 0; --i) {
+        const ScreenGuide &g = list[i];
+        if (g.vertical) {
+            if (std::abs(w.x() - (o.x() + g.pos * m_zoom)) <= 3 && w.y() >= o.y() && w.y() <= o.y() + d.height * m_zoom) return i;
+        } else if (std::abs(w.y() - (o.y() + g.pos * m_zoom)) <= 3 && w.x() >= o.x() && w.x() <= o.x() + d.width * m_zoom) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void DesignCanvas::updateGuideDrag(const QPoint &w)
+{
+    const QPoint o = origin();
+    m_gd.pos = int(std::lround(double(m_gd.vertical ? w.x() - o.x() : w.y() - o.y()) / m_zoom));
+    update();
+}
+
+void DesignCanvas::endGuideDrag(bool commit)
+{
+    if (!m_gd.active) return;
+    const GuideDrag gd = m_gd;
+    m_gd = GuideDrag();
+    const DeviceSettings &d = m_session->doc()->device();
+    const bool inside = gd.pos >= 0 && gd.pos <= (gd.vertical ? d.width : d.height);
+    QList<ScreenGuide> list = guides();
+    if (commit) {
+        if (gd.index < 0 && inside) {
+            list << ScreenGuide{ gd.vertical, gd.pos };
+            storeGuides(list, tr("Add guide"));
+        } else if (gd.index >= 0 && gd.index < list.size()) {
+            // Dragging one off the screen, back onto a ruler, takes it away.
+            if (!inside) list.removeAt(gd.index);
+            else if (list[gd.index].pos != gd.pos) list[gd.index].pos = gd.pos;
+            else { update(); return; }
+            storeGuides(list, inside ? tr("Move guide") : tr("Remove guide"));
+        }
+    }
+    update();
+}
+
+void DesignCanvas::paintUserGuides(QPainter &p)
+{
+    const DeviceSettings &d = m_session->doc()->device();
+    const QPoint o = origin();
+    const QColor c(0xE6, 0x4D, 0xAA);
+    p.setPen(QPen(c, 1));
+    QList<ScreenGuide> list = guides();
+    if (m_gd.active) {
+        if (m_gd.index >= 0 && m_gd.index < list.size()) list[m_gd.index].pos = m_gd.pos;
+        else list << ScreenGuide{ m_gd.vertical, m_gd.pos };
+    }
+    for (const ScreenGuide &g : list) {
+        if (g.vertical) p.drawLine(o.x() + g.pos * m_zoom, o.y() - kRuler, o.x() + g.pos * m_zoom, o.y() + d.height * m_zoom);
+        else p.drawLine(o.x() - kRuler, o.y() + g.pos * m_zoom, o.x() + d.width * m_zoom, o.y() + g.pos * m_zoom);
+    }
+    if (m_gd.active) {
+        QFont f = font();
+        f.setPointSizeF(8.5);
+        p.setFont(f);
+        const QFontMetrics fm(f);
+        const QString label = QStringLiteral("%1 %2").arg(m_gd.vertical ? "x" : "y").arg(m_gd.pos);
+        const QPoint at = m_gd.vertical ? QPoint(o.x() + m_gd.pos * m_zoom + 8, o.y() + 8) : QPoint(o.x() + 8, o.y() + m_gd.pos * m_zoom + 8);
+        const QRect chip(at, QSize(fm.horizontalAdvance(label) + 14, fm.height() + 6));
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        p.drawRoundedRect(chip, 2, 2);
+        p.setPen(Qt::white);
+        p.drawText(chip, Qt::AlignCenter, label);
+    }
+}
+
+// Ticks every 10, 20, 50, 100, 200, or 500 pixels, whichever is the first that leaves 50 screen pixels between the numbers.
+void DesignCanvas::paintRulers(QPainter &p)
+{
+    const ThemeColors &c = Theme::colors();
+    const DeviceSettings &d = m_session->doc()->device();
+    const QPoint o = origin();
+    int step = 10;
+    for (int s : { 10, 20, 50, 100, 200, 500, 1000 }) {
+        step = s;
+        if (s * m_zoom >= 50) break;
+    }
+    const QRect left = leftRuler(), top = topRuler();
+    p.fillRect(left, c.editor);
+    p.fillRect(top, c.editor);
+    p.setPen(c.border);
+    p.drawRect(left.adjusted(0, 0, -1, -1));
+    p.drawRect(top.adjusted(0, 0, -1, -1));
+    QFont f = font();
+    f.setPointSizeF(7);
+    p.setFont(f);
+    p.setPen(c.textDim);
+    const int minor = std::max(1, step / 5);
+    for (int v = 0; v <= d.width; v += minor) {
+        const int x = o.x() + v * m_zoom;
+        const bool major = v % step == 0;
+        if (!major && minor * m_zoom < 4) continue;
+        p.drawLine(x, top.bottom() - (major ? 7 : 3), x, top.bottom());
+        if (major) p.drawText(x + 2, top.top() + 8, QString::number(v));
+    }
+    for (int v = 0; v <= d.height; v += minor) {
+        const int y = o.y() + v * m_zoom;
+        const bool major = v % step == 0;
+        if (!major && minor * m_zoom < 4) continue;
+        p.drawLine(left.right() - (major ? 7 : 3), y, left.right(), y);
+        if (major) {
+            p.save();
+            p.translate(left.left() + 8, y + 2);
+            p.rotate(-90);
+            p.drawText(QPoint(2, 0), QString::number(v));
+            p.restore();
+        }
+    }
+}
+
 void DesignCanvas::setGridShown(bool on)
 {
     if (on == m_gridOn) return;
@@ -701,6 +887,12 @@ void DesignCanvas::finishBand(bool commit)
 
 void DesignCanvas::updateCursor(const QPoint &w)
 {
+    if (m_rulers) {
+        const int g = guideAt(w);
+        if (g >= 0) { setCursor(guides().at(g).vertical ? Qt::SplitHCursor : Qt::SplitVCursor); return; }
+        if (leftRuler().contains(w)) { setCursor(Qt::SplitHCursor); return; }
+        if (topRuler().contains(w)) { setCursor(Qt::SplitVCursor); return; }
+    }
     const int h = handleAt(w);
     switch (h) {
     case TL: case BR: setCursor(Qt::SizeFDiagCursor); break;
@@ -719,6 +911,21 @@ void DesignCanvas::mousePressEvent(QMouseEvent *e)
     if (handle != None) {
         beginDrag(m_session->selected(), handle, e->pos());
         return;
+    }
+    if (m_rulers && e->button() == Qt::LeftButton) {
+        // A press on a ruler pulls out a new guide, and a press on a guide picks it up.
+        const int hit = guideAt(e->pos());
+        if (hit >= 0) {
+            const ScreenGuide g = guides().at(hit);
+            m_gd = { true, g.vertical, hit, g.pos };
+            update();
+            return;
+        }
+        if (leftRuler().contains(e->pos()) || topRuler().contains(e->pos())) {
+            m_gd = { true, leftRuler().contains(e->pos()), -1, -1 };
+            updateGuideDrag(e->pos());
+            return;
+        }
     }
     Node *hit = hitTest(toDevice(e->pos()));
     Node *root = m_session->doc()->root();
@@ -751,6 +958,10 @@ void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
     const DeviceSettings &d = m_session->doc()->device();
     emit pointerMoved(dp, QRect(0, 0, d.width, d.height).contains(dp));
     m_mods = e->modifiers();
+    if (m_gd.active) {
+        updateGuideDrag(e->pos());
+        return;
+    }
     if (m_band) {
         m_bandNow = e->pos();
         if ((m_bandNow - m_bandStart).manhattanLength() >= 4) m_bandMoved = true;
@@ -769,6 +980,10 @@ void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
 
 void DesignCanvas::mouseReleaseEvent(QMouseEvent *e)
 {
+    if (e->button() == Qt::LeftButton && m_gd.active) {
+        endGuideDrag(true);
+        return;
+    }
     if (e->button() == Qt::LeftButton) {
         finishBand(true);
         endDrag(true);
@@ -791,7 +1006,9 @@ void DesignCanvas::keyPressEvent(QKeyEvent *e)
     case Qt::Key_Up: nudge(0, -step); break;
     case Qt::Key_Down: nudge(0, step); break;
     case Qt::Key_Escape:
-        if (m_band) {
+        if (m_gd.active) {
+            endGuideDrag(false);
+        } else if (m_band) {
             finishBand(false);
         } else if (m_drag.active) {
             // Cancel: put everything back as it was.

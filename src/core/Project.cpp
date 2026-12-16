@@ -102,7 +102,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides }; }
 
 void Project::restore(const State &s)
 {
@@ -114,6 +114,7 @@ void Project::restore(const State &s)
     outputDir = s.outputDir;
     documentMemory = s.documentMemory;
     packDocuments = s.packDocuments;
+    guides = s.guides;
     emit changed();
 }
 
@@ -133,6 +134,7 @@ void Project::create(const QString &path, const QString &name)
     memories = { MemoryRegion{ QStringLiteral("qspi"), MemoryRegion::Kind::External, 0x90000000u, 8u * 1024 * 1024, 4096 } };
     resources.clear();
     screens.clear();
+    guides.clear();
     outputDir = QStringLiteral("build");
     documentMemory.clear();
     packDocuments = false;
@@ -152,6 +154,7 @@ void Project::close()
     memories.clear();
     resources.clear();
     screens.clear();
+    guides.clear();
     m_undo.clear();
     m_modified = false;
     m_undo.setClean();
@@ -170,7 +173,13 @@ QString Project::toXml(const Project &p)
         o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
                  .arg(m.size).arg(m.align);
-    for (const QString &s : p.screens) o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s));
+    for (const QString &s : p.screens) {
+        const QList<ScreenGuide> g = p.guides.value(s);
+        if (g.isEmpty()) { o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s)); continue; }
+        o += QStringLiteral("  <screen src=\"%1\">\n").arg(esc(s));
+        for (const ScreenGuide &sg : g) o += QStringLiteral("    <guide %1=\"%2\"/>\n").arg(sg.vertical ? "x" : "y").arg(sg.pos);
+        o += QStringLiteral("  </screen>\n");
+    }
     if (!p.documentMemory.isEmpty())
         o += QStringLiteral("  <documents memory=\"%1\"%2/>\n").arg(esc(p.documentMemory), p.packDocuments ? QStringLiteral(" pack=\"true\"") : QString());
     for (const Resource &r : p.resources) {
@@ -223,6 +232,7 @@ bool Project::load(const QString &path, QString *error)
     memories.clear();
     resources.clear();
     screens.clear();
+    guides.clear();
     for (const Node *n : r.root->children) {
         if (!n->isElement()) continue;
         if (n->tag == "documents") {
@@ -243,6 +253,14 @@ bool Project::load(const QString &path, QString *error)
             memories.append(m);
         } else if (n->tag == "screen") {
             screens << n->attr("src");
+            for (const Node *g : n->children) {
+                if (!g->isElement() || g->tag != "guide") continue;
+                bool ok = false;
+                ScreenGuide sg;
+                sg.vertical = g->has("x");
+                sg.pos = g->attr(sg.vertical ? "x" : "y").toInt(&ok);
+                if (ok) guides[n->attr("src")] << sg;
+            }
         } else if (n->tag == "resource") {
             Resource res;
             res.name = n->attr("name");

@@ -34,6 +34,12 @@ public:
     int gridSize() const { return m_gridSize; }
     void setGridShown(bool on);
     void setGridSize(int size);
+    // Rulers along the top and left of the screen, and the guides that you pull out of them. A guide is a line that elements snap to.
+    // With a project open, the guides are saved in the project file. Without one, they last as long as the screen is open.
+    bool rulersShown() const { return m_rulers; }
+    void setRulersShown(bool on);
+    QList<ScreenGuide> guides() const;
+    void clearGuides();
     // Presses on an element and moves it by `dx` and `dy` design pixels, and leaves the button down, so that a picture can show the
     // guides. For pictures only: the next release drops it.
     void demoDrag(const Node *node, int dx, int dy);
@@ -46,6 +52,8 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
+    // The rulers were shown or hidden.
+    void rulersChanged();
     // The snapping was turned on or off.
     void snapChanged(bool on);
     // The grid was shown or hidden, or got another size.
@@ -146,6 +154,23 @@ private:
     void finishBand(bool commit);
     bool m_snap = true;
     bool m_gridOn = false;
+    bool m_rulers = true;
+    static constexpr int kRuler = 16;
+    QString screenKey() const;           // the screen's path in the project, or empty
+    void storeGuides(const QList<ScreenGuide> &g, const QString &text);
+    QHash<const Document *, QList<ScreenGuide>> m_loose;
+    // A guide that is being made or moved.
+    struct GuideDrag {
+        bool active = false, vertical = true;
+        int index = -1;                 // in guides(), or -1 for a new one
+        int pos = 0;
+    } m_gd;
+    int guideAt(const QPoint &w) const;
+    QRect leftRuler() const, topRuler() const;
+    void paintRulers(QPainter &p);
+    void paintUserGuides(QPainter &p);
+    void updateGuideDrag(const QPoint &w);
+    void endGuideDrag(bool commit);
     int m_gridSize = 8;
     QPoint gridOrigin() const;           // in device pixels
     void paintGrid(QPainter &p);

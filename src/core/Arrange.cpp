@@ -14,6 +14,7 @@ struct Line {
     bool center = false;
     bool object = true;         // an element or the parent, and not the grid
     bool grid = false;
+    bool userGuide = false;     // a line that you placed. It wins a tie.
     QRect source;               // the rectangle that it comes from, for the length of the guide
     bool hasSource = false;
 };
@@ -43,6 +44,12 @@ QList<Line> targetsOn(const SnapTargets &t, bool x, bool centers)
     QList<Line> out;
     for (const QRect &s : t.siblings)
         addRect(out, s, x, centers);
+    for (int line : x ? t.xLines : t.yLines) {
+        Line l;
+        l.pos2 = line * 2;
+        l.userGuide = true;
+        out << l;
+    }
     if (!t.parent.isEmpty()) {
         addRect(out, t.parent, x, centers);
         if (t.padding > 0 && len(t.parent, x) > 2 * t.padding) {
@@ -87,7 +94,7 @@ Pick nearest(const QList<std::pair<int, bool>> &own, const QList<Line> &lines, c
     auto consider = [&](int mine2, bool mineCenter, const Line &l) {
         const int d2 = l.pos2 - mine2;
         if (std::abs(d2) > 2 * threshold) return;
-        const int rank = !l.object ? 0 : (l.center && mineCenter) ? 3 : (!l.center && !mineCenter) ? 2 : 1;
+        const int rank = !l.object ? 0 : l.userGuide ? 4 : (l.center && mineCenter) ? 3 : (!l.center && !mineCenter) ? 2 : 1;
         const bool better = !best.found || std::abs(d2) < std::abs(best.delta2) || (std::abs(d2) == std::abs(best.delta2) && rank > best.rank);
         if (!better) return;
         best.rank = rank;

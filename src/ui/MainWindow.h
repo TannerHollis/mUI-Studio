@@ -155,7 +155,7 @@ private:
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
     QToolBar *m_arrangeBar = nullptr;
-    QAction *aSnap = nullptr, *aGrid = nullptr;
+    QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;

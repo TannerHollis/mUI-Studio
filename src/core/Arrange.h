@@ -16,6 +16,7 @@ struct SnapTargets {
     QRect parent;               // the parent's own rectangle. An empty one means that there is no parent to snap to.
     int padding = 0;            // the parent's padding. Its inner edges are targets too when this is above 0.
     int grid = 0;               // the grid size from the parent's top left. 0 means no grid.
+    QList<int> xLines, yLines;  // guides that you put on the screen: a vertical line at each x, and a horizontal one at each y
 };
 
 // A line that a snap drew on, for the guides on the canvas.

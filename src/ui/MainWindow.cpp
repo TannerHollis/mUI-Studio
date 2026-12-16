@@ -240,6 +240,17 @@ void MainWindow::createActions()
         QSettings().setValue("canvas/grid", on);
         if (m_canvas) m_canvas->setGridShown(on);
     });
+    aRulers = act(tr("Show &Rulers and Guides"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
+    aRulers->setCheckable(true);
+    aRulers->setToolTip(tr("Show Rulers and Guides (%1)\nDrag from a ruler onto the screen to make a guide. Elements snap to guides. Drag a guide back onto the ruler to remove it. Guides are saved in the project, and are not in the export.")
+                            .arg(aRulers->shortcut().toString(QKeySequence::NativeText)));
+    aRulers->setChecked(QSettings().value("canvas/rulers", true).toBool());
+    connect(aRulers, &QAction::toggled, this, [this](bool on) {
+        QSettings().setValue("canvas/rulers", on);
+        if (m_canvas) m_canvas->setRulersShown(on);
+    });
+    aClearGuides = act(tr("&Clear Guides"));
+    connect(aClearGuides, &QAction::triggered, this, [this] { m_canvas->clearGuides(); });
     {
         auto *sizes = new QActionGroup(this);
         const int saved = QSettings().value("canvas/gridSize", 8).toInt();
@@ -378,6 +389,8 @@ void MainWindow::createMenus()
     m_viewMenu = view;
     view->addAction(aSnap);
     view->addAction(aGrid);
+    view->addAction(aRulers);
+    view->addAction(aClearGuides);
     view->addMenu(tr("Grid &Size"))->addActions(m_gridSizeActions);
     view->addSeparator();
     view->addActions({ aZoomIn, aZoomOut, aZoom100, aFit });
@@ -478,7 +491,7 @@ void MainWindow::createDocks()
         const int open = tabFor(s);
         if (open >= 0) closeTab(open);
         if (tabFor(s) >= 0) return;                   // you cancelled
-        m_project.edit(tr("Remove screen"), [&](Project &p) { p.screens.removeAll(s); });
+        m_project.edit(tr("Remove screen"), [&](Project &p) { p.screens.removeAll(s); p.guides.remove(s); });
     });
     connect(m_explorer, &ProjectExplorer::removeResource, this, [this](const QString &n) {
         m_project.edit(tr("Remove resource"), [&](Project &p) { p.resources.removeIf([&](const Resource &r) { return r.name == n; }); });

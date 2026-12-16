@@ -437,6 +437,52 @@ private slots:
         QVERIFY(Arrange::gaps(me, { QRect(90, 90, 30, 30) }).isEmpty());
     }
 
+    void guidesAreSnapLinesThatWinATie()
+    {
+        Arrange::SnapTargets t;
+        t.xLines = { 120 };
+        t.yLines = { 50 };
+        // The left edge, 100, is 20 from the guide: out of reach. The right edge, 117, is 3 from it.
+        auto r = Arrange::snapMove(QRect(77, 10, 40, 20), t, 6);
+        QCOMPARE(r.rect.x(), 80);                        // the right edge is on 120
+        QVERIFY(r.guides[0].vertical);
+        QCOMPARE(r.guides[0].pos, 120.0);
+        // A center snaps to a guide too: the middle of 20 high at y 38 is 48, 2 from the line at 50.
+        r = Arrange::snapMove(QRect(300, 38, 40, 20), t, 6);
+        QCOMPARE(r.rect.y(), 40);
+        // A sibling edge at 114 and the guide at 120 are both 3 from the right edge at 117. The guide that you placed wins the tie.
+        t.siblings = { QRect(114, 100, 20, 10) };
+        r = Arrange::snapMove(QRect(77, 10, 40, 20), t, 6);
+        QCOMPARE(r.rect.x(), 80);
+        // Resizing snaps the edge to a guide.
+        const auto rs = Arrange::snapResize(QRect(10, 10, 108, 20), Arrange::EdgeRight, t, 6);
+        QCOMPARE(rs.rect.width(), 110);
+    }
+
+    void aProjectKeepsTheGuidesOfItsScreensAndUndoesThem()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("p.mguiproj"), "p");
+        p.screens = { "a.xml", "b.xml" };
+        p.edit("Add guides", [](Project &q) {
+            q.guides["a.xml"] = { { true, 80 }, { false, 40 } };
+        });
+        QString error;
+        QVERIFY(p.save(&error));
+        Project q;
+        QVERIFY2(q.load(dir.filePath("p.mguiproj"), &error), qPrintable(error));
+        QCOMPARE(q.screens, QStringList({ "a.xml", "b.xml" }));
+        QCOMPARE(q.guides.value("a.xml"), QList<ScreenGuide>({ { true, 80 }, { false, 40 } }));
+        QVERIFY(!q.guides.contains("b.xml"));                   // a screen with none writes no <guide>
+        QVERIFY(Project::toXml(p).contains("<guide x=\"80\"/>"));
+        QVERIFY(Project::toXml(p).contains("<guide y=\"40\"/>"));
+        p.undo()->undo();
+        QVERIFY(p.guides.isEmpty());
+        p.undo()->redo();
+        QCOMPARE(p.guides.value("a.xml").size(), 2);
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

@@ -222,7 +222,7 @@ void MainWindow::createActions()
 
     aSnap = act(tr("&Snap to Guides"), QKeySequence(Qt::CTRL | Qt::Key_Semicolon));
     aSnap->setCheckable(true);
-    aSnap->setProperty("icon", "snap");
+    aSnap->setProperty("iconName", "snap");
     aSnap->setToolTip(tr("Snap to Guides (%1)\nA moved or resized element jumps to the edges and centers of its neighbors and its parent when it is near them. Hold Alt while you drag to place it freely. Hold Shift to keep to one axis.")
                           .arg(aSnap->shortcut().toString(QKeySequence::NativeText)));
     aSnap->setChecked(QSettings().value("canvas/snap", true).toBool());
@@ -559,7 +559,7 @@ void MainWindow::refreshIcons()
     aFit->setIcon(Icons::get("fit"));
     aDevice->setIcon(Icons::get("device"));
     aSnap->setIcon(Icons::get("snap"));
-    for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions) a->setIcon(Icons::get(a->property("icon").toString()));
+    for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions) a->setIcon(Icons::get(a->property("iconName").toString()));
     m_toolbox->rebuild();
     m_outline->rebuild();
     m_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: %1; }").arg(Theme::colors().workspace.name()));
@@ -623,7 +623,7 @@ QAction *MainWindow::makeArrange(const QString &text, const char *icon, const QK
 {
     auto *a = new QAction(text, this);
     a->setShortcut(key);
-    a->setProperty("icon", QString::fromLatin1(icon));
+    a->setProperty("iconName", QString::fromLatin1(icon));
     a->setToolTip(QStringLiteral("%1 (%2)\n%3").arg(QString(text).remove('&'), key.toString(QKeySequence::NativeText), tip));
     a->setEnabled(false);
     connect(a, &QAction::triggered, this, [this, a, fn, freeOnly] {

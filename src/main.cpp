@@ -61,11 +61,13 @@ int main(int argc, char **argv)
     for (const QString &s : parser.values(screen)) w.openScreen(s);
     if (parser.isSet(select)) w.selectElement(parser.value(select));
     if (parser.isSet(collapse)) w.collapsePropertyGroups(parser.value(collapse).split(','));
-    if (parser.isSet(zoom)) w.setZoomForPicture(parser.value(zoom).toInt());
     if (parser.isSet(drag)) {
         const QStringList d = parser.value(drag).split(',');
         // After the window has its size, so that the canvas has a frame to hit.
-        if (d.size() == 3) QTimer::singleShot(450, &w, [&w, d] { w.demoDrag(d[0], d[1].toInt(), d[2].toInt()); });
+        if (d.size() == 3) QTimer::singleShot(450, &w, [&w, d, &parser, &zoom] {
+            if (parser.isSet(zoom)) w.setZoomForPicture(parser.value(zoom).toInt());
+            w.demoDrag(d[0], d[1].toInt(), d[2].toInt());
+        });
     }
     if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();

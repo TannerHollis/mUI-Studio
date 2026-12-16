@@ -230,7 +230,7 @@ void DesignCanvas::paintEvent(QPaintEvent *)
             f.setPointSizeF(8.5);
             p.setFont(f);
             const QFontMetrics fm(f);
-            const QRect chip(box.left(), box.bottom() + 10, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
+            const QRect chip(box.right() + 8, box.bottom() + 8, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
             p.setPen(Qt::NoPen);
             p.setBrush(c.accent);
             p.drawRoundedRect(chip, 2, 2);
@@ -269,7 +269,7 @@ void DesignCanvas::paintEvent(QPaintEvent *)
             f.setPointSizeF(8.5);
             p.setFont(f);
             const QFontMetrics fm(f);
-            const QRect chip(s.left(), s.bottom() + 10, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
+            const QRect chip(s.right() + 8, s.bottom() + 8, fm.horizontalAdvance(m_chip) + 14, fm.height() + 6);
             p.setPen(Qt::NoPen);
             p.setBrush(c.accent);
             p.drawRoundedRect(chip, 2, 2);

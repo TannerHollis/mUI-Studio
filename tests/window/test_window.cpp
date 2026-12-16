@@ -1063,6 +1063,7 @@ private slots:
         QVERIFY(arrange);
         for (QAction *a : all) {
             QVERIFY2(!a->shortcut().isEmpty(), qPrintable(a->text()));
+            QVERIFY2(!a->icon().isNull(), qPrintable(a->text() + " has no icon"));
             QVERIFY2(!keys.contains(a->shortcut()), qPrintable(a->text()));        // no two share one
             keys.insert(a->shortcut());
             QVERIFY2(m_win->m_arrangeBar->actions().contains(a), qPrintable(a->text()));

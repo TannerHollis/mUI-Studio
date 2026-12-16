@@ -627,6 +627,17 @@ private slots:
         panel->checkNow();
         QCOMPARE(panel->editor()->problems().size(), 1);
         QVERIFY(!panel->editor()->problems().first().warning);
+        // The compiler knows the ids on the screen.
+        QString id;
+        std::function<void(Node *)> walk = [&](Node *n) {
+            if (id.isEmpty()) id = n->attr("id");
+            for (Node *c : n->children) walk(c);
+        };
+        walk(m_win->m_doc->root());
+        QVERIFY(!id.isEmpty());
+        panel->editor()->setPlainText(QStringLiteral("void show() { %1->text = \"x\"; }\n").arg(id));
+        panel->checkNow();
+        QVERIFY2(panel->editor()->problems().isEmpty(), qPrintable(panel->editor()->problemAt(1)));
     }
 
     void theGlobalScriptIsKeptWithTheProject()

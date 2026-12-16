@@ -44,6 +44,16 @@ private slots:
         QCOMPARE(problems[0].column, 20);
     }
 
+    void anIdOfTheScreenIsAName()
+    {
+        const QList<ScriptCheck::TypedBlock> blocks{ { "void show() { status->text = \"Ready\"; }", 1, 1 } };
+        const QHash<int, QByteArray> screen{ { 1, "<mgui><label id=\"status\"/></mgui>" } };
+        QVERIFY(checkTyped(blocks, {}, screen).isEmpty());
+        QVERIFY(!checkTyped(blocks).isEmpty());
+        // The root script sees no element of a screen.
+        QVERIFY(!checkTyped({ { blocks[0].text } }, {}, screen).isEmpty());
+    }
+
     void theBoardDeclarationsAreChecked()
     {
         const QString board = "board int adc_read(int channel);\n";

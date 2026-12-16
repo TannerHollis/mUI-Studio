@@ -60,7 +60,7 @@ set(ROOT ${MGUI_ROOT})
 file(GLOB MGUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
 file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c)
 # The compiler and VM of the typed script language.
-list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c)
+list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c ${ROOT}/rt/sc/mg_sc_xml.c)
 add_library(studio_mgui STATIC ${MGUI_CORE} ${MGUI_RT})
 target_include_directories(studio_mgui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc)
 target_compile_definitions(studio_mgui PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888)

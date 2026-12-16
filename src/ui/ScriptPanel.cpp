@@ -10,6 +10,7 @@
 
 #include "core/Commands.h"
 #include "core/ScriptCheck.h"
+#include "core/XmlIO.h"
 #include "core/Document.h"
 #include "core/Session.h"
 #include "ui/ScriptEdit.h"
@@ -214,7 +215,8 @@ void ScriptPanel::checkTypedScript()
     };
     walk(m_session->doc()->root());
     QList<ScriptCheck::Problem> mine;
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, read(project->boardFile)))
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, read(project->boardFile),
+             { { 1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8() } }))
         if (p.block == shown) mine.append(p);
     m_edit->setProblems(mine);
 }

@@ -15,6 +15,7 @@
 #include "core/Project.h"
 #include "core/XmlIO.h"
 #include "mg_sc.h"
+#include "mg_sc_xml.h"
 
 namespace ScriptCheck {
 
@@ -114,7 +115,7 @@ QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString 
 
 namespace ScriptCheck {
 
-QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
+QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml)
 {
     QList<QByteArray> utf8;
     for (const TypedBlock &b : blocks) utf8 << b.text.toUtf8();
@@ -130,6 +131,12 @@ QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
     in.unit_count = size_t(units.size());
     in.board = board.isEmpty() ? nullptr : &boardUnit;
     in.check_only = true;
+    // A screen whose XML is wrong adds the elements that came before the mistake. Its own check reports it.
+    mg_sc_elements_t elements{};
+    for (auto it = screenXml.cbegin(); it != screenXml.cend(); ++it)
+        mg_sc_elements_from_xml(it.value().constData(), size_t(it.value().size()), it.key(), &elements);
+    in.elements = elements.list;
+    in.element_count = elements.count;
     mg_sc_result_t result{};
     mg_sc_compile(&in, &result);
 
@@ -152,6 +159,7 @@ QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
         out.append(p);
     }
     mg_sc_result_free(&result);
+    mg_sc_elements_free(&elements);
     return out;
 }
 

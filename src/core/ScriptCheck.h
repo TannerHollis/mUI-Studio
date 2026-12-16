@@ -36,9 +36,9 @@ struct TypedBlock {
 };
 
 // Checks the typed script language (docs/SCRIPT_LANGUAGE_DESIGN.md) with its own compiler. The blocks are one
-// program, and the ones with one screen number share a scope. `board` holds the `board` declarations and can be empty. No screen uses this language yet: the
-// compiler doesn't know elements, so the editor still checks a screen's script with `check()`.
-QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {});
+// program, and the ones with one screen number share a scope. `board` holds the `board` declarations and can be empty.
+// compiler knows the elements of the screens in `screenXml`, by screen number, so that a script can use an `id` as a name.
+QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {}, const QHash<int, QByteArray> &screenXml = {});
 
 // Checks a script. `ids` are the ids of the elements on the screen. `otherScreens` is what `idsOfOtherScreens()`
 // returned, and it lets the check tell an id on another screen from an id that no screen has. A problem comes with one

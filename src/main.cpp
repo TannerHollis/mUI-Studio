@@ -29,6 +29,10 @@ int main(int argc, char **argv)
     parser.addOption(grabPane);
     QCommandLineOption collapse("collapse", "Close these property groups for this run, such as Layout,Appearance. For pictures.", "names");
     parser.addOption(collapse);
+    QCommandLineOption drag("drag", "Hold the button down on <id> after moving it by <dx> and <dy> design pixels. For pictures.", "id,dx,dy");
+    parser.addOption(drag);
+    QCommandLineOption zoom("zoom", "Set the canvas zoom, such as 2. For pictures.", "n");
+    parser.addOption(zoom);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -57,6 +61,12 @@ int main(int argc, char **argv)
     for (const QString &s : parser.values(screen)) w.openScreen(s);
     if (parser.isSet(select)) w.selectElement(parser.value(select));
     if (parser.isSet(collapse)) w.collapsePropertyGroups(parser.value(collapse).split(','));
+    if (parser.isSet(zoom)) w.setZoomForPicture(parser.value(zoom).toInt());
+    if (parser.isSet(drag)) {
+        const QStringList d = parser.value(drag).split(',');
+        // After the window has its size, so that the canvas has a frame to hit.
+        if (d.size() == 3) QTimer::singleShot(450, &w, [&w, d] { w.demoDrag(d[0], d[1].toInt(), d[2].toInt()); });
+    }
     if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {

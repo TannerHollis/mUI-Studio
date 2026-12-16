@@ -7,10 +7,13 @@
 #include <QWidget>
 #include <optional>
 
+#include "core/Arrange.h"
 #include "render/Renderer.h"
 #include "core/Session.h"
 
 // Create it and use it from the GUI thread only.
+class QPainter;
+
 class DesignCanvas : public QWidget {
     friend class WindowTest;               // tests/window drops tags onto it
     Q_OBJECT
@@ -21,6 +24,13 @@ public:
     void setZoom(int zoom);
     int fitZoom(const QSize &viewport) const;
     QRect rectOf(const Node *node) const;
+    // Snapping: a moved or resized element jumps to the edges and centers of its siblings and its parent when it is near them.
+    // Holding Alt while you drag turns it off for that drag. It is on at the start, and the choice is saved in the settings.
+    bool snapEnabled() const { return m_snap; }
+    void setSnapEnabled(bool on);
+    // Presses on an element and moves it by `dx` and `dy` design pixels, and leaves the button down, so that a picture can show the
+    // guides. For pictures only: the next release drops it.
+    void demoDrag(const Node *node, int dx, int dy);
     // The selected elements without the root, the primary first. With `free`, leave out the children of a row, column, or grid.
     QList<Node *> arrangeSet(bool free) const { return selectedElements(free); }
     const QStringList &problems() const { return m_render.problems; }
@@ -30,6 +40,8 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
+    // The snapping was turned on or off.
+    void snapChanged(bool on);
     // The scale changed.
     void zoomChanged(int zoom);
     // The pointer moved over the screen, to `device` in device pixels, or left it (`inside` is false).
@@ -116,6 +128,7 @@ private:
             QHash<QString, std::optional<QString>> original;
         };
         QList<Member> group;
+        QRect startAbs;                 // the whole set that moves, on the screen, before the drag
         bool collapse = false;          // a press on one of several, which selects only that one if it doesn't move
     } m_drag;
     // The rubber band from an empty place on the screen. The corners are in widget pixels.
@@ -123,6 +136,11 @@ private:
     QPoint m_bandStart, m_bandNow;
     QList<Node *> m_bandBase;           // what stays selected when Shift or Ctrl is held
     void finishBand(bool commit);
+    bool m_snap = true;
+    Qt::KeyboardModifiers m_mods;        // the keys of the last mouse event, for Alt and Shift while dragging
+    QList<Arrange::Guide> m_guides;      // the lines that the last snap used, and the distances. They show while a drag lasts.
+    QList<Arrange::Gap> m_gaps;
+    void paintGuides(QPainter &p);
     // The elements that the arrows, align, and the like act on: the selection without the root, and without layout children
     // when `free` is set, because their layout places them.
     QList<Node *> selectedElements(bool free) const;

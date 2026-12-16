@@ -1122,6 +1122,135 @@ private slots:
         QCOMPARE(bx, 50);                                                       // the widths are 60, so the gap is -10: they overlap evenly
     }
 
+    // Drags the element `id` by `dx` design pixels to the right and `dy` down, with the keys `mods` held. The pointer moves in two
+    // steps, because a drag only starts after the first move. Leaves the button down, so that a test can read the guides.
+    void dragStart(const QString &id, int dx, int dy, Qt::KeyboardModifiers mods = {})
+    {
+        DesignCanvas *cv = m_win->m_canvas;
+        cv->renderNow();                              // after an undo, the frame is old
+        const QPoint from = cv->toWidget(cv->rectOf(byId(id))).center();
+        QTest::mousePress(cv, Qt::LeftButton, Qt::NoModifier, from);
+        for (const QPoint &to : { from + QPoint(2, 2), from + QPoint(dx * cv->m_zoom, dy * cv->m_zoom) }) {
+            QMouseEvent ev(QEvent::MouseMove, QPointF(to), cv->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton, mods);
+            QApplication::sendEvent(cv, &ev);
+        }
+        dragTo() = from + QPoint(dx * cv->m_zoom, dy * cv->m_zoom);
+    }
+    static QPoint &dragTo() { static QPoint p; return p; }
+    void dragEnd()
+    {
+        QTest::mouseRelease(m_win->m_canvas, Qt::LeftButton, Qt::NoModifier, dragTo());
+    }
+
+    void snapSetUp(int zoom)
+    {
+        loadThreeFreeElements();                                    // a is 10..70, b is 100..160, both from y = 10
+        m_win->m_canvas->setSnapEnabled(true);
+        m_win->m_canvas->setZoom(zoom);
+        m_win->m_canvas->renderNow();
+    }
+
+    void aMovedElementSnapsAndShowsItsGuides()
+    {
+        snapSetUp(2);
+        dragStart("a", 27, 0);                       // the right edge would be at 97, and b starts at 100
+        const auto guides = m_win->m_canvas->m_guides;
+        QVERIFY(!m_win->m_canvas->m_gaps.isEmpty());
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("40"));                   // 40 + 60 = 100: the edges meet
+        QCOMPARE(byId("a")->attr("y"), QString("10"));
+        // The guides: a vertical line at 100, and a horizontal one at 25 (a and b are 30 tall and start at 10, so their middles meet).
+        bool vertical100 = false, horizontal25 = false;
+        for (const Arrange::Guide &g : guides) {
+            if (g.vertical && g.pos == 100.0 && !g.center) vertical100 = true;
+            if (!g.vertical && g.pos == 25.0 && g.center) horizontal25 = true;
+        }
+        QVERIFY(vertical100);
+        QVERIFY(horizontal25);
+        QVERIFY(m_win->m_canvas->m_guides.isEmpty());                    // they go when the drag ends
+        QVERIFY(m_win->m_canvas->m_gaps.isEmpty());
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+    }
+
+    void altMovesFreelyAndShiftKeepsOneAxis()
+    {
+        snapSetUp(2);
+        dragStart("a", 27, 0, Qt::AltModifier);
+        QVERIFY(m_win->m_canvas->m_guides.isEmpty());
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("37"));                  // no snap
+        m_win->m_doc->undo()->undo();
+        // Shift: the larger move wins, and the other axis stays where it was. Alt keeps the snap out of the numbers.
+        dragStart("a", 30, 4, Qt::ShiftModifier | Qt::AltModifier);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("40"));
+        QCOMPARE(byId("a")->attr("y"), QString("10"));
+        m_win->m_doc->undo()->undo();
+        dragStart("a", 4, 30, Qt::ShiftModifier | Qt::AltModifier);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(byId("a")->attr("y"), QString("40"));
+    }
+
+    void theSnapReachesSixScreenPixelsWhateverTheZoom()
+    {
+        // 3 design pixels short of the edge. At zoom 1 the reach is 6, so it snaps. At zoom 4 it is 2, so it doesn't.
+        snapSetUp(1);
+        dragStart("a", 27, 3, Qt::NoModifier);                          // 3 to the right of 97 is more than the tops: y goes with it
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("40"));
+        m_win->m_doc->undo()->undo();
+        snapSetUp(4);
+        dragStart("a", 27, 0);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("37"));                  // 3 away: out of reach at this zoom
+        m_win->m_doc->undo()->undo();
+        dragStart("a", 29, 0);
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("40"));                  // 1 away: in reach
+    }
+
+    void snappingOffMovesFreely()
+    {
+        snapSetUp(2);
+        m_win->m_canvas->setSnapEnabled(false);
+        dragStart("a", 27, 0);
+        QVERIFY(m_win->m_canvas->m_guides.isEmpty());
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("37"));
+        QVERIFY(m_win->aSnap->isCheckable());
+        m_win->aSnap->setChecked(false);
+        QVERIFY(!m_win->m_canvas->snapEnabled());
+        m_win->aSnap->setChecked(true);
+        QVERIFY(m_win->m_canvas->snapEnabled());
+    }
+
+    void resizingSnapsTheEdgeThatMoves()
+    {
+        snapSetUp(2);
+        m_win->m_session.select(byId("a"));
+        const QRect w = m_win->m_canvas->toWidget(m_win->m_canvas->rectOf(byId("a")));
+        const QPoint grip(w.right() + 1, w.center().y());                // the middle of the right handle
+        QTest::mousePress(m_win->m_canvas, Qt::LeftButton, Qt::NoModifier, grip);
+        QTest::mouseMove(m_win->m_canvas, grip + QPoint(4, 0));
+        QTest::mouseMove(m_win->m_canvas, grip + QPoint(2 * 27, 0));      // the right edge would be at 97
+        QVERIFY(!m_win->m_canvas->m_guides.isEmpty());
+        QTest::mouseRelease(m_win->m_canvas, Qt::LeftButton, Qt::NoModifier, grip + QPoint(2 * 27, 0));
+        QCOMPARE(byId("a")->attr("w"), QString("90"));                   // 10 + 90 = 100
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+    }
+
+    void severalSnapAsOneBox()
+    {
+        snapSetUp(2);
+        m_win->m_session.setSelection({ byId("a"), byId("c") });         // a is 10..70, c is 10..90: the box ends at 90
+        dragStart("a", 7, 0);                                            // 97 would be its right edge, but 90 + 7 is 7 short of b
+        dragEnd();
+        QCOMPARE(byId("a")->attr("x"), QString("20"));                   // the box's right edge goes to b's left edge, 100
+        QCOMPARE(byId("c")->attr("x"), QString("20"));
+    }
+
     void resizingAChildOfARowChangesOnlyItsSize()
     {
         loadLayoutScreen();

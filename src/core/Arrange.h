@@ -47,6 +47,20 @@ enum Edge { EdgeLeft = 1, EdgeTop = 2, EdgeRight = 4, EdgeBottom = 8 };
 // Snaps only the edges in `edges`, and leaves the others where they are. A snapped edge can't cross the opposite one.
 SnapResult snapResize(const QRect &rect, int edges, const SnapTargets &targets, int threshold);
 
+// ---- the distances that a drag shows
+
+// A distance between a rectangle and its nearest neighbor on one side, as a segment on the screen.
+struct Gap {
+    QPoint from, to;            // the segment, from the neighbor's edge to the rectangle's edge
+    int value = 0;              // its length in pixels, always above 0
+    bool horizontal = true;
+};
+
+// The gap on each of the four sides of `rect` to the nearest of `others` that lies fully beyond that side and overlaps it across
+// the other axis. A side with none uses the edge of `parent` (when it isn't empty), measured at the middle of the rectangle.
+// A side that touches has no gap.
+QList<Gap> gaps(const QRect &rect, const QList<QRect> &others, const QRect &parent = QRect());
+
 // ---- aligning a set
 
 enum class AlignMode { Left, HCenter, Right, Top, VCenter, Bottom };

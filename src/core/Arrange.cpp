@@ -240,6 +240,48 @@ QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference)
     return out;
 }
 
+QList<Gap> gaps(const QRect &rect, const QList<QRect> &others, const QRect &parent)
+{
+    QList<Gap> out;
+    const int l = rect.left(), t = rect.top(), r = rect.left() + rect.width(), b = rect.top() + rect.height();
+    // One side. `edge` is where the rectangle ends on it, and `dir` is -1 for the left and top, 1 for the right and bottom.
+    auto side = [&](bool x, int dir) {
+        const int edge = dir < 0 ? (x ? l : t) : (x ? r : b);
+        const int crossLo = x ? t : l, crossHi = x ? b : r;
+        bool found = false;
+        int from = 0, mid = (crossLo + crossHi) / 2;
+        for (const QRect &o : others) {
+            const int oLo = x ? o.top() : o.left(), oHi = oLo + (x ? o.height() : o.width());
+            if (oHi <= crossLo || oLo >= crossHi) continue;             // no overlap across
+            const int near = dir < 0 ? (x ? o.left() + o.width() : o.top() + o.height()) : (x ? o.left() : o.top());
+            if (dir < 0 ? near > edge : near < edge) continue;           // not fully beyond this side
+            if (!found || (dir < 0 ? near > from : near < from)) {
+                found = true;
+                from = near;
+                mid = (std::max(oLo, crossLo) + std::min(oHi, crossHi)) / 2;
+            }
+        }
+        if (!found && !parent.isEmpty()) {
+            const int pe = dir < 0 ? (x ? parent.left() : parent.top()) : (x ? parent.left() + parent.width() : parent.top() + parent.height());
+            if (dir < 0 ? pe <= edge : pe >= edge) { found = true; from = pe; }
+        }
+        if (!found) return;
+        const int value = dir < 0 ? edge - from : from - edge;
+        if (value <= 0) return;
+        Gap g;
+        g.horizontal = x;
+        g.value = value;
+        g.from = x ? QPoint(from, mid) : QPoint(mid, from);
+        g.to = x ? QPoint(edge, mid) : QPoint(mid, edge);
+        out << g;
+    };
+    side(true, -1);
+    side(true, 1);
+    side(false, -1);
+    side(false, 1);
+    return out;
+}
+
 Available available(int free, int total)
 {
     Available a;

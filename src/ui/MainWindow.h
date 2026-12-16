@@ -43,6 +43,9 @@ public:
     void selectElement(const QString &id);
     // Closes these property groups for this run only, for pictures.
     void collapsePropertyGroups(const QStringList &names);           // selects the element with this id in the shown screen
+    // For pictures: moves the element by `dx` and `dy` and holds the button down, and sets the zoom.
+    void demoDrag(const QString &id, int dx, int dy);
+    void setZoomForPicture(int zoom);
     void showScript();                                // shows the script dock
     // Builds the fonts and images of the project into `.bin` files, and writes `assets.h` (F7).
     void buildResources();
@@ -151,6 +154,7 @@ private:
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
     QToolBar *m_arrangeBar = nullptr;
+    QAction *aSnap = nullptr;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

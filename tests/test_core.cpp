@@ -408,6 +408,35 @@ private slots:
         QVERIFY(a(2, 3).align && !a(2, 3).distribute && a(2, 3).sameSize);
     }
 
+    void gapsMeasureToTheNearestNeighborOnEachSide()
+    {
+        const QRect me(100, 100, 40, 20);
+        const QList<QRect> others = { QRect(10, 95, 50, 30),        // left, overlapping in y: gap 40
+                                      QRect(70, 90, 10, 50),        // left and nearer: gap 20
+                                      QRect(180, 110, 20, 5),       // right: gap 40
+                                      QRect(100, 20, 40, 30),       // above: gap 50
+                                      QRect(300, 300, 5, 5) };      // not beside anything
+        auto g = Arrange::gaps(me, others);
+        QCOMPARE(g.size(), 3);                                       // no neighbor below, and no parent
+        QCOMPARE(g[0].value, 20);
+        QVERIFY(g[0].horizontal);
+        QCOMPARE(g[0].from, QPoint(80, 110));                        // from the neighbor's right edge, at the middle of the overlap
+        QCOMPARE(g[0].to, QPoint(100, 110));
+        QCOMPARE(g[1].value, 40);
+        QCOMPARE(g[1].to, QPoint(140, 112));
+        QCOMPARE(g[2].value, 50);
+        QVERIFY(!g[2].horizontal);
+        // With a parent, a bare side measures to its edge. A side that touches has nothing to show.
+        g = Arrange::gaps(me, others, QRect(0, 0, 320, 240));
+        QCOMPARE(g.size(), 4);
+        QCOMPARE(g[3].value, 240 - 120);
+        QCOMPARE(g[3].from, QPoint(120, 240));
+        g = Arrange::gaps(me, { QRect(60, 100, 40, 20) });           // its right edge is at 100: touching
+        QVERIFY(g.isEmpty());
+        // An overlapping neighbor is not on any side.
+        QVERIFY(Arrange::gaps(me, { QRect(90, 90, 30, 30) }).isEmpty());
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

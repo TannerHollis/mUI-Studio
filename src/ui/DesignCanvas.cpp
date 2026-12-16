@@ -1,4 +1,5 @@
 #include "ui/DesignCanvas.h"
+#include <QSettings>
 
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
@@ -22,6 +23,7 @@ const int kZoomSteps[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
 
 DesignCanvas::DesignCanvas(Session *session, QWidget *parent) : QWidget(parent), m_session(session)
 {
+    m_snap = QSettings().value("canvas/snap", true).toBool();
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);
@@ -276,6 +278,8 @@ void DesignCanvas::paintEvent(QPaintEvent *)
         }
     }
 
+    if (m_drag.active) paintGuides(p);
+
     // A badge on each element whose image or font isn't ready, with the reason as its tooltip.
     m_badges.clear();
     collectBadges(doc->root(), &m_badges);
@@ -374,6 +378,7 @@ void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
     m_drag.reorder = handle == None && node->parent && Schema::placesChildren(node->parent->tag);
     const QRect r = rectOf(node);
     m_drag.startRel = QRect(rx, ry, r.width(), r.height());
+    m_drag.startAbs = r;
     for (const char *k : { "x", "y", "w", "h" }) {
         const Attr *a = node->find(k);
         m_drag.original[k] = a ? std::optional<QString>(a->value) : std::nullopt;
@@ -397,6 +402,7 @@ void DesignCanvas::beginDrag(Node *node, int handle, const QPoint &press)
                 m.original[k] = a ? std::optional<QString>(a->value) : std::nullopt;
             }
             m_drag.group << m;
+            m_drag.startAbs = m_drag.startAbs.united(orr);
         }
     }
 }
@@ -422,25 +428,59 @@ void DesignCanvas::updateDrag(const QPoint &wp)
 
     QRect r = m_drag.startRel;
     const int h = m_drag.handle;
+    const bool placed = node->parent && Schema::placesChildren(node->parent->tag);
+    const QRect pAbs = node->parent ? rectOf(node->parent) : QRect();
+    const bool snap = m_snap && !(m_mods & Qt::AltModifier) && node->parent;
+    Arrange::SnapTargets targets;
+    if (snap) {
+        for (const Node *s : node->parent->children)
+            if (s->isElement() && !m_session->isSelected(s) && s != node && rectOf(s).isValid()) targets.siblings << rectOf(s);
+        targets.parent = pAbs;
+    }
+    const int threshold = Arrange::thresholdFor(m_zoom);
+    QPoint eff = delta;
+    m_guides.clear();
+    m_gaps.clear();
     if (h == None) {
-        r.translate(delta);
+        // Shift keeps the axis that you moved the most along.
+        if (m_mods & Qt::ShiftModifier) {
+            if (std::abs(eff.x()) >= std::abs(eff.y())) eff.setY(0); else eff.setX(0);
+        }
+        if (snap && !placed) {
+            const Arrange::SnapResult sr = Arrange::snapMove(m_drag.startAbs.translated(eff), targets, threshold);
+            eff += sr.delta;
+            m_guides = sr.guides;
+        }
+        r.translate(eff);
+        if (!placed) m_gaps = Arrange::gaps(m_drag.startAbs.translated(eff), targets.siblings, pAbs);
     } else {
         if (h == TL || h == L || h == BL) r.setLeft(std::min(r.left() + delta.x(), r.right()));
         if (h == TR || h == R || h == BR) r.setRight(std::max(r.right() + delta.x(), r.left()));
         if (h == TL || h == T || h == TR) r.setTop(std::min(r.top() + delta.y(), r.bottom()));
         if (h == BL || h == B || h == BR) r.setBottom(std::max(r.bottom() + delta.y(), r.top()));
+        if (snap) {
+            int edges = 0;
+            if (h == TL || h == L || h == BL) edges |= Arrange::EdgeLeft;
+            if (h == TR || h == R || h == BR) edges |= Arrange::EdgeRight;
+            if (h == TL || h == T || h == TR) edges |= Arrange::EdgeTop;
+            if (h == BL || h == B || h == BR) edges |= Arrange::EdgeBottom;
+            const QRect abs(r.x() + pAbs.x(), r.y() + pAbs.y(), r.width(), r.height());
+            const Arrange::SnapResult sr = Arrange::snapResize(abs, edges, targets, threshold);
+            r = QRect(sr.rect.x() - pAbs.x(), sr.rect.y() - pAbs.y(), std::max(sr.rect.width(), 1), std::max(sr.rect.height(), 1));
+            m_guides = sr.guides;
+            m_gaps = Arrange::gaps(QRect(r.x() + pAbs.x(), r.y() + pAbs.y(), r.width(), r.height()), targets.siblings, pAbs);
+        }
     }
     auto put = [&](const char *k, int v) { doc->setAttr(node, k, QString::number(v)); };
-    const bool placed = node->parent && Schema::placesChildren(node->parent->tag);
     if (!placed) { put("x", r.x()); put("y", r.y()); }
     if (h != None) { put("w", r.width()); put("h", r.height()); }
     for (const Drag::Member &m : m_drag.group)
         if (Node *o = doc->find(m.uid)) {
-            doc->setAttr(o, "x", QString::number(m.startRel.x() + delta.x()));
-            doc->setAttr(o, "y", QString::number(m.startRel.y() + delta.y()));
+            doc->setAttr(o, "x", QString::number(m.startRel.x() + eff.x()));
+            doc->setAttr(o, "y", QString::number(m.startRel.y() + eff.y()));
         }
     if (h == None && m_session->selection().size() > 1)
-        m_chip = tr("%1 elements   %2, %3").arg(m_session->selection().size()).arg(delta.x() > 0 ? "+" + QString::number(delta.x()) : QString::number(delta.x())).arg(delta.y() > 0 ? "+" + QString::number(delta.y()) : QString::number(delta.y()));
+        m_chip = tr("%1 elements   %2, %3").arg(m_session->selection().size()).arg(eff.x() > 0 ? "+" + QString::number(eff.x()) : QString::number(eff.x())).arg(eff.y() > 0 ? "+" + QString::number(eff.y()) : QString::number(eff.y()));
     else
     m_chip = h == None ? tr("x %1   y %2").arg(r.x()).arg(r.y())
                        : tr("%1 × %2").arg(r.width()).arg(r.height());
@@ -454,6 +494,8 @@ void DesignCanvas::endDrag(bool commit)
     Node *node = doc->find(m_drag.uid);
     const bool moved = m_drag.moved;
     if (m_drag.reorder) {
+        m_guides.clear();
+        m_gaps.clear();
         const int newIndex = m_drag.index;
         Node *parent = node ? node->parent : nullptr;
         const int old = node ? node->indexInParent() : -1;
@@ -488,6 +530,8 @@ void DesignCanvas::endDrag(bool commit)
     const bool collapse = m_drag.collapse && !moved && commit;
     m_drag = Drag();
     m_chip.clear();
+    m_guides.clear();
+    m_gaps.clear();
     if (collapse && node) m_session->select(node);
     if (node && moved && commit) {
         if (all.size() == 1) {
@@ -526,6 +570,63 @@ QList<Node *> DesignCanvas::selectedElements(bool free) const
         out << n;
     }
     return out;
+}
+
+void DesignCanvas::demoDrag(const Node *node, int dx, int dy)
+{
+    if (!node) return;
+    renderNow();
+    const QPoint from = toWidget(rectOf(node)).center();
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(from), mapToGlobal(QPointF(from)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    mousePressEvent(&press);
+    for (const QPoint &to : { from + QPoint(2, 2), from + QPoint(dx * m_zoom, dy * m_zoom) }) {
+        QMouseEvent move(QEvent::MouseMove, QPointF(to), mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        mouseMoveEvent(&move);
+    }
+    repaint();
+}
+
+void DesignCanvas::setSnapEnabled(bool on)
+{
+    if (on == m_snap) return;
+    m_snap = on;
+    emit snapChanged(on);
+}
+
+// The lines that a snap used, and the distance to the neighbors. They are drawn over the canvas and never in the render, so the
+// export doesn't have them.
+void DesignCanvas::paintGuides(QPainter &p)
+{
+    const ThemeColors &c = Theme::colors();
+    const QPoint o = origin();
+    auto wx = [&](double x) { return o.x() + x * m_zoom; };
+    auto wy = [&](double y) { return o.y() + y * m_zoom; };
+    for (const Arrange::Guide &g : m_guides) {
+        p.setPen(QPen(c.accent, 1, g.center ? Qt::DashLine : Qt::SolidLine));
+        if (g.vertical) p.drawLine(QPointF(wx(g.pos), wy(g.from)), QPointF(wx(g.pos), wy(g.to)));
+        else p.drawLine(QPointF(wx(g.from), wy(g.pos)), QPointF(wx(g.to), wy(g.pos)));
+    }
+    QFont f = font();
+    f.setPointSizeF(8);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    for (const Arrange::Gap &g : m_gaps) {
+        const QPointF a(wx(g.from.x()), wy(g.from.y())), b(wx(g.to.x()), wy(g.to.y()));
+        p.setPen(QPen(c.accent, 1));
+        p.drawLine(a, b);
+        // A small tick at each end, across the line.
+        const QPointF t = g.horizontal ? QPointF(0, 3) : QPointF(3, 0);
+        p.drawLine(a - t, a + t);
+        p.drawLine(b - t, b + t);
+        const QString label = QString::number(g.value);
+        QRectF pill(0, 0, fm.horizontalAdvance(label) + 10, fm.height() + 2);
+        pill.moveCenter((a + b) / 2);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c.accent);
+        p.drawRoundedRect(pill, 2, 2);
+        p.setPen(c.accentText);
+        p.drawText(pill, Qt::AlignCenter, label);
+    }
 }
 
 void DesignCanvas::finishBand(bool commit)
@@ -601,6 +702,7 @@ void DesignCanvas::mouseMoveEvent(QMouseEvent *e)
     const QPoint dp = toDevice(e->pos());
     const DeviceSettings &d = m_session->doc()->device();
     emit pointerMoved(dp, QRect(0, 0, d.width, d.height).contains(dp));
+    m_mods = e->modifiers();
     if (m_band) {
         m_bandNow = e->pos();
         if ((m_bandNow - m_bandStart).manhattanLength() >= 4) m_bandMoved = true;
@@ -653,6 +755,8 @@ void DesignCanvas::keyPressEvent(QKeyEvent *e)
                     for (const char *k : { "x", "y", "w", "h" }) m_session->doc()->setAttr(o, k, m.original[k]);
             m_drag = Drag();
             m_chip.clear();
+            m_guides.clear();
+            m_gaps.clear();
             scheduleRender();
         } else {
             m_session->select(nullptr);

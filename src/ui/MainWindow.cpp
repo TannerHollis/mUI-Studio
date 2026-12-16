@@ -220,6 +220,17 @@ void MainWindow::createActions()
     connect(aFront, &QAction::triggered, this, [this] { restack(true); });
     connect(aBack, &QAction::triggered, this, [this] { restack(false); });
 
+    aSnap = act(tr("&Snap to Guides"), QKeySequence(Qt::CTRL | Qt::Key_Semicolon));
+    aSnap->setCheckable(true);
+    aSnap->setProperty("icon", "snap");
+    aSnap->setToolTip(tr("Snap to Guides (%1)\nA moved or resized element jumps to the edges and centers of its neighbors and its parent when it is near them. Hold Alt while you drag to place it freely. Hold Shift to keep to one axis.")
+                          .arg(aSnap->shortcut().toString(QKeySequence::NativeText)));
+    aSnap->setChecked(QSettings().value("canvas/snap", true).toBool());
+    connect(aSnap, &QAction::toggled, this, [this](bool on) {
+        QSettings().setValue("canvas/snap", on);
+        if (m_canvas) m_canvas->setSnapEnabled(on);
+    });
+
     // Arrange. Every command works on absolute rectangles, so a selection that spans several parents lines up on the screen.
     using namespace Arrange;
     const auto ctrlAlt = [](int key) { return QKeySequence(Qt::CTRL | Qt::ALT | key); };
@@ -338,6 +349,7 @@ void MainWindow::createMenus()
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
     m_viewMenu = view;
+    view->addAction(aSnap);
     view->addSeparator();
     view->addActions({ aZoomIn, aZoomOut, aZoom100, aFit });
     view->addSeparator();
@@ -395,6 +407,8 @@ void MainWindow::createToolBar()
     m_arrangeBar->addActions(m_distributeActions);
     m_arrangeBar->addSeparator();
     m_arrangeBar->addActions(m_sizeActions);
+    m_arrangeBar->addSeparator();
+    m_arrangeBar->addAction(aSnap);
     for (QAction *a : { aNew, aOpen, aSave, aUndo, aRedo, aCut, aCopy, aPaste, aDelete, aFit, aDevice })
         a->setToolTip(a->text().remove('&').remove(u'…') +
                       (a->shortcut().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(a->shortcut().toString(QKeySequence::NativeText))));
@@ -544,6 +558,7 @@ void MainWindow::refreshIcons()
     aDelete->setIcon(Icons::get("delete"));
     aFit->setIcon(Icons::get("fit"));
     aDevice->setIcon(Icons::get("device"));
+    aSnap->setIcon(Icons::get("snap"));
     for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions) a->setIcon(Icons::get(a->property("icon").toString()));
     m_toolbox->rebuild();
     m_outline->rebuild();
@@ -1303,6 +1318,18 @@ void MainWindow::collapsePropertyGroups(const QStringList &names)
     m_props->collapseGroupsForThisRun(names);
 }
 
+void MainWindow::demoDrag(const QString &id, int dx, int dy)
+{
+    std::function<Node *(Node *)> walk = [&](Node *n) -> Node * {
+        if (n->attr("id") == id) return n;
+        for (Node *c : n->children)
+            if (c->isElement())
+                if (Node *f = walk(c)) return f;
+        return nullptr;
+    };
+    m_canvas->demoDrag(walk(m_doc->root()), dx, dy);
+}
+
 void MainWindow::selectElement(const QString &id)
 {
     std::function<Node *(Node *)> walk = [&](Node *n) -> Node * {
@@ -1320,3 +1347,5 @@ void MainWindow::showScript()
     m_scriptDock->raise();
     resizeDocks({ m_buildDock, m_scriptDock }, { 1, 1 }, Qt::Horizontal);       // share the width, if both are side by side
 }
+
+void MainWindow::setZoomForPicture(int zoom) { m_canvas->setZoom(zoom); }

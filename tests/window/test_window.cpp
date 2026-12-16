@@ -20,6 +20,9 @@
 #include <QTabBar>
 #include <QLayout>
 #include <QCheckBox>
+#include <QMenu>
+#include <QMenuBar>
+#include <QToolBar>
 #include <QToolButton>
 #include <QRegularExpression>
 #include <QWheelEvent>
@@ -1022,6 +1025,101 @@ private slots:
         QVERIFY(!byId("a") && !byId("c") && byId("b"));
         m_win->m_doc->undo()->undo();
         QVERIFY(byId("a") && byId("c"));
+    }
+
+    // The enabled state of the Arrange commands, for 0, 1, 2, and 3 selected and a child of a row.
+    bool alignOn() { return m_win->m_alignActions[0]->isEnabled(); }
+    bool distributeOn() { return m_win->m_distributeActions[0]->isEnabled(); }
+    bool sameSizeOn() { return m_win->m_sizeActions[0]->isEnabled(); }
+
+    void theArrangeCommandsAreEnabledForWhatIsSelected()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.select(nullptr);
+        QVERIFY(!alignOn() && !distributeOn() && !sameSizeOn());
+        s.select(m_win->m_doc->root());
+        QVERIFY(!alignOn() && !sameSizeOn());                       // the screen itself doesn't arrange
+        s.select(byId("a"));
+        QVERIFY(alignOn() && !distributeOn() && !sameSizeOn());
+        s.setSelection({ byId("a"), byId("b") });
+        QVERIFY(alignOn() && !distributeOn() && sameSizeOn());
+        s.setSelection({ byId("a"), byId("b"), byId("c") });
+        QVERIFY(alignOn() && distributeOn() && sameSizeOn());
+        s.select(byId("r1"));                                       // a child of a row
+        QVERIFY(!alignOn() && !distributeOn() && !sameSizeOn());
+        s.setSelection({ byId("r1"), byId("r2") });
+        QVERIFY(!alignOn() && sameSizeOn());
+    }
+
+    void everyArrangeCommandHasAShortcutAMenuEntryAndAToolbarButton()
+    {
+        QSet<QKeySequence> keys;
+        QList<QAction *> all = m_win->m_alignActions + m_win->m_distributeActions + m_win->m_sizeActions;
+        QCOMPARE(all.size(), 11);
+        QMenu *arrange = nullptr;
+        for (QAction *a : m_win->menuBar()->actions())
+            if (a->text() == "&Arrange") arrange = a->menu();
+        QVERIFY(arrange);
+        for (QAction *a : all) {
+            QVERIFY2(!a->shortcut().isEmpty(), qPrintable(a->text()));
+            QVERIFY2(!keys.contains(a->shortcut()), qPrintable(a->text()));        // no two share one
+            keys.insert(a->shortcut());
+            QVERIFY2(m_win->m_arrangeBar->actions().contains(a), qPrintable(a->text()));
+            QVERIFY(!a->toolTip().isEmpty() && a->toolTip().contains(a->shortcut().toString(QKeySequence::NativeText)));
+            bool inMenu = false;
+            for (QAction *top : arrange->actions())
+                if (top->menu() && top->menu()->actions().contains(a)) inMenu = true;
+            QVERIFY2(inMenu, qPrintable(a->text()));
+        }
+        // None takes a shortcut that another command already has.
+        for (QAction *other : m_win->findChildren<QAction *>())
+            if (!all.contains(other) && !other->shortcut().isEmpty()) QVERIFY2(!keys.contains(other->shortcut()), qPrintable(other->text()));
+    }
+
+    void alignAndSameSizeWriteTheAttributesAsOneUndoStep()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.setSelection({ byId("a"), byId("b"), byId("c") });
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->m_alignActions[0]->trigger();                       // left
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(byId("b")->attr("x"), QString("10"));
+        QCOMPARE(byId("c")->attr("x"), QString("10"));
+        QCOMPARE(byId("b")->attr("y"), QString("10"));             // y stays
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("b")->attr("x"), QString("100"));
+        // Right: the box ends at 160, so a and c move and b stays. The two moves are one step.
+        const int before = m_win->m_doc->undo()->index();
+        m_win->m_alignActions[2]->trigger();
+        QCOMPARE(byId("a")->attr("x"), QString("100"));
+        QCOMPARE(byId("c")->attr("x"), QString("80"));
+        QCOMPARE(m_win->m_doc->undo()->index() - before, 1);
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QCOMPARE(byId("c")->attr("x"), QString("10"));
+        // Same width takes the primary's, which is the first selected.
+        m_win->m_sizeActions[0]->trigger();
+        QCOMPARE(byId("b")->attr("w"), QString("60"));
+        QCOMPARE(byId("c")->attr("w"), QString("60"));
+        QCOMPARE(byId("c")->attr("h"), QString("20"));
+        // One element aligns to its parent: the screen.
+        s.select(byId("a"));
+        m_win->m_alignActions[2]->trigger();                       // right
+        m_win->m_canvas->renderNow();
+        const DeviceSettings &d = m_win->m_doc->device();
+        QCOMPARE(byId("a")->attr("x").toInt() + 60, d.width);
+        // Distribute: the middle one lands halfway.
+        s.setSelection({ byId("a"), byId("b"), byId("c") });
+        Edit::setAttrs(m_win->m_doc, byId("a"), { { "x", QString("0") } }, "t");
+        Edit::setAttrs(m_win->m_doc, byId("b"), { { "x", QString("5") } }, "t");
+        Edit::setAttrs(m_win->m_doc, byId("c"), { { "x", QString("100") } }, "t");
+        m_win->m_canvas->renderNow();
+        m_win->m_distributeActions[0]->trigger();
+        const int bx = byId("b")->attr("x").toInt();
+        QCOMPARE(bx, 50);                                                       // the widths are 60, so the gap is -10: they overlap evenly
     }
 
     void resizingAChildOfARowChangesOnlyItsSize()

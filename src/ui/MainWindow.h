@@ -33,6 +33,8 @@ class MainWindow : public QMainWindow {
     friend class WindowTest;               // tests/window reads what the window holds
 public:
     MainWindow();
+    // The undo stacks go before the actions do. Stop their last signals from reaching a window that is half gone.
+    ~MainWindow() override { m_undoGroup.disconnect(this); m_session.disconnect(this); m_project.disconnect(this); }
     // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
     bool openFile(const QString &path);
     // Opens a `.mguiproj` file, and its screens. Returns false and tells the user if it can't read it.
@@ -86,6 +88,13 @@ private:
     void deleteSelected();
     void duplicateSelected();
     void restack(bool toFront);
+    // Runs `fn` on the rectangles of the selection and writes back what changed, as one undo step. `freeOnly` leaves out the
+    // children of a row, column, or grid. `toParent` aligns a single element to its parent.
+    void arrangeSelection(const QString &text, bool freeOnly, bool toParent,
+                          const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn);
+    void updateArrangeActions();
+    QAction *makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
+                         const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly);
     void showDeviceDialog();
     void showPalette();
     void showAbout();
@@ -140,6 +149,8 @@ private:
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
+    QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
+    QToolBar *m_arrangeBar = nullptr;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

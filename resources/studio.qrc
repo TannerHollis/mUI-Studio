@@ -6,6 +6,8 @@
     <file>icons/chev-up-dark.svg</file>
     <file>icons/chev-up-light.svg</file>
     <file>icons/check.svg</file>
+    <file>icons/al-left.svg</file><file>icons/al-hcenter.svg</file><file>icons/al-right.svg</file><file>icons/al-top.svg</file><file>icons/al-vcenter.svg</file><file>icons/al-bottom.svg</file>
+    <file>icons/dist-h.svg</file><file>icons/dist-v.svg</file><file>icons/same-w.svg</file><file>icons/same-h.svg</file><file>icons/same-size.svg</file><file>icons/snap.svg</file>
     <file>icons/checkbox.svg</file>
     <file>icons/copy.svg</file>
     <file>icons/cut.svg</file>

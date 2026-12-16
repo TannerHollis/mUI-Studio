@@ -26,6 +26,7 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
+#include "core/Arrange.h"
 #include "core/Commands.h"
 #include "core/Schema.h"
 #include "core/XmlIO.h"
@@ -142,6 +143,10 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m.addActions({ aDuplicate, aDelete });
         m.addSeparator();
         m.addActions({ aFront, aBack });
+        m.addSeparator();
+        m.addMenu(tr("Align"))->addActions(m_alignActions);
+        m.addMenu(tr("Distribute"))->addActions(m_distributeActions);
+        m.addMenu(tr("Make Same Size"))->addActions(m_sizeActions);
         m.exec(g);
     });
     connect(&m_undoGroup, &QUndoGroup::canUndoChanged, this, [this] { updateStatus(); });
@@ -215,6 +220,41 @@ void MainWindow::createActions()
     connect(aFront, &QAction::triggered, this, [this] { restack(true); });
     connect(aBack, &QAction::triggered, this, [this] { restack(false); });
 
+    // Arrange. Every command works on absolute rectangles, so a selection that spans several parents lines up on the screen.
+    using namespace Arrange;
+    const auto ctrlAlt = [](int key) { return QKeySequence(Qt::CTRL | Qt::ALT | key); };
+    const QString noAnchors = tr(" There are no anchors: an element keeps its x and y when the screen is another size.");
+    m_alignActions = {
+        makeArrange(tr("Align &Left"), "al-left", ctrlAlt(Qt::Key_L), tr("Line up the left edges. One element goes to the left edge of its parent."),
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::Left, to); }, true),
+        makeArrange(tr("Align &Center"), "al-hcenter", ctrlAlt(Qt::Key_H), tr("Line up the centers from left to right. One element goes to the center of its parent."),
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::HCenter, to); }, true),
+        makeArrange(tr("Align &Right"), "al-right", ctrlAlt(Qt::Key_R), tr("Line up the right edges. One element goes to the right edge of its parent.") + noAnchors,
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::Right, to); }, true),
+        makeArrange(tr("Align &Top"), "al-top", ctrlAlt(Qt::Key_T), tr("Line up the top edges. One element goes to the top of its parent."),
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::Top, to); }, true),
+        makeArrange(tr("Align &Middle"), "al-vcenter", ctrlAlt(Qt::Key_V), tr("Line up the centers from top to bottom. One element goes to the middle of its parent."),
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::VCenter, to); }, true),
+        makeArrange(tr("Align &Bottom"), "al-bottom", ctrlAlt(Qt::Key_B), tr("Line up the bottom edges. One element goes to the bottom of its parent.") + noAnchors,
+                    [](const QList<QRect> &r, const QRect &to) { return align(r, AlignMode::Bottom, to); }, true),
+    };
+    m_distributeActions = {
+        makeArrange(tr("Distribute &Horizontally"), "dist-h", QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_H),
+                    tr("Make the gaps between three or more elements equal, from left to right. The two at the ends stay."),
+                    [](const QList<QRect> &r, const QRect &) { return distribute(r, Axis::Horizontal); }, true),
+        makeArrange(tr("Distribute &Vertically"), "dist-v", QKeySequence(Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_V),
+                    tr("Make the gaps between three or more elements equal, from top to bottom. The two at the ends stay."),
+                    [](const QList<QRect> &r, const QRect &) { return distribute(r, Axis::Vertical); }, true),
+    };
+    m_sizeActions = {
+        makeArrange(tr("Same &Width"), "same-w", ctrlAlt(Qt::Key_W), tr("Give every selected element the width of the primary one, the first that you selected."),
+                    [](const QList<QRect> &r, const QRect &) { return sameSize(r, SizeMode::Width, 0); }, false),
+        makeArrange(tr("Same &Height"), "same-h", ctrlAlt(Qt::Key_E), tr("Give every selected element the height of the primary one, the first that you selected."),
+                    [](const QList<QRect> &r, const QRect &) { return sameSize(r, SizeMode::Height, 0); }, false),
+        makeArrange(tr("Same &Size"), "same-size", ctrlAlt(Qt::Key_Z), tr("Give every selected element the width and height of the primary one, the first that you selected."),
+                    [](const QList<QRect> &r, const QRect &) { return sameSize(r, SizeMode::Both, 0); }, false),
+    };
+
     aZoomIn = act(tr("Zoom &In"), QKeySequence(Qt::CTRL | Qt::Key_Equal));
     aZoomOut = act(tr("Zoom &Out"), QKeySequence(Qt::CTRL | Qt::Key_Minus));
     aZoom100 = act(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_0));
@@ -286,6 +326,16 @@ void MainWindow::createMenus()
     edit->addSeparator();
     edit->addActions({ aFront, aBack });
 
+    QMenu *arrange = menuBar()->addMenu(tr("&Arrange"));
+    QMenu *alignMenu = arrange->addMenu(tr("&Align"));
+    alignMenu->addActions(m_alignActions);
+    QMenu *distMenu = arrange->addMenu(tr("&Distribute"));
+    distMenu->addActions(m_distributeActions);
+    QMenu *sizeMenu = arrange->addMenu(tr("Make Same &Size"));
+    sizeMenu->addActions(m_sizeActions);
+    arrange->addSeparator();
+    arrange->addActions({ aFront, aBack });
+
     QMenu *view = menuBar()->addMenu(tr("&View"));
     m_viewMenu = view;
     view->addSeparator();
@@ -335,6 +385,16 @@ void MainWindow::createToolBar()
     m_toolbar->addAction(aFit);
     m_toolbar->addSeparator();
     m_toolbar->addAction(aDevice);
+
+    m_arrangeBar = addToolBar(tr("Arrange"));
+    m_arrangeBar->setObjectName("arrange");
+    m_arrangeBar->setMovable(false);
+    m_arrangeBar->setIconSize(QSize(16, 16));
+    m_arrangeBar->addActions(m_alignActions);
+    m_arrangeBar->addSeparator();
+    m_arrangeBar->addActions(m_distributeActions);
+    m_arrangeBar->addSeparator();
+    m_arrangeBar->addActions(m_sizeActions);
     for (QAction *a : { aNew, aOpen, aSave, aUndo, aRedo, aCut, aCopy, aPaste, aDelete, aFit, aDevice })
         a->setToolTip(a->text().remove('&').remove(u'…') +
                       (a->shortcut().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(a->shortcut().toString(QKeySequence::NativeText))));
@@ -484,6 +544,7 @@ void MainWindow::refreshIcons()
     aDelete->setIcon(Icons::get("delete"));
     aFit->setIcon(Icons::get("fit"));
     aDevice->setIcon(Icons::get("device"));
+    for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions) a->setIcon(Icons::get(a->property("icon").toString()));
     m_toolbox->rebuild();
     m_outline->rebuild();
     m_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: %1; }").arg(Theme::colors().workspace.name()));
@@ -531,7 +592,63 @@ void MainWindow::updateStatus()
     aPaste->setEnabled(true);
     const bool has = n && n != m_doc->root();
     for (QAction *a : { aCut, aCopy, aDuplicate, aDelete, aFront, aBack }) a->setEnabled(has);
+    updateArrangeActions();
 }
+
+void MainWindow::updateArrangeActions()
+{
+    const Arrange::Available av = Arrange::available(int(m_canvas->arrangeSet(true).size()), int(m_canvas->arrangeSet(false).size()));
+    for (QAction *a : m_alignActions) a->setEnabled(av.align);
+    for (QAction *a : m_distributeActions) a->setEnabled(av.distribute);
+    for (QAction *a : m_sizeActions) a->setEnabled(av.sameSize);
+}
+
+QAction *MainWindow::makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
+                                 const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly)
+{
+    auto *a = new QAction(text, this);
+    a->setShortcut(key);
+    a->setProperty("icon", QString::fromLatin1(icon));
+    a->setToolTip(QStringLiteral("%1 (%2)\n%3").arg(QString(text).remove('&'), key.toString(QKeySequence::NativeText), tip));
+    a->setEnabled(false);
+    connect(a, &QAction::triggered, this, [this, a, fn, freeOnly] {
+        arrangeSelection(a->text().remove('&'), freeOnly, true, fn);
+    });
+    return a;
+}
+
+void MainWindow::arrangeSelection(const QString &text, bool freeOnly, bool toParent,
+                                  const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn)
+{
+    const QList<Node *> set = m_canvas->arrangeSet(freeOnly);
+    if (set.isEmpty()) return;
+    QList<QRect> before;
+    for (Node *n : set) before << m_canvas->rectOf(n);
+    QRect to;
+    if (toParent && set.size() == 1 && set[0]->parent) to = m_canvas->rectOf(set[0]->parent);
+    const QList<QRect> after = fn(before, to);
+    int changed = 0;
+    for (int i = 0; i < set.size(); ++i) if (after[i] != before[i]) ++changed;
+    if (!changed) return;
+    if (changed > 1) m_doc->undo()->beginMacro(text);
+    for (int i = 0; i < set.size(); ++i) {
+        if (after[i] == before[i]) continue;
+        Node *n = set[i];
+        const QRect pr = n->parent ? m_canvas->rectOf(n->parent) : QRect();
+        QList<std::pair<QString, std::optional<QString>>> ch;
+        if (after[i].topLeft() != before[i].topLeft() && !(n->parent && Schema::placesChildren(n->parent->tag))) {
+            ch.append({ "x", QString::number(after[i].x() - pr.x()) });
+            ch.append({ "y", QString::number(after[i].y() - pr.y()) });
+        }
+        if (after[i].size() != before[i].size()) {
+            ch.append({ "w", QString::number(after[i].width()) });
+            ch.append({ "h", QString::number(after[i].height()) });
+        }
+        if (!ch.isEmpty()) Edit::setAttrs(m_doc, n, ch, text);
+    }
+    if (changed > 1) m_doc->undo()->endMacro();
+}
+
 
 // --------------------------------------------------------------------- files
 

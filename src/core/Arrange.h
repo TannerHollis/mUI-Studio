@@ -68,4 +68,16 @@ enum class SizeMode { Width, Height, Both };
 // Gives every rectangle the width, the height, or both of the one at `reference`. Positions (the top left) stay.
 QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 0);
 
+// ---- what the Arrange commands can do for a selection
+
+struct Available {
+    bool align = false;         // one element aligns to its parent, and more align to each other
+    bool distribute = false;    // needs three or more
+    bool sameSize = false;      // needs two or more, and the primary is the model
+};
+
+// `free` is how many selected elements the document places by x and y. `total` is how many are selected, without the root.
+// A child of a row, column, or grid is not free, because its container places it.
+Available available(int free, int total);
+
 }  // namespace Arrange

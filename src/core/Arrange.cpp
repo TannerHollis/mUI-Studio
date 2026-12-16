@@ -240,4 +240,13 @@ QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference)
     return out;
 }
 
+Available available(int free, int total)
+{
+    Available a;
+    a.align = free >= 1;
+    a.distribute = free >= 3;
+    a.sameSize = total >= 2;
+    return a;
+}
+
 }  // namespace Arrange

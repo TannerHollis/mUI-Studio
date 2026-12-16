@@ -394,6 +394,20 @@ private slots:
         QCOMPARE(r.rect.x() + r.rect.width(), 110);
     }
 
+    void theArrangeCommandsNeedEnoughElements()
+    {
+        auto a = [](int free, int total) { return Arrange::available(free, total); };
+        QVERIFY(!a(0, 0).align && !a(0, 0).distribute && !a(0, 0).sameSize);
+        QVERIFY(a(1, 1).align && !a(1, 1).distribute && !a(1, 1).sameSize);
+        QVERIFY(a(2, 2).align && !a(2, 2).distribute && a(2, 2).sameSize);
+        QVERIFY(a(3, 3).align && a(3, 3).distribute && a(3, 3).sameSize);
+        // One child of a row is selected: its container places it, so nothing aligns. Two of them can still share a size.
+        QVERIFY(!a(0, 1).align && !a(0, 1).distribute && !a(0, 1).sameSize);
+        QVERIFY(!a(0, 2).align && a(0, 2).sameSize);
+        // Two free ones and one child of a row: the two align, and the three don't distribute.
+        QVERIFY(a(2, 3).align && !a(2, 3).distribute && a(2, 3).sameSize);
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

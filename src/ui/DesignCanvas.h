@@ -21,6 +21,8 @@ public:
     void setZoom(int zoom);
     int fitZoom(const QSize &viewport) const;
     QRect rectOf(const Node *node) const;
+    // The selected elements without the root, the primary first. With `free`, leave out the children of a row, column, or grid.
+    QList<Node *> arrangeSet(bool free) const { return selectedElements(free); }
     const QStringList &problems() const { return m_render.problems; }
 
     // The size of the screen at the current zoom, with a margin.
@@ -124,6 +126,7 @@ private:
     // The elements that the arrows, align, and the like act on: the selection without the root, and without layout children
     // when `free` is set, because their layout places them.
     QList<Node *> selectedElements(bool free) const;
+    // (Public, for the Arrange commands.)
     // Where an element would go among the children of a row, column or grid: an index in `container->children`.
     // `skip` is the element being moved. `marker` gets the line to draw, in device pixels.
     int insertionIndex(const Node *container, const QPoint &device, const Node *skip, QRect *marker) const;

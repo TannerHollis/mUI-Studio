@@ -1,6 +1,10 @@
 <RCC>
   <qresource prefix="/">
     <file>icons/button.svg</file>
+    <file>icons/chev-down-dark.svg</file>
+    <file>icons/chev-down-light.svg</file>
+    <file>icons/chev-up-dark.svg</file>
+    <file>icons/chev-up-light.svg</file>
     <file>icons/check.svg</file>
     <file>icons/checkbox.svg</file>
     <file>icons/copy.svg</file>

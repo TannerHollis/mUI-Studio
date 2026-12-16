@@ -315,7 +315,6 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     Row row;
     row.def = def;
     row.item = new QTreeWidgetItem(category, { def.label });
-    row.item->setToolTip(0, def.help);
     row.item->setFlags(Qt::ItemIsEnabled);
     row.editor = makeEditor(row);
     QWidget *cell = new QWidget;
@@ -326,6 +325,20 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     // bottom off the text boxes, and it did so more when the font was larger.
     row.editor->setContextMenuPolicy(Qt::DefaultContextMenu);
     m_tree->setItemWidget(row.item, 1, cell);
+    // The same hint on the label and on the editor, with the default and the range when there are any.
+    {
+        QString tip = QStringLiteral("<b>%1</b>").arg(def.label.toHtmlEscaped());
+        if (!def.help.isEmpty()) tip += QStringLiteral("<br>%1").arg(def.help.toHtmlEscaped());
+        if (def.type == PropType::Integer || def.type == PropType::Opacity)
+            tip += QStringLiteral("<br>") + tr("Range %1 to %2.").arg(def.type == PropType::Opacity ? 0 : def.min).arg(def.type == PropType::Opacity ? 255 : def.max);
+        if (!def.fallback.isEmpty()) tip += QStringLiteral("<br>") + tr("Default: %1.").arg(def.fallback.toHtmlEscaped());
+        row.item->setToolTip(0, tip);
+        row.editor->setToolTip(tip);
+    }
+    if (qobject_cast<QSpinBox *>(row.editor) || qobject_cast<QComboBox *>(row.editor)) {
+        row.editor->setFocusPolicy(Qt::StrongFocus);       // a wheel turn over it scrolls the panel unless it has the focus
+        row.editor->installEventFilter(this);
+    }
     row.editor->ensurePolished();       // in the tree, where its style sheet applies, so the size hint is the real one
     row.editor->ensurePolished();
     const int height = std::max({ kMinRowHeight, row.editor->sizeHint().height(), row.editor->minimumSizeHint().height() }) + l->contentsMargins().top() + l->contentsMargins().bottom();
@@ -338,6 +351,17 @@ void PropertyGrid::collapseGroupsForThisRun(const QStringList &names)
 {
     m_collapsed = QSet<QString>(names.begin(), names.end());
     rebuild();
+}
+
+// The widgets of an editor that take the focus, in the order that Tab visits them.
+QList<QWidget *> PropertyGrid::focusParts(QWidget *editor)
+{
+    if (qobject_cast<QSpinBox *>(editor) || qobject_cast<QComboBox *>(editor) || qobject_cast<QCheckBox *>(editor) || qobject_cast<QLineEdit *>(editor))
+        return { editor };
+    QList<QWidget *> out;                        // a color: the swatch, then the box
+    for (QObject *o : editor->children())
+        if (auto *w = qobject_cast<QWidget *>(o)) out << w;
+    return out;
 }
 
 QStringList PropertyGrid::collapsedGroups()
@@ -379,6 +403,14 @@ void PropertyGrid::setAllGroups(bool open)
 // Space and Enter toggle the group that has the focus, Right opens it, and Left closes it.
 bool PropertyGrid::eventFilter(QObject *watched, QEvent *e)
 {
+    if (e->type() == QEvent::Wheel) {
+        auto *w = qobject_cast<QWidget *>(watched);
+        QWidget *focus = QApplication::focusWidget();
+        if (w && w != m_tree && focus != w && !w->isAncestorOf(focus)) {
+            e->ignore();
+            return true;        // not ours: the event goes on to the panel, which scrolls
+        }
+    }
     if (watched == m_tree && e->type() == QEvent::KeyPress) {
         QTreeWidgetItem *item = m_tree->currentItem();
         if (item && !item->parent()) {
@@ -466,6 +498,14 @@ void PropertyGrid::rebuild()
         if (parent) parent->setExpanded(!m_collapsed.contains(cat));
     }
     m_updating = false;
+    // The Tab key goes down the panel in the order of the rows: the groups, then each row's editor.
+    QWidget *previous = m_tree;
+    for (const Row &r : std::as_const(m_rows)) {
+        for (QWidget *w : focusParts(r.editor)) {
+            QWidget::setTabOrder(previous, w);
+            previous = w;
+        }
+    }
     refreshValues();
     showHelp(nullptr);
 }

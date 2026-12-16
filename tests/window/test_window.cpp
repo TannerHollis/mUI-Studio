@@ -19,6 +19,10 @@
 #include <QMessageBox>
 #include <QTabBar>
 #include <QLayout>
+#include <QCheckBox>
+#include <QToolButton>
+#include <QRegularExpression>
+#include <QWheelEvent>
 #include <QTimer>
 #include <QUndoGroup>
 #include <QHash>
@@ -56,6 +60,7 @@
 #include "ui/ProjectDialogs.h"
 #include "ui/MainWindow.h"
 #include "ui/PropertyGrid.h"
+#include "ui/Theme.h"
 #include "ui/ScriptAssist.h"
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptFindBar.h"
@@ -1187,6 +1192,103 @@ private slots:
         head = groupHeader(tree, "Appearance");
         head->setExpanded(true);                                                   // leave the setting as it was
         QVERIFY(QSettings().value("properties/collapsedGroups").toStringList().isEmpty());
+    }
+
+    // The tags that the panel tests loop over, with one element of each.
+    static QByteArray everyKind()
+    {
+        return "<mgui><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button><checkbox id='chk'/><toggle id='tgl'/>"
+               "<slider id='sld'/><progress id='prg'/><textfield id='txt'/><image id='img'/><separator id='sep'/>"
+               "<tabview id='tabs'><tab id='t1'/></tabview><row id='rw'><button id='rb'>x</button></row><column id='col'/>"
+               "<grid id='grd' rows='20' cols='1fr'><label id='gl'/></grid><keyboard id='kbd'/><dialog id='dlg' open='true'/></mgui>";
+    }
+
+    // Every row has a hint on its label and on its editor, so it says what a value is wherever you point.
+    void everyPropertyHasAHintOnItsEditor()
+    {
+        loadForProperties(everyKind());
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QStringList bare;
+        int rows = 0;
+        for (const char *id : { "pan", "lab", "btn", "chk", "tgl", "sld", "prg", "txt", "img", "sep", "tabs", "t1", "rw", "rb", "col", "grd", "gl", "kbd", "dlg" }) {
+            m_win->m_session.select(byId(id));
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *item) {
+                if (QWidget *cell = tree->itemWidget(item, 1)) {
+                    ++rows;
+                    if (cell->layout()->itemAt(0)->widget()->toolTip().isEmpty() || item->toolTip(0).isEmpty()) bare << QString("%1: %2").arg(id, item->text(0));
+                }
+                for (int k = 0; k < item->childCount(); ++k) walk(item->child(k));
+            };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+        }
+        QVERIFY(rows > 100);
+        QVERIFY2(bare.isEmpty(), qPrintable(bare.mid(0, 5).join(", ")));
+    }
+
+    // Tab goes down the rows in the order that they are shown, for each kind of element.
+    void tabGoesDownThePropertiesInOrder()
+    {
+        loadForProperties(everyKind());
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        auto focusable = [](QWidget *w) {
+            if (qobject_cast<QComboBox *>(w->parentWidget())) return false;       // the combo box's own line edit
+            return qobject_cast<QLineEdit *>(w) || qobject_cast<QSpinBox *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QCheckBox *>(w) ||
+                   qobject_cast<QToolButton *>(w);
+        };
+        for (const char *id : { "btn", "sld", "dlg", "gl", "rb", "txt" }) {
+            m_win->m_session.select(byId(id));
+            QList<QWidget *> shown;                                                // in row order
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *item) {
+                if (QWidget *cell = tree->itemWidget(item, 1))
+                    for (QWidget *w : cell->findChildren<QWidget *>())
+                        if (focusable(w)) shown << w;
+                for (int k = 0; k < item->childCount(); ++k) walk(item->child(k));
+            };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            QList<QWidget *> visited;                                              // in the focus chain, after the tree
+            for (QWidget *w = tree->nextInFocusChain(); w && w != tree; w = w->nextInFocusChain())
+                if (shown.contains(w)) visited << w;
+            QVERIFY2(shown.size() > 10, id);
+            QCOMPARE(visited, shown);
+        }
+    }
+
+    // A combo box and a spin box show an arrow, in both themes, and the pictures that the style sheet names exist.
+    void theThemeDrawsArrowsOnComboBoxesAndSpinBoxes()
+    {
+        const Theme::Mode before = Theme::load();
+        for (Theme::Mode mode : { Theme::Mode::Dark, Theme::Mode::Light }) {
+            Theme::apply(*qApp, mode);
+            const QString css = qApp->styleSheet();
+            for (const char *rule : { "QComboBox::down-arrow", "QSpinBox::up-arrow", "QSpinBox::down-arrow", "QSpinBox::up-button", "QCheckBox:focus" })
+                QVERIFY2(css.contains(rule), rule);
+            QVERIFY(!css.contains("QSpinBox::up-button { width: 0"));
+            QRegularExpressionMatchIterator it = QRegularExpression("url\\((:[^)]+)\\)").globalMatch(css);
+            int urls = 0;
+            while (it.hasNext()) {
+                const QString path = it.next().captured(1);
+                ++urls;
+                QVERIFY2(QFile::exists(path), qPrintable(path));
+            }
+            QVERIFY(urls >= 4);
+            QVERIFY2(!css.contains("%mode%"), "a style sheet token wasn't replaced");
+        }
+        Theme::apply(*qApp, before);
+    }
+
+    // A wheel turn over an editor that has no focus scrolls the panel, and doesn't change a number by accident.
+    void aWheelOverAnUnfocusedEditorDoesNotChangeIt()
+    {
+        loadForProperties("<mgui><slider id='s' min='0' max='100' value='30'/></mgui>");
+        m_win->m_session.select(byId("s"));
+        auto *spin = qobject_cast<QSpinBox *>(propertyEditor("Value"));
+        QVERIFY(spin);
+        QVERIFY(!spin->hasFocus());
+        QCOMPARE(spin->value(), 30);
+        QWheelEvent wheel(QPointF(5, 5), spin->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(spin, &wheel);
+        QCOMPARE(spin->value(), 30);
+        QCOMPARE(byId("s")->attr("value"), QString("30"));
     }
 
     // An editor in the property grid is never shorter than its own minimum height, so no text, border, or

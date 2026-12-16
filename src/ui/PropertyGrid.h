@@ -39,6 +39,7 @@ private:
     void updateHeader(QTreeWidgetItem *category);
     void setAllGroups(bool open);
     static QStringList collapsedGroups();
+    static QList<QWidget *> focusParts(QWidget *editor);
     void refreshValues();
     void write(const PropDef &def, const std::optional<QString> &value);
     void addRow(QTreeWidgetItem *category, const PropDef &def);

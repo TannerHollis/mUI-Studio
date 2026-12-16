@@ -121,10 +121,16 @@ QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {
     background: %editor%; border: 1px solid %border%; padding: 2px 4px; border-radius: 0;
     selection-background-color: %accent%; selection-color: %accenttext%; min-height: 18px; }
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: %accent%; }
-QLineEdit:disabled { color: %dim%; }
+QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled { color: %dim%; }
 QComboBox::drop-down { border: 0; width: 18px; }
+QComboBox::down-arrow { image: url(:/icons/chev-down-%mode%.svg); width: 10px; height: 10px; }
 QComboBox QAbstractItemView { background: %editor%; border: 1px solid %border%; selection-background-color: %selection%; }
-QSpinBox::up-button, QSpinBox::down-button { width: 0; border: 0; }
+QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 16px; border: 0; border-left: 1px solid %border%; }
+QSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 16px; border: 0; border-left: 1px solid %border%; border-top: 1px solid %border%; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: %hover%; }
+QSpinBox::up-arrow { image: url(:/icons/chev-up-%mode%.svg); width: 8px; height: 8px; }
+QSpinBox::down-arrow { image: url(:/icons/chev-down-%mode%.svg); width: 8px; height: 8px; }
+QCheckBox:focus { border: 1px solid %accent%; }
 
 QPushButton { background: %window%; border: 1px solid %border%; padding: 4px 14px; min-width: 64px; border-radius: 2px; }
 QPushButton:hover { background: %hover%; }
@@ -158,7 +164,7 @@ QFrame#palette QListWidget { background: %editor%; }
     const QPair<QString, QString> repl[] = {
         { "%window%", s(c.window) }, { "%editor%", s(c.editor) }, { "%border%", s(c.border) },
         { "%textdim%", s(c.textDim) }, { "%text%", s(c.text) }, { "%dim%", s(c.textDim) },
-        { "%hover%", s(c.hover) }, { "%selection%", s(c.selection) }, { "%accenthover%", s(accentHover) },
+        { "%mode%", c.dark ? "dark" : "light" }, { "%hover%", s(c.hover) }, { "%selection%", s(c.selection) }, { "%accenthover%", s(accentHover) },
         { "%accenttext%", s(c.accentText) }, { "%accent%", s(c.accent) }, { "%scroll%", s(scroll) },
     };
     for (const auto &r : repl) css.replace(r.first, r.second);

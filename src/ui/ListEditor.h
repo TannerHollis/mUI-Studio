@@ -54,6 +54,7 @@ signals:
     void rowRenamed(int row, const QString &text);
 
 private:
+    static QString frame(bool bad);
     void edited(QListWidgetItem *item);
     void mark(QListWidgetItem *item);
     void send(bool tell = true);

@@ -13,7 +13,7 @@ namespace {
 constexpr int kMaxTracks = 16;       // MG_RT_GRID_TRACKS
 constexpr int kMaxButtons = 6;       // the dialog's limit
 constexpr int kMaxButtonText = 95;   // the runtime copies 95 letters of the list
-constexpr int kVisibleRows = 4;
+constexpr int kVisibleRows = 3;
 }
 
 ListEditor::ListEditor(Kind kind, QWidget *parent) : QWidget(parent), m_kind(kind)
@@ -24,7 +24,8 @@ ListEditor::ListEditor(Kind kind, QWidget *parent) : QWidget(parent), m_kind(kin
     m_list = new QListWidget;
     m_list->setObjectName("listEditorRows");
     m_list->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
-    m_list->setFixedHeight(kVisibleRows * (m_list->fontMetrics().height() + 10) + 4);
+    m_list->setFixedHeight(kVisibleRows * (m_list->fontMetrics().height() + 12) + 4);
+    m_list->setStyleSheet(frame(false));
     v->addWidget(m_list);
     auto *h = new QHBoxLayout;
     h->setSpacing(3);
@@ -83,6 +84,13 @@ ListEditor::ListEditor(Kind kind, QWidget *parent) : QWidget(parent), m_kind(kin
     connect(m_up, &QToolButton::clicked, this, [move] { move(-1); });
     connect(m_down, &QToolButton::clicked, this, [move] { move(1); });
     updateButtons();
+}
+
+// The box looks like the other editors, with a red border when a row isn't valid.
+QString ListEditor::frame(bool bad)
+{
+    const auto &c = Theme::colors();
+    return QStringLiteral("QListWidget { background: %1; border: 1px solid %2; }").arg(c.editor.name(), (bad ? c.error : c.border).name());
 }
 
 QSize ListEditor::sizeHint() const
@@ -166,7 +174,7 @@ void ListEditor::mark(QListWidgetItem *item)
     const bool was = m_quiet;
     m_quiet = true;                 // setting the color is a change of the item, and would come back here
     const QString why = check(m_kind, item->text());
-    item->setForeground(why.isEmpty() ? QBrush() : QBrush(Theme::colors().error));
+    item->setForeground(why.isEmpty() ? QBrush(Theme::colors().text) : QBrush(Theme::colors().error));
     item->setToolTip(why);
     m_quiet = was;
 }
@@ -190,7 +198,7 @@ void ListEditor::send(bool tell)
     const QStringList now = entries();
     if (why.isEmpty()) why = checkList(m_kind, now);
     m_valid = why.isEmpty();
-    m_list->setStyleSheet(m_valid ? QString() : QStringLiteral("QListWidget { border: 1px solid %1; }").arg(Theme::colors().error.name()));
+    m_list->setStyleSheet(frame(!m_valid));
     m_list->setToolTip(why);            // the tooltip of the editor itself is the hint of the property
     if (m_valid && tell) emit valueChanged(now);
 }

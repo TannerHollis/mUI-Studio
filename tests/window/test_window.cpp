@@ -1929,6 +1929,42 @@ private slots:
         QCOMPARE(titles(), QStringList({ "First", "Tab 3", "Two" }));
     }
 
+    // Sizes say "px", and take a percent where the runtime takes one. Opacity is 0 to 255 and takes a percent too.
+    void numberBoxesSayPxAndTakePercent()
+    {
+        loadForProperties("<mgui><panel id='p' x='20' w='50%' radius='4' opacity='120'/></mgui>");
+        m_win->m_session.select(byId("p"));
+        auto *radius = qobject_cast<QSpinBox *>(propertyEditor("Corner radius"));
+        QVERIFY(radius);
+        QVERIFY(radius->suffix().contains("px"));
+        QVERIFY(radius->text().contains("4"));
+        // Left is in pixels, Width is a percent: the label is there for one and not the other.
+        auto *left = qobject_cast<QLineEdit *>(propertyEditor("Left"));
+        auto *width = qobject_cast<QLineEdit *>(propertyEditor("Width"));
+        QVERIFY(left && width);
+        QLabel *lu = left->findChild<QLabel *>("unitLabel"), *wu = width->findChild<QLabel *>("unitLabel");
+        QVERIFY(lu && wu);
+        QVERIFY(!lu->isHidden());
+        QVERIFY(wu->isHidden());
+        // The text keeps clear of the label, at any size of the font: the right margin is at least as wide as the label.
+        QVERIFY(left->textMargins().right() >= lu->sizeHint().width());
+        QVERIFY(lu->geometry().right() <= left->width());
+        // Typing a percent in an x, y, w, or h writes it as it is.
+        left->setText("25%");
+        emit left->textEdited("25%");
+        QCOMPARE(byId("p")->attr("x"), QString("25%"));
+        // Opacity: the percent is beside the number, and "50%" is 128.
+        auto *opacity = qobject_cast<QSpinBox *>(propertyEditor("Opacity"));
+        QVERIFY(opacity);
+        QCOMPARE(opacity->text(), QString("120  (47%)"));
+        opacity->findChild<QLineEdit *>()->setText("50%");
+        opacity->interpretText();
+        QCOMPARE(byId("p")->attr("opacity"), QString("128"));
+        opacity->findChild<QLineEdit *>()->setText("200");
+        opacity->interpretText();
+        QCOMPARE(byId("p")->attr("opacity"), QString("200"));
+    }
+
     // The text of an element has room for lines.
     void theTextOfAnElementCanHaveLines()
     {
@@ -2331,6 +2367,11 @@ private slots:
                             if (!qobject_cast<QLineEdit *>(w) && !qobject_cast<QSpinBox *>(w) && !qobject_cast<QComboBox *>(w)) continue;
                             if (qobject_cast<QComboBox *>(w->parentWidget())) continue;       // the combo box sizes its own line edit
                             ++rows;
+                            // A unit at the end of a box has its own room, so the text doesn't run under it, at every size of the font.
+                            if (auto *edit = qobject_cast<QLineEdit *>(w))
+                                if (QLabel *unit = edit->findChild<QLabel *>("unitLabel"))
+                                    if (edit->textMargins().right() < unit->sizeHint().width())
+                                        clipped << QString("%1 x%2: %3 has text under its unit").arg(id).arg(scale).arg(item->text(0));
                             // The room that the row gives the editor. The cell has its place from the tree even when the row is off screen, but the editor in it has no layout yet.
                             const QMargins m = cell->layout()->contentsMargins();
                             const int room = cell->height() - m.top() - m.bottom();

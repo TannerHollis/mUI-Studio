@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QLabel>
 #include <QRegularExpressionValidator>
 #include <QSpinBox>
 #include <QToolButton>
@@ -33,6 +34,57 @@ namespace {
 const QString kTextRow = QStringLiteral("#text");
 constexpr int kMinRowHeight = 22;
 const char *const kCollapsedKey = "properties/collapsedGroups";
+// A text box with a unit at its right end, such as "px". The unit is a label over the box, and the text keeps clear of it. A value in
+// percent has no "px", so the label goes while the text ends with a percent sign.
+class UnitEdit : public QLineEdit {
+public:
+    explicit UnitEdit(const QString &unit) : m_unit(new QLabel(unit, this))
+    {
+        m_unit->setObjectName("unitLabel");
+        m_unit->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_unit->setStyleSheet(QStringLiteral("QLabel { color: %1; background: transparent; }").arg(Theme::colors().textDim.name()));
+        connect(this, &QLineEdit::textChanged, this, [this] { sync(); });
+        setTextMargins(0, 0, m_unit->sizeHint().width() + 4, 0);
+    }
+    QLabel *unit() const { return m_unit; }
+    // Shows or hides the unit for the text that is there now. Call it after setText() with the signals blocked.
+    void sync() { m_unit->setVisible(!text().trimmed().endsWith(QLatin1Char('%'))); }
+
+protected:
+    void resizeEvent(QResizeEvent *e) override
+    {
+        QLineEdit::resizeEvent(e);
+        const QSize s = m_unit->sizeHint();
+        m_unit->setGeometry(width() - s.width() - 6, (height() - s.height()) / 2, s.width(), s.height());
+    }
+
+private:
+    QLabel *m_unit;
+};
+
+// A number from 0 to 255 that also takes a percent: "50%" is 128. It shows the percent beside the number, as "120 (47%)".
+class OpacitySpin : public QSpinBox {
+public:
+    OpacitySpin() { setRange(0, 255); setKeyboardTracking(false); }
+    static int fromPercent(int p) { return (std::clamp(p, 0, 100) * 255 + 50) / 100; }
+    static int toPercent(int v) { return (v * 100 + 127) / 255; }
+
+protected:
+    QString textFromValue(int v) const override { return QStringLiteral("%1  (%2%)").arg(v).arg(toPercent(v)); }
+    int valueFromText(const QString &text) const override
+    {
+        static const QRegularExpression percent(QStringLiteral("^\\s*(\\d+)\\s*%\\s*$"));
+        const auto m = percent.match(text);
+        if (m.hasMatch()) return fromPercent(m.captured(1).toInt());
+        return std::clamp(text.section(QLatin1Char('('), 0, 0).trimmed().toInt(), 0, 255);
+    }
+    QValidator::State validate(QString &text, int &) const override
+    {
+        static const QRegularExpression ok(QStringLiteral("^\\s*\\d{0,3}\\s*(%|\\(\\d{0,3}%?\\)?)?\\s*$|^\\s*\\d{1,3}\\s+\\(\\d{1,3}%\\)\\s*$"));
+        return ok.match(text).hasMatch() ? QValidator::Acceptable : QValidator::Invalid;
+    }
+};
+
 // The text of an element can have lines. Three lines tall, and it grows to six, so that a long text isn't one cramped line.
 class LinesEdit : public QPlainTextEdit {
 public:
@@ -249,8 +301,11 @@ QWidget *PropertyGrid::makeEditor(Row &row)
     switch (def.type) {
     case PropType::Integer:
     case PropType::Opacity: {
-        auto *s = new QSpinBox;
-        s->setRange(def.type == PropType::Opacity ? 0 : def.min, def.type == PropType::Opacity ? 255 : def.max);
+        QSpinBox *s = def.type == PropType::Opacity ? new OpacitySpin : new QSpinBox;
+        if (def.type != PropType::Opacity) s->setRange(def.min, def.max);
+        // Pixels are said so: a number in a box with no unit could be anything.
+        static const QStringList pixels = { "radius", "border", "shadow", "gap", "padding", "margin" };
+        if (pixels.contains(def.name)) s->setSuffix(QStringLiteral(" px"));
         connect(s, &QSpinBox::valueChanged, this, [this, def](int v) { write(def, QString::number(v)); });
         row.refresh = [this, s, def] {
             QSignalBlocker b(s);
@@ -477,7 +532,8 @@ QWidget *PropertyGrid::makeEditor(Row &row)
             host = e;
             break;
         }
-        auto *e = new QLineEdit;
+        const bool pixelsOrPercent = def.type == PropType::Dimension && def.name != kTextRow;
+        QLineEdit *e = pixelsOrPercent ? new UnitEdit(QStringLiteral("px")) : new QLineEdit;
         if (def.type == PropType::Dimension) {
             e->setValidator(new QRegularExpressionValidator(QRegularExpression("^-?\\d{0,5}%?$"), e));
             e->setPlaceholderText(def.fallback.isEmpty() ? tr("(auto)") : def.fallback);
@@ -495,6 +551,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
             QSignalBlocker b(e);
             if (classes) classes->setWords(classNames());
             if (!e->hasFocus()) e->setText(isSet(def) ? current(def) : QString());
+            if (auto *u = dynamic_cast<UnitEdit *>(e)) u->sync();
         };
         host = e;
     }
@@ -546,8 +603,9 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     row.editor->ensurePolished();
     for (QWidget *w : row.editor->findChildren<QWidget *>()) w->ensurePolished();      // a color's box is a child, and its hint counts too
     int need = std::max({ kMinRowHeight, row.editor->sizeHint().height(), row.editor->minimumSizeHint().height() });
-    for (QWidget *w : row.editor->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))      // the box in a color
-        need = std::max({ need, w->sizeHint().height(), w->minimumSizeHint().height() });
+    if (!qobject_cast<ListEditor *>(row.editor))
+        for (QLineEdit *w : row.editor->findChildren<QLineEdit *>(QString(), Qt::FindDirectChildrenOnly))      // the box in a color
+            need = std::max({ need, w->sizeHint().height(), w->minimumSizeHint().height() });
     const int height = need + l->contentsMargins().top() + l->contentsMargins().bottom();
     row.item->setSizeHint(0, QSize(0, height));
     row.item->setSizeHint(1, QSize(0, height));
@@ -739,6 +797,12 @@ void PropertyGrid::refreshValues()
             r.editor->setProperty(name, on);
             r.editor->style()->unpolish(r.editor);
             r.editor->style()->polish(r.editor);
+            // A color is a box and a swatch in a host, and the theme's rule is for the box.
+            for (QLineEdit *inner : r.editor->findChildren<QLineEdit *>()) {
+                inner->setProperty(name, on);
+                inner->style()->unpolish(inner);
+                inner->style()->polish(inner);
+            }
         };
         mark("unset", !isSet(r.def));
         mark("warn", !note.isEmpty());

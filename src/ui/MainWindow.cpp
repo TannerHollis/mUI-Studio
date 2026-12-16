@@ -1457,13 +1457,17 @@ void MainWindow::demoDrag(const QString &id, int dx, int dy)
 
 void MainWindow::selectElement(const QString &id)
 {
-    std::function<Node *(Node *)> walk = [&](Node *n) -> Node * {
-        if (n->isElement() && n->attr(QStringLiteral("id")) == id) return n;
+    std::function<Node *(Node *, const QString &)> walk = [&](Node *n, const QString &want) -> Node * {
+        if (n->isElement() && n->attr(QStringLiteral("id")) == want) return n;
         for (Node *c : n->children)
-            if (Node *hit = walk(c)) return hit;
+            if (Node *hit = walk(c, want)) return hit;
         return nullptr;
     };
-    if (Node *n = walk(m_doc->root())) m_session.select(n);
+    // Several ids, separated by commas, select all of them. The first is the primary.
+    QList<Node *> found;
+    for (const QString &one : id.split(',', Qt::SkipEmptyParts))
+        if (Node *n = walk(m_doc->root(), one.trimmed())) found << n;
+    if (!found.isEmpty()) m_session.setSelection(found);
 }
 
 void MainWindow::showScript()

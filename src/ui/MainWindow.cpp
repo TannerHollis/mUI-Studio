@@ -375,7 +375,11 @@ void MainWindow::createMenus()
     QMenu *file = menuBar()->addMenu(tr("&File"));
     file->addActions({ aNew, aOpen });
     file->addSeparator();
-    file->addActions({ aNewProject, aOpenProject, aSaveProject });
+    file->addActions({ aNewProject, aOpenProject });
+    m_recentMenu = file->addMenu(tr("Open &Recent"));
+    connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
+    rebuildRecentMenu();
+    file->addAction(aSaveProject);
     file->addSeparator();
     file->addActions({ aSave, aSaveAs });
     file->addSeparator();
@@ -941,6 +945,69 @@ void MainWindow::newDocument()
     replaceAll(blankDocument());
 }
 
+// ------------------------------------------------------------------- recent
+
+QStringList MainWindow::recentProjects()
+{
+    return QSettings().value("recent/projects").toStringList();
+}
+
+void MainWindow::addRecent(const QString &path)
+{
+    const QString p = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    QStringList list = recentProjects();
+    list.removeAll(p);
+    list.prepend(p);
+    while (list.size() > kRecentMax) list.removeLast();
+    QSettings().setValue("recent/projects", list);
+    rebuildRecentMenu();
+}
+
+void MainWindow::clearRecent()
+{
+    QSettings().remove("recent/projects");
+    rebuildRecentMenu();
+}
+
+bool MainWindow::openRecent(const QString &path)
+{
+    if (!QFileInfo::exists(path)) {
+        QStringList list = recentProjects();
+        list.removeAll(path);
+        QSettings().setValue("recent/projects", list);
+        rebuildRecentMenu();
+        QMessageBox::warning(this, tr("Open Recent"), tr("%1 isn't there any more, so it is off the list.").arg(QDir::toNativeSeparators(path)));
+        return false;
+    }
+    if (!maybeSaveAll() || !maybeSaveProject()) return false;
+    return openFile(path);
+}
+
+// A file that is gone stays in the list, in italics and marked, so that you see why it doesn't open. Choosing it takes it off.
+void MainWindow::rebuildRecentMenu()
+{
+    if (!m_recentMenu) return;
+    m_recentMenu->clear();
+    const QStringList list = recentProjects();
+    int n = 0;
+    for (const QString &p : list) {
+        const bool missing = !QFileInfo::exists(p);
+        QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3").arg(++n % 10).arg(QFileInfo(p).fileName(), missing ? tr("  (missing)") : QString()));
+        a->setToolTip(QDir::toNativeSeparators(p));
+        a->setStatusTip(QDir::toNativeSeparators(p));
+        if (missing) {
+            QFont f = a->font();
+            f.setItalic(true);
+            a->setFont(f);
+        }
+        connect(a, &QAction::triggered, this, [this, p] { openRecent(p); });
+    }
+    if (list.isEmpty()) m_recentMenu->addAction(tr("(none)"))->setEnabled(false);
+    m_recentMenu->addSeparator();
+    QAction *clear = m_recentMenu->addAction(tr("&Clear Recent"), this, [this] { clearRecent(); });
+    clear->setEnabled(!list.isEmpty());
+}
+
 QString MainWindow::projectFilter() { return tr("mgui Studio projects (*.mguiproj)"); }
 
 QString MainWindow::openFilter()
@@ -1066,7 +1133,9 @@ bool MainWindow::wrapInProject(const QString &projectPath)
     updateTitle();
     updateStatus();
     QSettings().setValue("dir", dir.absolutePath());
-    return saveProject();
+    if (!saveProject()) return false;
+    addRecent(projectPath);
+    return true;
 }
 
 // A project or a screen that you drop on the window opens, as it does from the Open dialog.
@@ -1389,6 +1458,7 @@ void MainWindow::newProject()
     }
     m_project.screens << first;
     saveProject();
+    addRecent(path);
     openScreen(first);
     projectProperties(0);          // set up the hardware before anything else
 }
@@ -1409,6 +1479,7 @@ bool MainWindow::openProjectFile(const QString &path)
         return false;
     }
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
+    addRecent(path);
     replaceAll(blankDocument());
     if (!m_project.screens.isEmpty()) openScreen(m_project.screens.first());
     else newDocument();

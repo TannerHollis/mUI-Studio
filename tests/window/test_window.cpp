@@ -1774,6 +1774,52 @@ private slots:
         QVERIFY(byId("z"));                                          // the project shows the screen
     }
 
+    // The projects that you opened are in File > Open Recent, newest first, ten at most.
+    void recentProjectsAreRemembered()
+    {
+        QSettings().remove("recent/projects");
+        QTemporaryDir dir;
+        QStringList made;
+        for (int k = 0; k < 12; ++k) {
+            Project p;
+            p.create(dir.filePath(QString("p%1.mguiproj").arg(k)), QString("p%1").arg(k));
+            QString err;
+            QVERIFY2(p.save(&err), qPrintable(err));
+            made << p.path();
+            QVERIFY(m_win->openFile(p.path()));
+        }
+        QStringList recent = MainWindow::recentProjects();
+        QCOMPARE(recent.size(), 10);                                       // the oldest two are off the list
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p11.mguiproj"));
+        QVERIFY(!recent.contains(QDir::cleanPath(made[0])));
+        // Opening one again puts it at the top, once.
+        QVERIFY(m_win->openFile(made[5]));
+        recent = MainWindow::recentProjects();
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p5.mguiproj"));
+        QCOMPARE(recent.count(QDir::cleanPath(made[5])), 1);
+        // The menu lists them, with Clear at the end.
+        QMenu *menu = m_win->m_recentMenu;
+        emit menu->aboutToShow();
+        QCOMPARE(menu->actions().size(), 10 + 2);                          // the list, the separator, and Clear
+        QVERIFY(menu->actions().last()->isEnabled());
+        // A file that is gone: a message, and it is off the list.
+        QFile::remove(made[11]);
+        answer({ QMessageBox::Ok });
+        QVERIFY(!m_win->openRecent(QDir::cleanPath(made[11])));
+        QVERIFY(!MainWindow::recentProjects().contains(QDir::cleanPath(made[11])));
+        QCOMPARE(m_asked, 1);
+        // A new window opens nothing, whatever the list holds.
+        {
+            MainWindow fresh;
+            QVERIFY(!fresh.m_project.isOpen());
+            QVERIFY(fresh.m_doc->path().isEmpty());
+        }
+        m_win->clearRecent();
+        QVERIFY(MainWindow::recentProjects().isEmpty());
+        emit menu->aboutToShow();
+        QVERIFY(!menu->actions().last()->isEnabled());
+    }
+
     // A path that ends in .mguiproj opens as a project from every way in (the Open dialog, the command line, a drop).
     void openingAProjectFileOpensTheProject()
     {

@@ -43,6 +43,14 @@ public:
     static QString openFilter();
     // The filter of the dialogs that make or open a project.
     static QString projectFilter();
+    // The projects that you opened last, newest first, at most `kRecentMax`. They are saved in the settings.
+    static QStringList recentProjects();
+    static constexpr int kRecentMax = 10;
+    // Puts a project at the top of the list.
+    void addRecent(const QString &path);
+    void clearRecent();
+    // Opens a project from the list. If the file is gone, says so, takes it off the list, and returns false.
+    bool openRecent(const QString &path);
     // `path` with `.mguiproj` on the end unless it has it.
     static QString withProjectSuffix(const QString &path);
     // Makes the shown screen, which isn't in a project, the first screen of a new project in `projectPath`. A screen with a file
@@ -159,6 +167,8 @@ private:
     QString m_screen;                       // the open screen, relative to the project
     QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
     bool m_switching = false;
+    QMenu *m_recentMenu = nullptr;
+    void rebuildRecentMenu();
     QString m_offered;                      // the screen file that Save has already offered a project for
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;

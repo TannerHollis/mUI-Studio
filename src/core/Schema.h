@@ -21,7 +21,10 @@ enum class PropType {
     Font,
     Image,
     Handler,        // the name of an event handler
-    Screen          // the name of a screen of the project
+    Screen,         // the name of a screen of the project
+    Tracks,         // the sizes of the rows or columns of a grid, such as 28,1fr
+    Buttons,        // the names of the buttons of a dialog
+    Tabs            // the tabs of a tab view: a list that is the children, and not an attribute
 };
 
 // One property of a tag, which is one attribute that the property grid edits.

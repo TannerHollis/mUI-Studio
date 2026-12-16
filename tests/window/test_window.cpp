@@ -21,6 +21,8 @@
 #include <QLayout>
 #include <QCheckBox>
 #include <QPlainTextEdit>
+#include <QListWidget>
+#include "ui/ListEditor.h"
 #include <QMenu>
 #include <QMenuBar>
 #include <QToolBar>
@@ -1833,6 +1835,98 @@ private slots:
         QVERIFY(labelItem("Background")->toolTip(0).contains("unless they set their own"));
         m_win->m_session.select(byId("b"));
         QVERIFY(!labelItem("Opacity")->toolTip(0).contains("fades with it"));
+    }
+
+    // The tracks of a grid are a list: add, remove, move, and edit a row. A row that isn't a size is red and the attribute keeps its
+    // last good value.
+    void theTracksOfAGridAreAListEditor()
+    {
+        loadForProperties("<mgui><grid id='g' rows='28,1fr' cols='100'><label id='x' row='0' col='0'/></grid></mgui>");
+        m_win->m_session.select(byId("g"));
+        auto *e = qobject_cast<ListEditor *>(propertyEditor("Rows"));
+        QVERIFY(e);
+        QCOMPARE(e->entries(), QStringList({ "28", "1fr" }));
+        e->list()->setCurrentRow(1);
+        e->addButton()->click();                                          // after the selected row
+        QCOMPARE(byId("g")->attr("rows"), QString("28,1fr,1fr"));
+        e = qobject_cast<ListEditor *>(propertyEditor("Rows"));
+        e->list()->item(1)->setText("40");
+        QCOMPARE(byId("g")->attr("rows"), QString("28,40,1fr"));
+        // Not a size: the box says why, and the file keeps the last good text.
+        e->list()->item(1)->setText("tall");
+        QVERIFY(!e->isValid());
+        QVERIFY(e->list()->item(1)->toolTip().contains("isn't a size"));
+        QCOMPARE(byId("g")->attr("rows"), QString("28,40,1fr"));
+        e->list()->item(1)->setText("2fr");
+        QVERIFY(e->isValid());
+        QCOMPARE(byId("g")->attr("rows"), QString("28,2fr,1fr"));
+        // Move it up, then remove the last row.
+        e->list()->setCurrentRow(1);
+        e->upButton()->click();
+        QCOMPARE(byId("g")->attr("rows"), QString("2fr,28,1fr"));
+        e->list()->setCurrentRow(2);
+        e->removeButton()->click();
+        QCOMPARE(byId("g")->attr("rows"), QString("2fr,28"));
+        QCOMPARE(e->downButton()->isEnabled(), false);                     // the last row can't go down
+        // More than the runtime has room for is refused as a whole.
+        QVERIFY(!ListEditor::checkList(ListEditor::Kind::Tracks, QStringList(17, "1")).isEmpty());
+        QVERIFY(ListEditor::checkList(ListEditor::Kind::Tracks, QStringList(16, "1")).isEmpty());
+        // Sizes: pixels and shares, as the runtime reads them.
+        for (const char *ok : { "0", "40", "30000", "1fr", "12fr" }) QVERIFY2(ListEditor::check(ListEditor::Kind::Tracks, ok).isEmpty(), ok);
+        for (const char *bad : { "", "fr", "-1", "40px", "50%", "auto", "1.5", "99999" }) QVERIFY2(!ListEditor::check(ListEditor::Kind::Tracks, bad).isEmpty(), bad);
+    }
+
+    // The buttons of a dialog are a list of names, up to six, with no comma in a name.
+    void theButtonsOfADialogAreAListEditor()
+    {
+        loadForProperties("<mgui><dialog id='d' open='true' buttons='Yes,No'/></mgui>");
+        m_win->m_session.select(byId("d"));
+        auto *e = qobject_cast<ListEditor *>(propertyEditor("Buttons"));
+        QVERIFY(e);
+        QCOMPARE(e->entries(), QStringList({ "Yes", "No" }));
+        e->list()->item(0)->setText("Save");
+        QCOMPARE(byId("d")->attr("buttons"), QString("Save,No"));
+        e->list()->item(0)->setText("A,B");                                // a comma would split the name in two
+        QVERIFY(!e->isValid());
+        QCOMPARE(byId("d")->attr("buttons"), QString("Save,No"));
+        e->list()->item(0)->setText("Save");
+        for (int k = 0; k < 4; ++k) e->addButton()->click();               // six buttons
+        QCOMPARE(e->entries().size(), 6);
+        QVERIFY(e->isValid());
+        const QString six = byId("d")->attr("buttons");
+        e = qobject_cast<ListEditor *>(propertyEditor("Buttons"));
+        e->addButton()->click();                                           // a seventh doesn't fit
+        QVERIFY(!e->isValid());
+        QCOMPARE(byId("d")->attr("buttons"), six);
+    }
+
+    // The tabs of a tab view are a list of their titles: the rows add, remove, rename, and move the tab elements, and Undo takes each back.
+    void theTabsOfATabViewAreAListEditor()
+    {
+        loadForProperties("<mgui><tabview id='tv'><tab id='a' title='One'/><tab id='b' title='Two'/></tabview></mgui>");
+        m_win->m_session.select(byId("tv"));
+        auto titles = [this] { QStringList l; for (Node *k : byId("tv")->children) l << k->attr("title"); return l; };
+        auto *e = qobject_cast<ListEditor *>(propertyEditor("Tabs"));
+        QVERIFY(e);
+        QCOMPARE(e->entries(), QStringList({ "One", "Two" }));
+        e->list()->item(0)->setText("First");
+        QTRY_COMPARE(titles(), QStringList({ "First", "Two" }));
+        e = qobject_cast<ListEditor *>(propertyEditor("Tabs"));
+        e->list()->setCurrentRow(1);
+        e->addButton()->click();
+        QTRY_COMPARE(byId("tv")->children.size(), 3);
+        QCOMPARE(byId("tv")->children.last()->attr("title"), QString("Tab 3"));
+        e = qobject_cast<ListEditor *>(propertyEditor("Tabs"));
+        QCOMPARE(e->entries(), QStringList({ "First", "Two", "Tab 3" }));
+        e->list()->setCurrentRow(2);
+        e->upButton()->click();
+        QTRY_COMPARE(titles(), QStringList({ "First", "Tab 3", "Two" }));
+        e = qobject_cast<ListEditor *>(propertyEditor("Tabs"));
+        e->list()->setCurrentRow(0);
+        e->removeButton()->click();
+        QTRY_COMPARE(titles(), QStringList({ "Tab 3", "Two" }));
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(titles(), QStringList({ "First", "Tab 3", "Two" }));
     }
 
     // The text of an element has room for lines.

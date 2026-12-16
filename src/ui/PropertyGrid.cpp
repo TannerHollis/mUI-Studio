@@ -23,6 +23,9 @@
 
 #include "core/Commands.h"
 #include "core/ScriptIntel.h"
+#include "ui/ListEditor.h"
+#include <QListWidget>
+#include <QTimer>
 #include "core/StyleRules.h"
 #include "ui/Theme.h"
 
@@ -104,8 +107,8 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     connect(session->project(), &Project::changed, this, &PropertyGrid::rebuild);
     connect(session, &Session::structureChanged, this, &PropertyGrid::rebuild);
     connect(session, &Session::attrChanged, this, [this](Node *n, const QString &name) {
-        if (n == m_session->selected() && name != QLatin1String("id")) refreshValues();
-        else if (n == m_session->selected()) refreshValues();
+        // The tabs of the selected tab view are listed in its panel, so a change to a tab's title is a change there.
+        if (n == m_session->selected() || (n->parent && n->parent == m_session->selected() && name == QLatin1String("title"))) refreshValues();
     });
     connect(session, &Session::textChanged, this, [this] { refreshValues(); });
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
@@ -155,6 +158,7 @@ bool PropertyGrid::isSet(const PropDef &def) const
     Node *n = m_session->selected();
     if (!n) return false;
     if (def.name == kTextRow) return !n->text.isEmpty();
+    if (def.type == PropType::Tabs) return false;
     return n->has(def.name);
 }
 
@@ -347,6 +351,63 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         });
         row.refresh = [fill, c] { if (!c->view()->isVisible()) fill(); };
         host = c;
+        break;
+    }
+    case PropType::Tracks:
+    case PropType::Buttons: {
+        // A list that you edit row by row. The attribute is the rows joined with commas, as the runtime reads it. A row that isn't
+        // valid is red and the attribute keeps its last good value.
+        const auto kind = def.type == PropType::Tracks ? ListEditor::Kind::Tracks : ListEditor::Kind::Buttons;
+        auto *e = new ListEditor(kind);
+        connect(e, &ListEditor::valueChanged, this, [this, def](const QStringList &l) {
+            write(def, l.isEmpty() ? std::nullopt : std::optional<QString>(ListEditor::join(l)));
+        });
+        row.refresh = [this, e, def, kind] { e->setEntries(ListEditor::split(kind, current(def))); };
+        host = e;
+        break;
+    }
+    case PropType::Tabs: {
+        // The tabs are the children of the tab view. The list shows their titles, and adding, removing, and moving a row does the same
+        // to the tab, as one undo step. The change waits until this click is over, because it rebuilds the panel.
+        auto *e = new ListEditor(ListEditor::Kind::Titles);
+        auto tabView = [this]() -> Node * { return m_session->selected(); };
+        auto tabs = [](Node *tv) { QList<Node *> out; for (Node *k : tv->children) if (k->isElement() && k->tag == QLatin1String("tab")) out << k; return out; };
+        const quint64 uid = m_session->selected() ? m_session->selected()->uid : 0;
+        auto later = [this, uid, tabs](const std::function<void(Document *, Node *, QList<Node *>)> &fn) {
+            QTimer::singleShot(0, this, [this, uid, tabs, fn] {
+                Document *doc = m_session->doc();
+                Node *tv = doc ? doc->find(uid) : nullptr;
+                if (tv) fn(doc, tv, tabs(tv));
+            });
+        };
+        connect(e, &ListEditor::rowAdded, this, [later](int at) {
+            later([at](Document *doc, Node *tv, QList<Node *> t) {
+                const int index = at < t.size() ? int(tv->children.indexOf(t[at])) : -1;
+                doc->undo()->beginMacro(QObject::tr("Add tab"));
+                if (Node *n = Edit::add(doc, tv, QStringLiteral("tab"), QPoint(), index))
+                    Edit::setAttr(doc, n, QStringLiteral("title"), QObject::tr("Tab %1").arg(t.size() + 1), QObject::tr("Add tab"));
+                doc->undo()->endMacro();
+            });
+        });
+        connect(e, &ListEditor::rowRemoved, this, [later](int at) {
+            later([at](Document *doc, Node *, QList<Node *> t) { if (at < t.size()) Edit::remove(doc, { t[at] }); });
+        });
+        connect(e, &ListEditor::rowMoved, this, [later](int from, int to) {
+            later([from, to](Document *doc, Node *, QList<Node *> t) { if (from < t.size()) Edit::restackStep(doc, { t[from] }, to > from ? 1 : -1); });
+        });
+        connect(e, &ListEditor::rowRenamed, this, [this, later](int at, const QString &text) {
+            later([at, text](Document *doc, Node *, QList<Node *> t) {
+                if (at < t.size() && t[at]->attr(QStringLiteral("title")) != text)
+                    Edit::setAttr(doc, t[at], QStringLiteral("title"), text, QObject::tr("Rename tab"));
+            });
+        });
+        row.refresh = [this, e, tabs, tabView] {
+            Node *tv = tabView();
+            QStringList titles;
+            if (tv) for (Node *k : tabs(tv)) titles << k->attr(QStringLiteral("title"), QStringLiteral("Tab"));
+            e->setEntries(titles);
+        };
+        host = e;
         break;
     }
     case PropType::Screen: {

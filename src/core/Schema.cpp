@@ -116,7 +116,8 @@ QList<TagDef> makeTags()
     t << separator;
 
     TagDef tabview{ "tabview", "Tab view", "Containers", "Tabs above pages. Each tab holds the elements of its page.", QSize(200, 120), true };
-    tabview.props = { Int("selected", "Selected tab", data, 0, 0, 255, "The number of the tab that shows first, starting at 0.") };
+    tabview.props = { P("@tabs", "Tabs", PropType::Tabs, data, {}, "The tabs, in order. Each is a page that holds elements. Add, remove, and move them here, and double-click a name to change it."),
+                      Int("selected", "Selected tab", data, 0, 0, 255, "The number of the tab that shows first, starting at 0.") };
     tabview.children = { "tab", "tab" };
     t << tabview;
 
@@ -130,7 +131,7 @@ QList<TagDef> makeTags()
     dialog.props = {
         P("title", "Title", PropType::Text, "Appearance", {}),
         P("message", "Message", PropType::Text, "Appearance", {}),
-        P("buttons", "Buttons", PropType::Text, data, "OK", "Button names, separated by commas. Up to 6 fit."),
+        P("buttons", "Buttons", PropType::Buttons, data, "OK", "Button names, separated by commas. Up to 6 fit."),
         P("open", "Open", PropType::Boolean, behavior, "false", "A dialog is closed until it is open. Studio draws every dialog open."),
         P("onchoice", "On choice", PropType::Handler, "Events", {}, "Runs when the user answers. Read who.choice for the button number, or -1 for Esc."),
     };
@@ -159,8 +160,8 @@ QList<TagDef> makeTags()
     TagDef grid{ "grid", "Grid", "Layout", "Places its children in rows and columns.", QSize(220, 70), true };
     grid.layout = true;
     grid.props = {
-        P("rows", "Rows", PropType::Text, layoutCat, {}, "The height of each row, such as 28,28 or 40,1fr. 2fr is two shares of the space that is left."),
-        P("cols", "Columns", PropType::Text, layoutCat, {}, "The width of each column, such as 100,1fr."),
+        P("rows", "Rows", PropType::Tracks, layoutCat, {}, "The height of each row, such as 28,28 or 40,1fr. 2fr is two shares of the space that is left."),
+        P("cols", "Columns", PropType::Tracks, layoutCat, {}, "The width of each column, such as 100,1fr."),
         Int("gap", "Gap", layoutCat, 0, 0, 255, "Pixels between the cells."),
     };
     grid.defaults = { { "rows", "28,28" }, { "cols", "1fr,1fr" }, { "gap", "8" } };

@@ -1061,6 +1061,7 @@ private slots:
             QVERIFY2(mg_rt_schema_has_tag(t.tag.toUtf8().constData()), qPrintable(t.tag));
             for (const PropDef &p : Schema::propertiesFor(t.tag)) {
                 if (p.name == QLatin1String("text") && t.hasText) continue;     // the element's text content
+                if (p.name.startsWith(QLatin1Char('@'))) continue;                   // a row that edits the children, not an attribute
                 QVERIFY2(inTable(t.tag, p.name), qPrintable(t.tag + "." + p.name));
             }
         }

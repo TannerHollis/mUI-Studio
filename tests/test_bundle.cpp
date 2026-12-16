@@ -5,6 +5,7 @@
 #include "core/Project.h"
 
 extern "C" {
+#include "mg_sc.h"
 #include "mgui/mg_bundle.h"
 }
 
@@ -133,13 +134,57 @@ private slots:
         QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/ui.bin")));
     }
 
-    void newScriptsAreSaidToBeLeftOut()
+    void theScriptsAreCompiledIntoTheBundle()
     {
         Project p;
         make(p);
-        QVERIFY(BundleBuilder::run(p).warnings.isEmpty());
-        file("menu.xml", "<screen><script type=\"mgs\"/></screen>");
-        QVERIFY(BundleBuilder::run(p).warnings.join(' ').contains("mgs"));
+        file("global.mgs", "int base() { return 40; }\n");
+        file("board.mgs", "board int adc_read(int channel);\n");
+        file("menu.xml", "<screen><label id=\"status\"/><script type=\"mgs\" name=\"logic\">"
+                         "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></screen>");
+        p.globalScript = "global.mgs";
+        p.boardFile = "board.mgs";
+        const BundleReport r = BundleBuilder::run(p);
+        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
+        QVERIFY(read("build/bundle/board_api.h").contains("board_adc_read"));
+        QVERIFY(read("build/bundle/board_api.c").contains("adc_read"));
+
+        const QByteArray bin = read("build/bundle/bin/ui.bin");
+        mg_bundle_t b;
+        const mg_asset_t at = MG_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
+        QVERIFY(mg_bundle_open(&b, &at));
+        QCOMPARE(int(mg_bundle_screen(&b, "main")), 0);
+        QCOMPARE(int(mg_bundle_screen(&b, "menu")), 1);
+        mg_asset_t code;
+        uint32_t size = 0;
+        QVERIFY(mg_bundle_find(&b, "main", MG_BUNDLE_SCRIPT, &code, &size));
+
+        // The image needs the board table of the declarations, so compile the same scripts without it to run them.
+        p.boardFile.clear();
+        QVERIFY(BundleBuilder::run(p).ok);
+        QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/board_api.c")));
+        const QByteArray plain = read("build/bundle/bin/ui.bin");
+        const mg_asset_t again = MG_ASSET_MEM(reinterpret_cast<const uint8_t *>(plain.constData()));
+        QVERIFY(mg_bundle_open(&b, &again));
+        QVERIFY(mg_bundle_find(&b, "main", MG_BUNDLE_SCRIPT, &code, &size));
+        mg_sc_vm_t vm;
+        quint32 memory[256];
+        QCOMPARE(mg_sc_init(&vm, code.mem, size, memory, sizeof memory, nullptr, 0, nullptr), MG_SC_OK);
+        QCOMPARE(mg_sc_enter(&vm, mg_bundle_screen(&b, "menu")), MG_SC_OK);
+        mg_sc_value_t out;
+        QCOMPARE(mg_sc_call(&vm, "answer", "i", nullptr, &out), MG_SC_OK);
+        QCOMPARE(out.i, 42);
+    }
+
+    void aScriptMistakeNamesTheScriptAndWritesNothing()
+    {
+        Project p;
+        make(p);
+        file("menu.xml", "<screen><script type=\"mgs\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
+        const BundleReport r = BundleBuilder::run(p);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.errors.join(' ').contains("menu, script “logic”, line 1"), qPrintable(r.errors.join('\n')));
+        QVERIFY(r.files.isEmpty());
     }
 };
 

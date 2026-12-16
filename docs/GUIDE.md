@@ -445,7 +445,7 @@ document, see [Compressed documents](../../docs/COMPRESSED_DOCUMENTS.md).
 
 ### Build a screen bundle
 
-A bundle holds the screens, fonts, and images in one place, and the runtime
+A bundle holds the screens, scripts, fonts, and images in one place, and the runtime
 finds each one by name. Use it in place of documents and `assets.h`.
 
 1. Choose **Project > Project Properties**, and open the **Output** tab.
@@ -463,14 +463,19 @@ Studio writes the `bundle` folder inside the output folder:
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
 | `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mg_rt_set_bundle()`. |
 | `bin/mgui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Studio doesn't overwrite it. |
+| `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
 | `c/mgui_bundle.c`, `c/mgui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MGUI_FONTS_SECTION`. |
 
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
+To run the scripts, build `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c` into your
+firmware, and call `mg_rt_sc_start()` after `mg_rt_set_bundle()`.
+
 The bundle has two limits:
 
-- Scripts of type `mgs` and the global script aren't in the bundle yet.
+- The runtime runs one script engine. If the bundle has scripts of type `mgs`,
+  scripts of other types don't run.
 - The runtime doesn't look up fonts and images in the bundle by itself. Your
   resolver gets them with `mg_bundle_find()`.
 

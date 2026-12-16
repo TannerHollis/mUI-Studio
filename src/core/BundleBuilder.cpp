@@ -10,10 +10,13 @@
 #include <array>
 
 #include "core/Exporter.h"
+#include "core/XmlIO.h"
 
 extern "C" {
 #include "mg_rt_pack.h"
 #include "mgui/mg_bundle.h"
+#include "mg_sc.h"
+#include "mg_sc_xml.h"
 }
 
 namespace {
@@ -23,6 +26,7 @@ const char *const kSection[MG_BUNDLE_SECTIONS] = { "screens", "scripts", "fonts"
 struct Item {
     QByteArray name, data;
     int kind = 0, section = 0;
+    int screen = 0;             // for a screen with scripts: its number in the compiler
 };
 
 QString macroPart(const QString &name)
@@ -33,6 +37,54 @@ QString macroPart(const QString &name)
 }
 
 QString hex32(quint32 v) { return QStringLiteral("0x%1u").arg(v, 8, 16, QLatin1Char('0')); }
+
+// The scripts of the typed language in a screen, in document order: the name of each, and its text.
+void typedScripts(const Node *n, QList<QPair<QString, QByteArray>> *out)
+{
+    if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("mgs"))
+        out->append({ n->attr(QStringLiteral("name"), QStringLiteral("script %1").arg(out->size() + 1)), n->text.toUtf8() });
+    for (const Node *c : n->children) typedScripts(c, out);
+}
+
+// The scripts of the project, ready to compile.
+struct Program {
+    QList<QByteArray> names, texts, screenNames;
+    QList<int> screens;                 // 0 for the global script
+    mg_sc_elements_t elements{};
+    ~Program() { mg_sc_elements_free(&elements); }
+    void add(const QString &name, const QByteArray &text, int screen, const QString &screenName = {})
+    {
+        names << name.toUtf8();
+        texts << text;
+        screens << screen;
+        screenNames << screenName.toUtf8();
+    }
+};
+
+// Compiles the program into `image`. Problems go to the report.
+void compile(const Program &program, const QByteArray &board, BundleReport &rep, QByteArray *image)
+{
+    QList<mg_sc_source_t> units;
+    for (int i = 0; i < program.texts.size(); ++i)
+        units << mg_sc_source_t{ program.names[i].constData(), program.texts[i].constData(), size_t(program.texts[i].size()), 1,
+                                 program.screens[i], program.screens[i] ? program.screenNames[i].constData() : nullptr };
+    const mg_sc_source_t boardUnit{ "board", board.constData(), size_t(board.size()), 1, 0, nullptr };
+    mg_sc_input_t in{};
+    in.units = units.constData();
+    in.unit_count = size_t(units.size());
+    in.board = board.isEmpty() ? nullptr : &boardUnit;
+    in.elements = program.elements.list;
+    in.element_count = program.elements.count;
+    mg_sc_result_t result{};
+    mg_sc_compile(&in, &result);
+    for (size_t i = 0; i < result.diag_count; ++i) {
+        const mg_sc_diag_t &d = result.diags[i];
+        const QString where = d.unit == MG_SC_UNIT_BOARD ? QObject::tr("board declarations") : QString::fromUtf8(program.names.value(d.unit));
+        (d.warning ? rep.warnings : rep.errors) << QObject::tr("%1, line %2: %3").arg(where).arg(d.line).arg(QString::fromUtf8(d.message));
+    }
+    if (!result.error_count && result.image) *image = QByteArray(reinterpret_cast<const char *>(result.image), qsizetype(result.size));
+    mg_sc_result_free(&result);
+}
 
 // The writer takes only powers of 2, from 4 to 1 MB.
 quint32 powerOfTwo(quint32 v)
@@ -121,7 +173,19 @@ BundleReport run(const Project &project)
     QList<Item> items;
     QHash<QString, QString> macros;
     std::array<quint32, MG_BUNDLE_SECTIONS> align{ 4, 4, 4, 4 };
-    bool newScripts = !project.globalScript.isEmpty();
+    Program program;
+    int scripted = 0;                   // screens that have scripts
+    bool tinyScript = false;
+    auto readText = [&](const QString &relative, QByteArray *out) {
+        if (relative.isEmpty()) return;
+        QFile f(project.resolve(relative));
+        if (f.open(QIODevice::ReadOnly)) *out = f.readAll();
+        else rep.errors << QObject::tr("Could not read %1.").arg(relative);
+    };
+    QByteArray global, board;
+    readText(project.globalScript, &global);
+    readText(project.boardFile, &board);
+    if (!global.isEmpty()) program.add(QObject::tr("global script"), global, 0);
     for (const QString &screen : project.screens) {
         const QString name = QFileInfo(screen).completeBaseName(), part = macroPart(name);
         if (macros.contains(part)) {
@@ -135,7 +199,25 @@ BundleReport run(const Project &project)
             continue;
         }
         QByteArray doc = f.readAll();
-        if (doc.contains("type=\"mgs\"")) newScripts = true;
+        int number = 0;
+        const XmlResult xml = XmlIO::parse(QString::fromUtf8(doc));
+        if (!xml.ok()) {
+            rep.errors << QObject::tr("%1, line %2: %3").arg(screen).arg(xml.errorLine).arg(xml.error);
+            continue;
+        }
+        QList<QPair<QString, QByteArray>> scripts;
+        typedScripts(xml.root.get(), &scripts);
+        tinyScript = tinyScript || (doc.contains("<script") && scripts.isEmpty());
+        if (!scripts.isEmpty()) {
+            if (++scripted > 255) {
+                rep.errors << QObject::tr("More than 255 screens have scripts.");
+                break;
+            }
+            number = scripted;
+            for (const auto &s : scripts) program.add(QObject::tr("%1, script “%2”").arg(name, s.first), s.second, number, name);
+            if (!mg_sc_elements_from_xml(doc.constData(), size_t(doc.size()), number, &program.elements))
+                rep.errors << QObject::tr("%1, line %2: %3").arg(screen).arg(program.elements.line).arg(QString::fromUtf8(program.elements.error));
+        }
         if (project.packDocuments) {
             QByteArray out(int(mg_rt_pack_bound(size_t(doc.size()))), 0);
             const size_t n = mg_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
@@ -147,7 +229,7 @@ BundleReport run(const Project &project)
             out.resize(int(n));
             doc = out;
         }
-        items << Item{ name.toUtf8(), doc, MG_BUNDLE_XML, MG_SECTION_SCREENS };
+        items << Item{ name.toUtf8(), doc, MG_BUNDLE_XML, MG_SECTION_SCREENS, number };
     }
     if (const MemoryRegion *m = project.memory(project.documentMemory)) align[MG_SECTION_SCREENS] = powerOfTwo(m->align);
     QTemporaryDir obj;
@@ -163,14 +245,33 @@ BundleReport run(const Project &project)
         items << Item{ r.name.toUtf8(), data, font ? MG_BUNDLE_FONT : MG_BUNDLE_IMAGE, section };
         if (const MemoryRegion *m = project.memory(r.memory)) align[section] = qMax(align[section], powerOfTwo(m->align));
     }
-    if (newScripts)
-        rep.warnings << QObject::tr("The bundle doesn't hold the scripts of type “mgs” or the global script yet, so they don't run.");
+    if (!program.texts.isEmpty() && rep.errors.isEmpty()) {
+        QByteArray code;
+        compile(program, board, rep, &code);
+        if (!code.isEmpty()) items << Item{ "main", code, MG_BUNDLE_SCRIPT, MG_SECTION_SCRIPTS };
+        if (tinyScript)
+            rep.warnings << QObject::tr("The runtime runs one script engine, so the scripts that aren't of type “mgs” don't run.");
+    }
+    // The C that joins the firmware to the board declarations.
+    QByteArray apiHeader, apiSource;
+    if (!board.isEmpty() && rep.errors.isEmpty()) {
+        const mg_sc_source_t unit{ "board", board.constData(), size_t(board.size()), 1, 0, nullptr };
+        mg_sc_board_api_t api{};
+        if (mg_sc_board_api(&unit, &api)) {
+            apiHeader = api.header;
+            apiSource = api.source;
+        } else {
+            for (size_t i = 0; i < api.result.diag_count; ++i)
+                rep.errors << QObject::tr("board declarations, line %1: %2").arg(api.result.diags[i].line).arg(QString::fromUtf8(api.result.diags[i].message));
+        }
+        mg_sc_board_api_free(&api);
+    }
     if (!rep.errors.isEmpty()) return rep;
 
     // 2. Lay them out.
     QList<mg_bundle_item_t> raw;
     for (const Item &i : items)
-        raw << mg_bundle_item_t{ i.name.constData(), uint8_t(i.kind), uint8_t(i.section), i.data.constData(), uint32_t(i.data.size()) };
+        raw << mg_bundle_item_t{ i.name.constData(), uint8_t(i.kind), uint8_t(i.section), i.data.constData(), uint32_t(i.data.size()), uint8_t(i.screen) };
     mg_bundle_image_t image;
     if (!mg_bundle_write(raw.constData(), size_t(raw.size()), align.data(), &image)) {
         rep.errors << QObject::tr("Could not make the bundle: %1").arg(QString::fromUtf8(image.error));
@@ -283,6 +384,11 @@ BundleReport run(const Project &project)
     }
     c += QStringLiteral("const mg_bundle_t mgui_ui = {\n    MG_ASSET_MEM(mgui_table.bytes),\n    {\n%1    },\n};\n").arg(sections).toUtf8();
     write(QStringLiteral("c/mgui_bundle.c"), c);
+    for (const char *old : { "board_api.h", "board_api.c" }) QFile::remove(out.filePath(QLatin1String(old)));
+    if (!apiSource.isEmpty()) {
+        write(QStringLiteral("board_api.h"), apiHeader);
+        write(QStringLiteral("board_api.c"), apiSource);
+    }
     mg_bundle_free(&image);
     rep.ok = rep.errors.isEmpty();
     return rep;

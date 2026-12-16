@@ -1,0 +1,3 @@
+<mgui>
+  <button id="only" x="10" y="10" w="80" h="30" text="Only" onclick="shared"/>
+</mgui>

@@ -1,0 +1,7 @@
+<mguiproj name="Mgs" output="build">
+  <display width="320" height="240" format="argb8888"/>
+  <screen src="main.xml"/>
+  <screen src="plain.xml"/>
+  <screen src="second.xml"/>
+  <scripts global="global.mgs" board="board.mgs"/>
+</mguiproj>

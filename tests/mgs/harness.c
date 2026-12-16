@@ -1,0 +1,79 @@
+/* Runs the C export of a project whose scripts are in the typed language: it clicks the buttons and looks at what
+ * the scripts did. The fixture is in this folder. */
+#include <stdio.h>
+#include <string.h>
+
+#include "ui.h"
+#include "ui_hooks.h"
+#include "ui_port.h"
+#include "mgs_scripts.h"
+
+static int g_reports[16], g_count, g_hook;
+
+void board_report(int32_t value) { if (g_count < 16) g_reports[g_count++] = value; }
+void mgs_print(const char *text) { (void)text; }
+bool mgs_load(uint32_t key, void *data, uint32_t size) { (void)key; (void)data; (void)size; return false; }
+void mgs_save(uint32_t key, const void *data, uint32_t size) { (void)key; (void)data; (void)size; }
+void ui_on_in_firmware(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; g_hook++; }
+void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
+{
+    (void)ctx; (void)area; (void)pixels; (void)len;
+    mg_display_flush_done();
+}
+void ui_port_idle(void *ctx) { (void)ctx; }
+
+#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+
+static void click(const mg_obj_t *o)
+{
+    const mg_rect_t r = mg_obj_screen_rect(o);
+    mg_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), true);
+    mg_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), false);
+    ui_tick(20);
+}
+
+int main(void)
+{
+    mg_display_t d;
+    memset(&d, 0, sizeof d);
+    d.width = 320;
+    d.height = 240;
+    d.band_lines = 16;
+    d.flush = ui_port_flush;
+    d.idle = ui_port_idle;
+    CHECK(ui_init(&d));
+    mg_refresh();
+
+    /* A handler of the screen: it reads and writes elements, and calls the board and the root script. */
+    click(ui_main_go);
+    CHECK(g_count == 1 && g_reports[0] == 1 + 100 + 10 + 6);
+    CHECK(!strcmp(mg_label_text(ui_main_status), "pressed"));
+    CHECK(mg_slider_value(ui_main_level) == 6);
+
+    /* A name that no script has is still yours. */
+    click(ui_main_ext);
+    CHECK(g_hook == 1 && g_count == 1);
+
+    /* An event that the firmware raises. */
+    const int32_t code = 42;
+    CHECK(mgs_call("alarm_raised", "vi", &code));
+    CHECK(g_count == 2 && g_reports[1] == 42);
+    CHECK(!strcmp(mg_label_text(ui_main_status), "alarm"));
+
+    /* A screen with no script runs the root's handlers. */
+    CHECK(ui_show("plain"));
+    click(ui_plain_only);
+    CHECK(g_count == 3 && g_reports[2] == 7);
+
+    /* Another screen with a script of its own, and an element of the same id. */
+    CHECK(ui_show("main"));
+    click(ui_main_next);
+    CHECK(ui_second_mark != NULL);
+    click(ui_second_mark);
+    click(ui_second_mark);
+    CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
+    CHECK(!strcmp(mg_label_text(ui_second_status), "two"));
+    CHECK(mgs_fault == MGS_OK);
+    printf("ok\n");
+    return 0;
+}

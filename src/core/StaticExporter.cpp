@@ -16,10 +16,122 @@
 #include "core/StyleRules.h"
 #include "core/TsToC.h"
 #include "core/Exporter.h"
+#include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
 namespace StaticExporter {
 namespace {
+
+// What the typed scripts need from ui.c: their handlers, and the elements that they name. It reads and writes a widget
+// as the runtime does (rt/src/mg_rt_props.c), for the members that the compiler knows.
+const char *const kElementGlue = R"(/* ---- the scripts */
+
+static void ui_script_call(const char *name, const char *id)
+{
+    const int32_t self = id[0] ? mgs_element(id) : -1;
+    if (mgs_call(name, "ve", &self) || mgs_fault != MGS_OK) return;
+    mgs_call(name, "v", NULL);
+}
+
+static mg_obj_t *ui_element(const char *id)
+{
+    const ui_element_t *e = g_current ? g_current->elements : NULL;
+    for (; e && e->id; e++)
+        if (!strcmp(e->id, id)) return *e->object;
+    return NULL;
+}
+
+bool mgs_element_get(const char *id, const char *n, int32_t *number, const char **text)
+{
+    mg_obj_t *o = ui_element(id);
+    if (!o) return false;
+    if (!strcmp(n, "x")) *number = o->rect.x;
+    else if (!strcmp(n, "y")) *number = o->rect.y;
+    else if (!strcmp(n, "w")) *number = o->rect.w;
+    else if (!strcmp(n, "h")) *number = o->rect.h;
+    else if (!strcmp(n, "hidden")) *number = (o->flags & MG_F_HIDDEN) != 0;
+    else if (!strcmp(n, "enabled")) *number = !(o->flags & MG_F_DISABLED);
+#if MG_CFG_OPACITY
+    else if (!strcmp(n, "opacity")) *number = mg_obj_opacity(o);
+#endif
+    else if (!strcmp(n, "text")) {
+        *text = NULL;
+#if MG_USE_LABEL
+        if (mg_is_label(o)) *text = mg_label_text(o);
+#endif
+#if MG_USE_BUTTON
+        if (mg_is_button(o)) *text = mg_button_text(o);
+#endif
+#if MG_USE_TEXTFIELD
+        if (mg_is_textfield(o)) *text = mg_textfield_text(o);
+#endif
+        return *text != NULL;
+    }
+#if MG_USE_CHECKBOX
+    else if (!strcmp(n, "checked") && mg_is_checkbox(o)) *number = mg_checkbox_checked(o);
+#endif
+#if MG_USE_TOGGLE
+    else if (!strcmp(n, "checked") && mg_is_toggle(o)) *number = mg_toggle_on(o);
+#endif
+#if MG_USE_SLIDER
+    else if (!strcmp(n, "value") && mg_is_slider(o)) *number = mg_slider_value(o);
+#endif
+#if MG_USE_PROGRESS
+    else if (!strcmp(n, "value") && mg_is_progress(o)) *number = mg_progress_value(o);
+#endif
+#if MG_USE_TABVIEW
+    else if (!strcmp(n, "selected") && mg_is_tabview(o)) *number = mg_tabview_selected(o);
+#endif
+    else return false;
+    return true;
+}
+
+bool mgs_element_set(const char *id, const char *n, int32_t v, const char *text)
+{
+    mg_obj_t *o = ui_element(id);
+    if (!o) return false;
+    if (text) {
+        if (strcmp(n, "text")) return false;
+#if MG_USE_LABEL
+        if (mg_is_label(o)) { mg_label_set_text(o, text); return true; }
+#endif
+#if MG_USE_BUTTON
+        if (mg_is_button(o)) { mg_button_set_text(o, text); return true; }
+#endif
+#if MG_USE_TEXTFIELD
+        if (mg_is_textfield(o)) { mg_textfield_set(o, text); return true; }
+#endif
+        return false;
+    }
+    if (!strcmp(n, "x")) mg_obj_set_pos(o, (int16_t)v, o->rect.y);
+    else if (!strcmp(n, "y")) mg_obj_set_pos(o, o->rect.x, (int16_t)v);
+    else if (!strcmp(n, "w")) mg_obj_set_size(o, (int16_t)v, o->rect.h);
+    else if (!strcmp(n, "h")) mg_obj_set_size(o, o->rect.w, (int16_t)v);
+    else if (!strcmp(n, "hidden")) mg_obj_set_hidden(o, v != 0);
+    else if (!strcmp(n, "enabled")) mg_obj_set_enabled(o, v != 0);
+#if MG_CFG_OPACITY
+    else if (!strcmp(n, "opacity")) mg_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
+#endif
+#if MG_USE_CHECKBOX
+    else if (!strcmp(n, "checked") && mg_is_checkbox(o)) mg_checkbox_set(o, v != 0);
+#endif
+#if MG_USE_TOGGLE
+    else if (!strcmp(n, "checked") && mg_is_toggle(o)) mg_toggle_set(o, v != 0);
+#endif
+#if MG_USE_SLIDER
+    else if (!strcmp(n, "value") && mg_is_slider(o)) mg_slider_set(o, (int16_t)v);
+#endif
+#if MG_USE_PROGRESS
+    else if (!strcmp(n, "value") && mg_is_progress(o)) mg_progress_set(o, (int16_t)v);
+#endif
+#if MG_USE_TABVIEW
+    else if (!strcmp(n, "selected") && mg_is_tabview(o)) mg_tabview_select(o, (uint8_t)v);
+#endif
+    else return false;
+    return true;
+}
+
+)";
 
 struct Screen {
     QString name;               // the file name without the extension
@@ -238,9 +350,11 @@ private:
                     if (!c->isElement()) continue;
                     if (c->tag == QLatin1String("script")) {
                         const QString type = c->attr(QStringLiteral("type"));
-                        if (type == QLatin1String("mgs"))
-                            m_r.errors << QObject::tr("%1: The C export doesn't handle scripts of type “mgs” yet.").arg(s->name);
-                        else if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
+                        if (type == QLatin1String("mgs")) {
+                            m_mgs = true;
+                            continue;
+                        }
+                        if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
                             m_r.errors << QObject::tr("%1: A script has type “%2”. Only “tinyscript” is supported.").arg(s->name, type);
                         TsToC::ScriptSource src;
                         src.screen = s->name;
@@ -254,10 +368,72 @@ private:
             };
             walk(s->doc.root());
         }
+        m_mgs = m_mgs || !m_p.globalScript.isEmpty();
+        if (m_mgs && !m_scripts.isEmpty())
+            m_r.errors << QObject::tr("%1: The C export takes one script language. Change the other scripts to type “mgs”.").arg(m_scripts.first().screen);
+    }
+
+    bool readScript(const QString &relative, QByteArray *out)
+    {
+        if (relative.isEmpty()) return true;
+        QFile f(m_p.resolve(relative));
+        if (!f.open(QIODevice::ReadOnly)) {
+            m_r.errors << QObject::tr("Could not read %1.").arg(relative);
+            return false;
+        }
+        *out = f.readAll();
+        return true;
+    }
+
+    // The typed scripts become mgs_scripts.c. This also notes which names a screen can give as a handler.
+    bool generateTypedScripts()
+    {
+        ScriptProgram program;
+        QByteArray global, board;
+        if (!readScript(m_p.globalScript, &global) || !readScript(m_p.boardFile, &board)) return false;
+        program.setGlobal(global);
+        program.setBoard(board);
+        for (const auto &s : m_screens) {
+            const auto scripts = typedScriptsOf(s->doc.root());
+            QString why;
+            const int number = program.addScreen(s->name, scripts, XmlIO::write(s->doc.root(), s->doc.device()).toUtf8(), &why);
+            if (number < 0) {
+                m_r.errors << why;
+                return false;
+            }
+            m_screenNumbers.insert(s->name, number);
+        }
+        const mg_sc_input_t in = program.input();
+        mg_sc_c_t files{};
+        const bool ok = mg_sc_emit_c(&in, &files);
+        for (size_t i = 0; i < files.result.diag_count; ++i)
+            (files.result.diags[i].warning ? m_r.warnings : m_r.errors) << program.describe(files.result.diags[i]);
+        if (ok) {
+            m_mgsHeader = QString::fromUtf8(files.header);
+            m_mgsSource = QString::fromUtf8(files.source);
+        }
+        mg_sc_c_free(&files);
+        if (!ok) return false;
+
+        mg_sc_symbols_t symbols{};
+        mg_sc_symbols(&in, &symbols);
+        for (size_t i = 0; i < symbols.count; ++i) {
+            const mg_sc_symbol_t &y = symbols.list[i];
+            if (y.kind != MG_SC_SYM_FUNCTION) continue;
+            // A handler takes nothing, or the element.
+            const QString type = QString::fromUtf8(y.type);
+            const QString params = type.mid(type.indexOf(QLatin1Char('(')) + 1).chopped(1).trimmed();
+            const bool fits = params.isEmpty() || (params.contains(QLatin1Char('*')) && !params.contains(QLatin1Char(',')));    // "button *who"
+            for (const auto &s : m_screens)
+                if (!y.screen || y.screen == m_screenNumbers.value(s->name)) m_typedFunctions[s->name].insert(QString::fromUtf8(y.name), fits);
+        }
+        mg_sc_symbols_free(&symbols);
+        return true;
     }
 
     bool generateScripts()
     {
+        if (m_mgs) return generateTypedScripts();
         if (m_scripts.isEmpty()) return true;
         QStringList names;
         QHash<QString, QList<TsToC::ElementId>> ids;
@@ -541,11 +717,16 @@ private:
             if (anyHandler) {
                 QString scripts, hooks;
                 const QHash<QString, int> fns = m_script.functions.value(s.name);
+                const QHash<QString, bool> typed = m_typedFunctions.value(s.name);
                 for (int i = 0; i < 3; ++i) {
                     const QString &hn = names[i];
                     const bool isNav = hn.startsWith(QLatin1Char('@'));
-                    const bool isScript = !hn.isEmpty() && (isNav || fns.contains(hn));
-                    if (isScript && !isNav && fns.value(hn) != 2) {
+                    const bool isScript = !hn.isEmpty() && (isNav || fns.contains(hn) || typed.contains(hn));
+                    if (isScript && !isNav && typed.contains(hn) && !typed.value(hn)) {
+                        m_r.errors << QObject::tr("%1: The handler “%2” takes parameters that an event can't give. A handler takes nothing, or the element.").arg(s.name, hn);
+                        return;
+                    }
+                    if (isScript && !isNav && fns.contains(hn) && fns.value(hn) != 2) {
                         m_r.errors << QObject::tr("%1: The handler “%2” takes %3 parameters. A handler takes 2: the element and the event.").arg(s.name, hn).arg(fns.value(hn));
                         return;
                     }
@@ -791,6 +972,8 @@ private:
                 return false;
         }
 
+        if (m_mgs && (!put(QStringLiteral("mgs_scripts.h"), m_mgsHeader) || !put(QStringLiteral("mgs_scripts.c"), m_mgsSource))) return false;
+
         if (!put(QStringLiteral("config.h"), configH()) || !put(QStringLiteral("ui.h"), uiH()) || !put(QStringLiteral("ui.c"), uiC()) ||
             !put(QStringLiteral("ui_hooks.h"), hooksH()) || !put(QStringLiteral("ui_port.h"), portH()) || !put(QStringLiteral("README.txt"), readme()))
             return false;
@@ -878,7 +1061,7 @@ private:
             c += QStringLiteral("#define MG_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
             c += QStringLiteral("#define MG_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
         } else {
-            c += QStringLiteral("/* The screens have no scripts. */\n");
+            c += m_mgs ? QStringLiteral("/* The scripts are in mgs_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
         }
         c += QStringLiteral("\n#endif\n");
         return c;
@@ -959,9 +1142,14 @@ private:
                             "Build it\n  1. Compile the library: src/*.c and src/widgets/*.c, with the library's include/ folder on the include path.\n"
                             "  2. Add these files to your project: ui.c, ui_assets.c");
         if (m_hasScripts) r += QStringLiteral(", ui_script.c, mgs.c");
+        if (m_mgs) r += QStringLiteral(", mgs_scripts.c");
         r += QStringLiteral(", and ui_port.c.\n  3. Compile everything with -DMG_CONFIG_FILE=\\\"config.h\\\" and this folder on the include path.\n\n"
                             "Write\n  - ui_port.c: the display, and external memory if the project uses it. Studio never overwrites this file.\n");
         if (!m_hooks.isEmpty() || !m_script.natives.isEmpty()) r += QStringLiteral("  - The functions in ui_hooks.h: handlers that your screens name, and functions that scripts call.\n");
+        if (m_mgs)
+            r += QStringLiteral("  - The functions at the end of mgs_scripts.h that your scripts use: board_<name>(), mgs_print(),\n"
+                                "    mgs_load(), and mgs_save(). ui.c has mgs_element_get() and mgs_element_set().\n"
+                                "  - To raise an event, call mgs_call(\"name\", signature, args).\n");
         r += QStringLiteral("\nRun it\n  mg_display_t display = {0};\n  ui_port_display(&display);\n  ui_init(&display);\n  for (;;) { ui_tick(elapsed_ms); mg_refresh_step(); }\n\n"
                             "Program the .bin files in the project's output folder at the addresses in assets.h.\n");
         return r;
@@ -980,6 +1168,7 @@ private:
         c += QStringLiteral("/* Generated by mgui Studio. Do not edit. */\n#include \"ui.h\"\n\n#include <string.h>\n\n#include \"config.h\"\n#include \"ui_assets.h\"\n#include \"ui_hooks.h\"\n");
         const bool nav = m_usage.nav || m_script.features.contains(QStringLiteral("nav"));
         c += m_hasScripts ? QStringLiteral("#include \"ui_script.h\"\n#define UI_SCRIPTS 1\n") : QStringLiteral("#define UI_SCRIPTS 0\n");
+        c += m_mgs ? QStringLiteral("#include \"mgs_scripts.h\"\n#define UI_MGS 1\n\nstatic void ui_script_call(const char *name, const char *id);\n") : QStringLiteral("#define UI_MGS 0\n");
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
         c += QStringLiteral("\ntypedef void (*ui_hook_t)(mg_obj_t *obj, mg_event_t event);\n"
                             "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
@@ -987,7 +1176,7 @@ private:
                             "static void ui_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
                             "#if UI_NAV\n    if (h->script[i][0] == '@') {\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
-                            "#if UI_SCRIPTS\n    mgs_dispatch(h->script[i], (mgs_val)obj, (mgs_val)i);\n#endif\n    (void)obj;\n}\n\n");
+                            "#if UI_SCRIPTS\n    mgs_dispatch(h->script[i], (mgs_val)obj, (mgs_val)i);\n#endif\n#if UI_MGS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
         if (m_usage.tags.contains(QStringLiteral("dialog")))
             c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
                                 " * exists, so that it can read `who.choice`, and then clears the pointers to it, so that\n"
@@ -1002,6 +1191,7 @@ private:
                             "    int w = fixed_w ? r.w : mg_text_width(font, text) + extra_w;\n    int h = fixed_h ? r.h : mg_font_height(font) + extra_h;\n"
                             "    mg_obj_set_size(o, (int16_t)w, (int16_t)h);\n}\n\n");
 
+        if (m_mgs) c += QStringLiteral("typedef struct { const char *id; mg_obj_t **object; } ui_element_t;\n\n");
         for (const ScreenCode &s : m_codes) {
             c += QStringLiteral("/* ---- screen \"%1\" */\n\nstatic mg_obj_t *ui_%2_root;\n").arg(s.name, s.sid);
             for (const QString &g : s.globals) c += g + QLatin1Char('\n');
@@ -1013,6 +1203,11 @@ private:
                 c += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
             }
             c += s.body + QStringLiteral("    return true;\n}\n\n") + s.after;
+            if (m_mgs) {
+                c += QStringLiteral("static const ui_element_t k_%1_elements[] = {\n").arg(s.sid);
+                for (int i = 0; i < s.ids.size(); ++i) c += QStringLiteral("    { %1, &%2 },\n").arg(cString(s.ids[i]), s.publicIds[i]);
+                c += QStringLiteral("    { NULL, NULL }\n};\n\n");
+            }
             c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mg_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
             for (const QString &p : s.popups) c += QStringLiteral("    if (%1 && mg_obj_valid(%1)) mg_obj_delete(%1);\n    %1 = NULL;\n").arg(p);
             for (const QString &g : s.globals)
@@ -1020,22 +1215,25 @@ private:
             c += QStringLiteral("}\n\n");
         }
 
-        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    const void *script;\n} ui_screen_t;\n\n"
+        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    const void *script;\n#if UI_MGS\n    uint8_t number;                  /* of the screen in mgs_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
                             "static const ui_screen_t k_screens[] = {\n");
         for (const ScreenCode &s : m_codes)
-            c += QStringLiteral("    { %1, %2_create, %2_destroy, %3 },\n").arg(cString(s.name), s.sid, m_hasScripts ? QStringLiteral("&%1").arg(TsToC::scriptSymbol(s.name)) : QStringLiteral("0"));
+            c += QStringLiteral("    { %1, %2_create, %2_destroy, %3%4 },\n").arg(cString(s.name), s.sid, m_hasScripts ? QStringLiteral("&%1").arg(TsToC::scriptSymbol(s.name)) : QStringLiteral("0"),
+                                                                          m_mgs ? QStringLiteral(", %1, k_%2_elements").arg(m_screenNumbers.value(s.name)).arg(s.sid) : QString());
         c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
                             "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
                             "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
                             "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
-                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_load((const mgs_script_t *)s->script);\n#endif\n    return true;\n}\n\n"
+                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_load((const mgs_script_t *)s->script);\n#endif\n#if UI_MGS\n    mgs_enter(s->number);\n#endif\n    return true;\n}\n\n"
                             "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
+        if (m_mgs) c += QString::fromLatin1(kElementGlue);
         const QString font = defaultFont();
         if (hasExternal())
             c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mg_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
         c += QStringLiteral("bool ui_init(const mg_display_t *display)\n{\n    if (!mg_init(display)) return false;\n    mg_style_dark();                 /* The look that Studio shows. Use mg_style_light() or mg_style_mono() to change it. */\n");
         if (hasExternal()) c += QStringLiteral("    if (!mg_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
         if (!font.isEmpty()) c += QStringLiteral("    mg_style()->font = &%1;\n").arg(font);
+        if (m_mgs) c += QStringLiteral("    if (!mgs_init()) return false;\n");
         c += QStringLiteral("    return ui_open(&k_screens[0]);\n}\n\n");
         if (nav)
             c += QStringLiteral("#if UI_NAV\n/* A change of screen waits for the next ui_tick(), so that a handler never deletes its own element. */\n"
@@ -1056,6 +1254,10 @@ private:
     QList<TsToC::ScriptSource> m_scripts;
     TsToC::Result m_script;
     bool m_hasScripts = false;
+    bool m_mgs = false;             // the scripts are in the typed language
+    QString m_mgsHeader, m_mgsSource;
+    QHash<QString, int> m_screenNumbers;
+    QHash<QString, QHash<QString, bool>> m_typedFunctions;     // by screen: name, and whether it fits a handler
     Usage m_usage;
     QStringList m_hooks;
     QList<ScreenCode> m_codes;

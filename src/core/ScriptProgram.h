@@ -1,0 +1,52 @@
+// The scripts of a project in the typed script language, put together for its compiler: the global script, the board
+// declarations, and the scripts and element ids of each screen. The screen bundle and the C export both use it, so
+// that they number the screens alike.
+#pragma once
+
+#include <QByteArray>
+#include <QList>
+#include <QPair>
+#include <QString>
+
+#include "core/Document.h"
+
+extern "C" {
+#include "mg_sc.h"
+#include "mg_sc_xml.h"
+}
+
+// The scripts of type "mgs" under `root`, in document order: the name of each, and its text.
+QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root);
+
+class ScriptProgram {
+public:
+    ScriptProgram() = default;
+    ~ScriptProgram() { mg_sc_elements_free(&m_elements); }
+    ScriptProgram(const ScriptProgram &) = delete;
+    ScriptProgram &operator=(const ScriptProgram &) = delete;
+
+    void setGlobal(const QByteArray &text);
+    void setBoard(const QByteArray &text) { m_board = text; }
+    const QByteArray &board() const { return m_board; }
+    // Adds the scripts of a screen, and the ids of its elements. Returns the screen's number, or 0 if it has no
+    // script. Returns -1, and says why in `error`, if there are too many screens or the XML is wrong.
+    int addScreen(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error);
+    bool isEmpty() const { return m_units.isEmpty(); }
+
+    // What the compiler takes. It is valid until the program changes.
+    mg_sc_input_t input();
+    // "unit, line n: message" for one problem that the compiler found.
+    QString describe(const mg_sc_diag_t &diag) const;
+
+private:
+    struct Unit {
+        QByteArray name, text, screenName;
+        int screen = 0;
+    };
+    QList<Unit> m_units;
+    QByteArray m_board;
+    int m_screens = 0;
+    mg_sc_elements_t m_elements{};
+    QList<mg_sc_source_t> m_sources;
+    mg_sc_source_t m_boardSource{};
+};

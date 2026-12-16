@@ -1,0 +1,63 @@
+#include "core/ScriptProgram.h"
+
+#include <QObject>
+
+namespace {
+void collect(const Node *n, QList<QPair<QString, QByteArray>> *out)
+{
+    if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("mgs"))
+        out->append({ n->attr(QStringLiteral("name"), QStringLiteral("script %1").arg(out->size() + 1)), n->text.toUtf8() });
+    for (const Node *c : n->children) collect(c, out);
+}
+}  // namespace
+
+QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root)
+{
+    QList<QPair<QString, QByteArray>> out;
+    collect(root, &out);
+    return out;
+}
+
+void ScriptProgram::setGlobal(const QByteArray &text)
+{
+    if (!text.isEmpty()) m_units.prepend({ QObject::tr("global script").toUtf8(), text, {}, 0 });
+}
+
+int ScriptProgram::addScreen(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error)
+{
+    if (scripts.isEmpty()) return 0;
+    if (m_screens == 255) {
+        *error = QObject::tr("More than 255 screens have scripts.");
+        return -1;
+    }
+    const int number = ++m_screens;
+    for (const auto &s : scripts)
+        m_units.append({ QObject::tr("%1, script “%2”").arg(name, s.first).toUtf8(), s.second, name.toUtf8(), number });
+    if (!mg_sc_elements_from_xml(xml.constData(), size_t(xml.size()), number, &m_elements)) {
+        *error = QObject::tr("%1, line %2: %3").arg(name).arg(m_elements.line).arg(QString::fromUtf8(m_elements.error));
+        return -1;
+    }
+    return number;
+}
+
+mg_sc_input_t ScriptProgram::input()
+{
+    m_sources.clear();
+    for (const Unit &u : m_units)
+        m_sources.append({ u.name.constData(), u.text.constData(), size_t(u.text.size()), 1, u.screen,
+                           u.screen ? u.screenName.constData() : nullptr });
+    m_boardSource = { "board", m_board.constData(), size_t(m_board.size()), 1, 0, nullptr };
+    mg_sc_input_t in{};
+    in.units = m_sources.constData();
+    in.unit_count = size_t(m_sources.size());
+    in.board = m_board.isEmpty() ? nullptr : &m_boardSource;
+    in.elements = m_elements.list;
+    in.element_count = m_elements.count;
+    return in;
+}
+
+QString ScriptProgram::describe(const mg_sc_diag_t &d) const
+{
+    const QString where = d.unit == MG_SC_UNIT_BOARD ? QObject::tr("board declarations") : QString::fromUtf8(m_units.value(d.unit).name);
+    return QObject::tr("%1, line %2: %3").arg(where).arg(d.line).arg(QString::fromUtf8(d.message));
+}

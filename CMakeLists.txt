@@ -60,7 +60,7 @@ set(ROOT ${MGUI_ROOT})
 file(GLOB MGUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
 file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c)
 # The compiler and VM of the typed script language.
-list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c ${ROOT}/rt/sc/mg_sc_xml.c)
+list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c ${ROOT}/rt/sc/mg_sc_xml.c ${ROOT}/rt/sc/mg_sc_emit.c)
 add_library(studio_mgui STATIC ${MGUI_CORE} ${MGUI_RT})
 target_include_directories(studio_mgui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc)
 target_compile_definitions(studio_mgui PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888)
@@ -90,7 +90,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -294,6 +294,36 @@ get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
 get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
 target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VARIANT_FIXTURES}")
+
+# ------------------------------------------- the typed scripts, exported as C
+
+# Exports tests/mgs, whose scripts are in the typed language, compiles the C, and clicks through it.
+set(MGS_DIR ${CMAKE_CURRENT_BINARY_DIR}/mgs_export)
+file(MAKE_DIRECTORY ${MGS_DIR})
+foreach(f fixture.mguiproj main.xml plain.xml second.xml global.mgs board.mgs)
+    configure_file(tests/mgs/${f} ${MGS_DIR}/${f} COPYONLY)
+endforeach()
+set(MGS_C ${MGS_DIR}/build/c)
+set(MGS_FILES ${MGS_C}/ui.c ${MGS_C}/ui_assets.c ${MGS_C}/mgs_scripts.c)
+add_custom_command(OUTPUT ${MGS_FILES}
+    BYPRODUCTS ${MGS_C}/config.h ${MGS_C}/ui.h ${MGS_C}/ui_hooks.h ${MGS_C}/ui_port.h ${MGS_C}/mgs_scripts.h
+    COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${MGS_DIR}/fixture.mguiproj
+    DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml tests/mgs/global.mgs
+            tests/mgs/board.mgs tests/mgs/fixture.mguiproj
+    VERBATIM)
+add_custom_target(mgs_export_c DEPENDS ${MGS_FILES})
+add_library(mgs_export_mgui STATIC ${MGUI_CORE})
+target_include_directories(mgs_export_mgui PUBLIC ${ROOT}/include ${MGS_C})
+target_compile_definitions(mgs_export_mgui PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+add_dependencies(mgs_export_mgui mgs_export_c)
+add_executable(mgs_export_test tests/mgs/harness.c ${MGS_FILES})
+target_link_libraries(mgs_export_test PRIVATE mgs_export_mgui)
+if(MSVC)
+    target_compile_definitions(mgs_export_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(mgs_export_mgui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(mgs_export_mgui PRIVATE /W3)
+endif()
+add_test(NAME export_typed_scripts COMMAND mgs_export_test)
 
 # ------------------------------------------- the screen bundle, built and read back
 

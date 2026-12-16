@@ -1,0 +1,16 @@
+<mgui>
+  <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
+  <button id="next" x="100" y="10" w="80" h="30" text="Next" goto="second"/>
+  <button id="ext" x="190" y="10" w="80" h="30" text="Ext" onclick="in_firmware"/>
+  <label id="status" x="10" y="50">-</label>
+  <slider id="level" x="10" y="90" w="100" h="20" min="0" max="100" value="5"/>
+  <script type="mgs"><![CDATA[
+void pressed(button *who) {
+    presses++;
+    status->text = "pressed";
+    level->value = level->value + presses;
+    report(presses + total() + who->x + level->value);
+}
+void alarm_raised(int code) { status->text = "alarm"; report(code); }
+]]></script>
+</mgui>

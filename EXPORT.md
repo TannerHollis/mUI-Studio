@@ -37,6 +37,30 @@ the `c` folder inside the project's output folder.
 3. Call `ui_init()` once, and then call `ui_tick()` and `mg_refresh_step()` from
    your main loop.
 
+## Scripts in the typed language
+
+A project whose scripts are of type `mgs`, or that has a global script, exports
+them as `mgs_scripts.c` and `mgs_scripts.h`, with no VM and no bytecode. Add
+`mgs_scripts.c` to your build. The export takes one script language, so change
+any other script of the project to `mgs`.
+
+A handler that a screen names, as in `onclick="save"`, runs the script function
+of that name, if there is one. The function takes nothing, or the element, such
+as `button *who`. A name that no script has stays a function that you write, in
+`ui_hooks.h`.
+
+You write the functions that the end of `mgs_scripts.h` lists and your scripts
+use: the `board` functions, `mgs_print()`, and `mgs_load()` and `mgs_save()` for
+`persist` variables. `ui.c` reads and writes the elements for the scripts. To
+raise an event, call `mgs_call()` from your main loop:
+
+```c
+const int32_t code = 42;
+mgs_call("alarm_raised", "vi", &code);
+```
+
+The next section is about TinyScript.
+
 ## Scripts in C
 
 Write scripts in the language of the runtime, in a `<script type="tinyscript">`

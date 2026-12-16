@@ -164,6 +164,28 @@ private slots:
         QVERIFY2(clash.errors.join("\n").contains("Two screens"), qPrintable(clash.errors.join("\n")));
     }
 
+    void theCExportRefusesWhatItCannotRun()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("t.mguiproj"), "t");
+        p.screens = QStringList{ "a.xml" };
+        p.resources.clear();
+        StaticExportOptions options;
+        options.exportAssets = false;
+        auto errors = [&](const QByteArray &xml) {
+            QFile f(dir.filePath("a.xml"));
+            if (!f.open(QIODevice::WriteOnly)) return QString("no file");
+            f.write(xml);
+            f.close();
+            return StaticExporter::run(p, options).errors.join('\n');
+        };
+        const QByteArray typed = "<script type=\"mgs\">void two(int a, int b) { }</script>";
+        QVERIFY(errors("<mgui><button onclick=\"two\"/>" + typed + "</mgui>").contains("nothing, or the element"));
+        QVERIFY(errors("<mgui>" + typed + "<script>print(1)</script></mgui>").contains("one script language"));
+        QVERIFY(errors("<mgui><script type=\"mgs\">void f() { gone(); }</script></mgui>").contains("a, script"));
+    }
+
     void fileRoundTrip()
     {
         QTemporaryDir dir;

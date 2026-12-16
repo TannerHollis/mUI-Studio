@@ -214,10 +214,16 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         edit->setPlaceholderText(tr("(from style)"));
         l->addWidget(swatch);
         l->addWidget(edit, 1);
-        connect(edit, &QLineEdit::textEdited, this, [this, def](const QString &t) {
+        // Text that isn't a color stays in the box, with a red border and a hint, until you fix it or clear it.
+        // The element keeps its last good value meanwhile.
+        connect(edit, &QLineEdit::textEdited, this, [this, def, edit](const QString &t) {
             const QString v = t.trimmed();
+            const bool bad = !v.isEmpty() && !QColor::isValidColorName(v);
+            edit->setProperty("invalid", bad);
+            edit->setStyleSheet(bad ? QStringLiteral("QLineEdit { border: 1px solid #d9534f; }") : QString());
+            edit->setToolTip(bad ? tr("“%1” isn't a color. Use a name such as red, or #rrggbb.").arg(v) : QString());
             if (v.isEmpty()) write(def, std::nullopt);
-            else if (QColor::isValidColorName(v)) write(def, v);
+            else if (!bad) write(def, v);
         });
         connect(swatch, &QToolButton::clicked, this, [this, def] {
             const QColor start = QColor::isValidColorName(current(def)) ? QColor(current(def)) : QColor("#336699");
@@ -227,7 +233,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         row.refresh = [this, def, swatch, edit] {
             const QString v = current(def);
             QSignalBlocker b(edit);
-            if (!edit->hasFocus()) edit->setText(v);
+            if (!edit->hasFocus() && !edit->property("invalid").toBool()) edit->setText(v);
             const QColor c = QColor::isValidColorName(v) ? QColor(v) : QColor();
             swatch->setStyleSheet(c.isValid() ? QStringLiteral("QToolButton { background: %1; border: 1px solid %2; }")
                                                     .arg(c.name(), Theme::colors().border.name())

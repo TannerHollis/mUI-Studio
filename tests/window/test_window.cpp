@@ -1070,6 +1070,68 @@ private slots:
         QCOMPARE(model->stringList(), QStringList({ "hot", "warm" }));
     }
 
+    // The editor widget of the property row with this label, for the element that is selected.
+    QWidget *propertyEditor(const QString &label)
+    {
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QWidget *found = nullptr;
+        std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *item) {
+            if (item->text(0) == label && tree->itemWidget(item, 1)) found = tree->itemWidget(item, 1)->layout()->itemAt(0)->widget();
+            for (int k = 0; k < item->childCount(); ++k) walk(item->child(k));
+        };
+        for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+        return found;
+    }
+
+    void loadForProperties(const QByteArray &xml)
+    {
+        XmlResult parsed = XmlIO::parse(xml);
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+    }
+
+    // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
+    void aProgressBarWithoutAValueShowsZero()
+    {
+        loadForProperties("<mgui><progress id='p'/><progress id='q' value='70'/></mgui>");
+        m_win->m_session.select(byId("p"));
+        auto *spin = qobject_cast<QSpinBox *>(propertyEditor("Value"));
+        QVERIFY(spin);
+        QCOMPARE(spin->value(), 0);
+        m_win->m_session.select(byId("q"));
+        QCOMPARE(qobject_cast<QSpinBox *>(propertyEditor("Value"))->value(), 70);
+    }
+
+    // Text that isn't a color stays in the box with an error state. It doesn't change the element, and it isn't
+    // thrown away when the focus leaves. Fixing it writes the color.
+    void aColorThatIsntOneStaysAndShowsAnError()
+    {
+        loadForProperties("<mgui><panel id='p' bg='#112233'/></mgui>");
+        m_win->m_session.select(byId("p"));
+        QWidget *host = propertyEditor("Background");
+        QVERIFY(host);
+        auto *edit = host->findChild<QLineEdit *>();
+        QVERIFY(edit);
+        QCOMPARE(edit->text(), QString("#112233"));
+        edit->selectAll();
+        QTest::keyClicks(edit, "notacolor");
+        QVERIFY(edit->property("invalid").toBool());
+        QVERIFY(!edit->toolTip().isEmpty());
+        QCOMPARE(byId("p")->attr("bg"), QString("#112233"));          // the last good color stays
+        m_win->m_session.select(nullptr);
+        m_win->m_session.select(byId("p"));                         // a new grid for the same element
+        edit = propertyEditor("Background")->findChild<QLineEdit *>();
+        edit->selectAll();
+        QTest::keyClicks(edit, "notacolor");
+        Edit::setAttr(m_win->m_doc, byId("p"), "x", QString("5"), "Move");   // a refresh while the text is wrong
+        QApplication::processEvents();
+        QCOMPARE(edit->text(), QString("notacolor"));
+        edit->selectAll();
+        QTest::keyClicks(edit, "red");
+        QVERIFY(!edit->property("invalid").toBool());
+        QCOMPARE(byId("p")->attr("bg"), QString("red"));
+    }
+
     // An editor in the property grid is never shorter than its own minimum height, so no text, border, or
     // drop-down is cut off. The check is for every kind of element, at the normal font and at a large one, which is
     // what a high-DPI screen or a bigger system font gives to the rows.

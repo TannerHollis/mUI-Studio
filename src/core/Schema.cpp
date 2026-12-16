@@ -96,7 +96,7 @@ QList<TagDef> makeTags()
     t << slider;
 
     TagDef progress{ "progress", "Progress bar", "Common", "Shows how far something has got.", QSize(120, 12), false, false };
-    progress.props = { Int("value", "Value", data, 40, 0, 100, "The runtime draws a progress bar from 0 to 100.") };
+    progress.props = { Int("value", "Value", data, 0, 0, 100, "The runtime draws a progress bar from 0 to 100. Without a value it draws 0.") };
     t << progress;
 
     TagDef field{ "textfield", "Text field", "Common", "A box where the user types.", QSize(140, 0), false, false };

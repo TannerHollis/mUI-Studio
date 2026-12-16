@@ -164,6 +164,13 @@ void ScriptEdit::applyTheme()
     m_gutter->update();
 }
 
+void ScriptEdit::setTyped()
+{
+    m_assist->disable();
+    m_highlighter->setDocument(nullptr);
+    setUndoRedoEnabled(true);
+}
+
 void ScriptEdit::setProblems(const QList<ScriptCheck::Problem> &problems)
 {
     m_problems = problems;

@@ -368,6 +368,22 @@ step with an expression with `bind`. The C export supports all of them. For the 
 [Add and remove elements](../EXPORT.md#add-and-remove-elements), and
 [Keep a member in step with `bind`](../EXPORT.md#keep-a-member-in-step-with-bind).
 
+## Write the global script
+
+**Project > Global Script** opens two files that all screens share, written in
+the new typed script language (see
+[the language design](../../docs/SCRIPT_LANGUAGE_DESIGN.md)):
+
+- **Global script** (`global.mgs`): variables and functions for every screen.
+- **Board declarations** (`board.mgs`): the functions that your firmware
+  provides to scripts.
+
+Studio underlines errors as you type. Choose **Save** to write the files next
+to the project file, and then save the project so that it remembers them.
+
+**Note:** No build or export uses these files yet, and a screen's own script is
+still TinyScript. The editor for these files has no completion or colors.
+
 ## Add fonts and images
 
 1. Choose **Project > Add Resource**.

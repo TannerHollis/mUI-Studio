@@ -43,6 +43,7 @@
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
 #include "ui/ScriptPanel.h"
+#include "ui/SharedScriptDialog.h"
 #include "ui/StylePanel.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
@@ -398,6 +399,7 @@ void MainWindow::createActions()
     aOpenProject = act(tr("Open P&roject…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
     aSaveProject = act(tr("Save Pro&ject"));
     aProjectProps = act(tr("Project &Properties…"));
+    aSharedScripts = act(tr("&Global Script…"));
     aNewScreen = act(tr("Add &New Screen…"));
     aAddScreen = act(tr("Add &Existing Screen…"));
     aAddResource = act(tr("Add &Resource…"));
@@ -407,6 +409,7 @@ void MainWindow::createActions()
     connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
     connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
     connect(aProjectProps, &QAction::triggered, this, [this] { projectProperties(0); });
+    connect(aSharedScripts, &QAction::triggered, this, &MainWindow::sharedScripts);
     connect(aNewScreen, &QAction::triggered, this, &MainWindow::newScreen);
     connect(aAddScreen, &QAction::triggered, this, &MainWindow::addExistingScreen);
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
@@ -503,6 +506,7 @@ void MainWindow::createMenus()
     project->addAction(aBuild);
     project->addAction(aExportC);
     project->addSeparator();
+    project->addAction(aSharedScripts);
     project->addAction(aProjectProps);
 
     QMenu *design = menuBar()->addMenu(tr("&Design"));
@@ -1855,7 +1859,7 @@ void MainWindow::syncDeviceFromProject()
 void MainWindow::updateProjectActions()
 {
     const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC }) a->setEnabled(open);
+    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC }) a->setEnabled(open);
 }
 
 bool MainWindow::maybeSaveProject()
@@ -2118,4 +2122,10 @@ void MainWindow::showGridForPicture(int size)
 {
     m_canvas->setGridSize(size);
     m_canvas->setGridShown(true);
+}
+
+void MainWindow::sharedScripts()
+{
+    if (!m_project.isOpen()) return;
+    SharedScriptDialog(&m_project, this).exec();
 }

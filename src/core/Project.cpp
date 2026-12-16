@@ -102,7 +102,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile }; }
 
 void Project::restore(const State &s)
 {
@@ -115,6 +115,8 @@ void Project::restore(const State &s)
     documentMemory = s.documentMemory;
     packDocuments = s.packDocuments;
     guides = s.guides;
+    globalScript = s.globalScript;
+    boardFile = s.boardFile;
     emit changed();
 }
 
@@ -135,6 +137,8 @@ void Project::create(const QString &path, const QString &name)
     resources.clear();
     screens.clear();
     guides.clear();
+    globalScript.clear();
+    boardFile.clear();
     outputDir = QStringLiteral("build");
     documentMemory.clear();
     packDocuments = false;
@@ -155,6 +159,8 @@ void Project::close()
     resources.clear();
     screens.clear();
     guides.clear();
+    globalScript.clear();
+    boardFile.clear();
     m_undo.clear();
     m_modified = false;
     m_undo.setClean();
@@ -182,6 +188,12 @@ QString Project::toXml(const Project &p)
     }
     if (!p.documentMemory.isEmpty())
         o += QStringLiteral("  <documents memory=\"%1\"%2/>\n").arg(esc(p.documentMemory), p.packDocuments ? QStringLiteral(" pack=\"true\"") : QString());
+    if (!p.globalScript.isEmpty() || !p.boardFile.isEmpty()) {
+        o += QStringLiteral("  <scripts");
+        if (!p.globalScript.isEmpty()) o += QStringLiteral(" global=\"%1\"").arg(esc(p.globalScript));
+        if (!p.boardFile.isEmpty()) o += QStringLiteral(" board=\"%1\"").arg(esc(p.boardFile));
+        o += QStringLiteral("/>\n");
+    }
     for (const Resource &r : p.resources) {
         o += QStringLiteral("  <resource name=\"%1\" kind=\"%2\" src=\"%3\" memory=\"%4\"")
                  .arg(esc(r.name), r.kind == Resource::Kind::Image ? "image" : "font", esc(r.source), esc(r.memory));
@@ -233,9 +245,14 @@ bool Project::load(const QString &path, QString *error)
     resources.clear();
     screens.clear();
     guides.clear();
+    globalScript.clear();
+    boardFile.clear();
     for (const Node *n : r.root->children) {
         if (!n->isElement()) continue;
-        if (n->tag == "documents") {
+        if (n->tag == "scripts") {
+            globalScript = n->attr("global");
+            boardFile = n->attr("board");
+        } else if (n->tag == "documents") {
             documentMemory = n->attr("memory");
             packDocuments = n->attr("pack") == "true";
         } else if (n->tag == "display") {

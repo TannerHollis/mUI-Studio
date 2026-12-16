@@ -78,6 +78,7 @@
 #include "core/Schema.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
+#include "ui/SharedScriptDialog.h"
 
 
 namespace {
@@ -578,6 +579,58 @@ private slots:
         const QColor dark = edit.document()->firstBlock().layout()->formats()[0].format.foreground().color();
         ThemeManager::instance().setMode(Theme::Mode::Light, false);
         QVERIFY(edit.document()->firstBlock().layout()->formats()[0].format.foreground().color() != dark);
+    }
+
+    void theGlobalScriptIsKeptWithTheProject()
+    {
+        Project p;
+        const QString path = m_dir->filePath("shared.mguiproj");
+        p.create(path, "shared");
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        {
+            SharedScriptDialog dialog(&p);
+            QVERIFY(dialog.save());                                 // nothing typed, so no files
+            QVERIFY(p.globalScript.isEmpty());
+            QVERIFY(!QFile::exists(m_dir->filePath("global.mgs")));
+            dialog.boardEdit()->setPlainText("board int adc_read(int channel);\n");
+            dialog.globalEdit()->setPlainText("int level() { return adc_read(1) + nothing; }\n");
+            dialog.checkNow();
+            QCOMPARE(dialog.globalEdit()->problems().size(), 1);    // the board function is known
+            QVERIFY(dialog.boardEdit()->problems().isEmpty());
+            QVERIFY(dialog.save());                                 // a script with a mistake is still saved
+        }
+        QCOMPARE(p.globalScript, QString("global.mgs"));
+        QCOMPARE(p.boardFile, QString("board.mgs"));
+        QVERIFY2(p.save(&err), qPrintable(err));
+        Project again;
+        QVERIFY2(again.load(path, &err), qPrintable(err));
+        QCOMPARE(again.globalScript, QString("global.mgs"));
+        SharedScriptDialog reopened(&again);
+        QCOMPARE(reopened.globalEdit()->toPlainText(), QString("int level() { return adc_read(1) + nothing; }\n"));
+        reopened.reject();                                          // nothing changed, so it doesn't ask
+        QCOMPARE(m_asked, 0);
+        p.undo()->undo();
+        QVERIFY(p.globalScript.isEmpty());
+    }
+
+    void savingAsksBeforeItReplacesAFileThatTheProjectDoesNotName()
+    {
+        QTemporaryDir dir;
+        QFile old(dir.filePath("global.mgs"));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write("int mine = 1;\n");
+        old.close();
+        Project p;
+        p.create(dir.filePath("own.mguiproj"), "own");
+        SharedScriptDialog dialog(&p);
+        dialog.globalEdit()->setPlainText("int other = 2;\n");
+        answer({ QMessageBox::No });
+        QVERIFY(!dialog.save());
+        QCOMPARE(m_asked, 1);
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("int mine = 1;\n"));
+        QVERIFY(p.globalScript.isEmpty());
     }
 
     void aProblemWithAColumnMarksOnlyThatPart()

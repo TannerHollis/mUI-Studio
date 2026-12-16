@@ -155,6 +155,7 @@ private:
     bool saveProject();
     bool maybeSaveProject();
     void projectProperties(int page = 0);
+    void sharedScripts();
     void newScreen();
     void addExistingScreen();
 
@@ -216,5 +217,5 @@ private:
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;
-    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
+    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aSharedScripts, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aExportC;
 };

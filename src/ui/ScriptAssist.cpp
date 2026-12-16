@@ -99,6 +99,7 @@ void ScriptAssist::hideList() { m_list->hide(); }
 
 void ScriptAssist::showCompletion(bool force)
 {
+    if (m_disabled) return;
     const QTextCursor c = m_edit->textCursor();
     const QString text = m_edit->toPlainText();
     const ScriptIntel::Context ctx = ScriptIntel::contextAt(text, c.position());
@@ -188,6 +189,7 @@ bool ScriptAssist::handleKey(QKeyEvent *e)
 // The signature of the call that the cursor is in, with the current argument in bold.
 void ScriptAssist::updateHint()
 {
+    if (m_disabled) return;
     const QTextCursor c = m_edit->textCursor();
     const ScriptIntel::Call call = ScriptIntel::callAt(m_edit->toPlainText(), c.position());
     if (!call.valid) {

@@ -93,6 +93,7 @@ public:
         QString documentMemory;
         bool packDocuments = false;
         QMap<QString, QList<ScreenGuide>> guides;
+        QString globalScript, boardFile;
     };
     // Returns the current settings as one value.
     State state() const;
@@ -115,6 +116,10 @@ public:
     // document that `mg_rt_load` (or, if `packDocuments` is set, `mg_rt_load_packed`) can read.
     QString documentMemory;
     bool packDocuments = false;
+
+    // The global script and the board declarations in the typed script language, relative to the project
+    // file. Empty if the project has none.
+    QString globalScript, boardFile;
 
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.

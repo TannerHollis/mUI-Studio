@@ -56,6 +56,7 @@ struct ProjectPropertiesDialog::Ui {
     QComboBox *format;
     QCheckBox *swap, *pack;
     QComboBox *docMemory;
+    QComboBox *bundleSplit, *bundleMemory, *sectionMemory[4];
     QTreeWidget *map;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -149,6 +150,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     oh->setObjectName("dockHint");
     of->addRow(QString(), oh);
     u->docMemory = new QComboBox;
+    u->docMemory->setObjectName("documentMemory");
     u->docMemory->addItem(tr("Don't export documents"), QString());
     for (const MemoryRegion &m : project->memories) u->docMemory->addItem(m.name, m.name);
     u->docMemory->setCurrentIndex(qMax(0, u->docMemory->findData(project->documentMemory)));
@@ -162,6 +164,29 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     dh->setObjectName("dockHint");
     dh->setWordWrap(true);
     of->addRow(QString(), dh);
+    // The bundle of Build Bundle.
+    u->bundleSplit = new QComboBox;
+    u->bundleSplit->setObjectName("bundleSplit");
+    u->bundleSplit->addItems({ tr("One file, ui.bin"), tr("One file for each section") });
+    u->bundleSplit->setCurrentIndex(project->bundle.split ? 1 : 0);
+    of->addRow(tr("Bundle"), u->bundleSplit);
+    auto memoryCombo = [&](const QString &name, const QString &none, const QString &current) {
+        auto *c = new QComboBox;
+        c->setObjectName(name);
+        c->addItem(none, QString());
+        for (const MemoryRegion &m : project->memories) c->addItem(m.name, m.name);
+        c->setCurrentIndex(qMax(0, c->findData(current)));
+        return c;
+    };
+    u->bundleMemory = memoryCombo("bundleMemory", tr("Not set"), project->bundle.memory);
+    of->addRow(tr("Bundle memory"), u->bundleMemory);
+    const QString sectionLabels[4] = { tr("Screens"), tr("Scripts"), tr("Fonts"), tr("Images") };
+    for (int i = 0; i < 4; ++i) {
+        u->sectionMemory[i] = memoryCombo(QStringLiteral("sectionMemory%1").arg(i), tr("The bundle memory"), project->bundle.sectionMemory[i]);
+        of->addRow(sectionLabels[i], u->sectionMemory[i]);
+        u->sectionMemory[i]->setEnabled(project->bundle.split);
+        connect(u->bundleSplit, &QComboBox::currentIndexChanged, u->sectionMemory[i], [c = u->sectionMemory[i]](int index) { c->setEnabled(index == 1); });
+    }
     // Where everything lands, with the sizes the baker gives. It follows the fields of this dialog.
     auto *mh = new QLabel(tr("Memory map"));
     of->addRow(mh);
@@ -236,6 +261,9 @@ void ProjectPropertiesDialog::apply()
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
         p.documentMemory = u->docMemory->currentData().toString();
         p.packDocuments = u->pack->isChecked() && !p.documentMemory.isEmpty();
+        p.bundle.split = u->bundleSplit->currentIndex() == 1;
+        p.bundle.memory = u->bundleMemory->currentData().toString();
+        for (int i = 0; i < 4; ++i) p.bundle.sectionMemory[i] = u->sectionMemory[i]->currentData().toString();
     });
     accept();
 }

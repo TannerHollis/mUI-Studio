@@ -58,7 +58,7 @@ set(ROOT ${MGUI_ROOT})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MGUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c)
+file(GLOB MGUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c)
 # The compiler and VM of the typed script language.
 list(APPEND MGUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c)
 add_library(studio_mgui STATIC ${MGUI_CORE} ${MGUI_RT})
@@ -90,7 +90,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -294,6 +294,47 @@ get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
 get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
 target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
 set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VARIANT_FIXTURES}")
+
+# ------------------------------------------- the screen bundle, built and read back
+
+# Builds the bundle of the export fixture, as one file and split, compiles the C that Studio writes, and reads
+# each back with the runtime.
+function(studio_bundle_test tag flag)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/bundle_${tag})
+    file(MAKE_DIRECTORY ${dir})
+    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml nav_a.xml nav_b.xml)
+        configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
+    endforeach()
+    set(EXPORT_FORMAT argb8888)
+    configure_file(tests/export/fixture.mguiproj.in ${dir}/fixture.mguiproj @ONLY)
+    set(out ${dir}/build/bundle)
+    if(flag STREQUAL "--split")
+        set(generated ${out}/bin/ui_bundle.c ${out}/bin/mgui_storage.c)
+        set(include ${out}/bin)
+    else()
+        set(generated ${out}/c/mgui_bundle.c)
+        set(include ${out}/c ${out}/bin)
+    endif()
+    add_custom_command(OUTPUT ${generated}
+        BYPRODUCTS ${out}/bin/ui_bundle.h
+        COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${flag} ${dir}/fixture.mguiproj
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/fixture.mguiproj.in
+        VERBATIM)
+    add_executable(bundle_test_${tag} tests/bundle/harness.c ${generated})
+    target_include_directories(bundle_test_${tag} PRIVATE ${include})
+    target_compile_definitions(bundle_test_${tag} PRIVATE "BIN_DIR=\"${out}/bin\"")
+    if(flag STREQUAL "--split")
+        target_compile_definitions(bundle_test_${tag} PRIVATE SPLIT)
+    endif()
+    target_link_libraries(bundle_test_${tag} PRIVATE studio_mgui)
+    if(MSVC)
+        target_compile_definitions(bundle_test_${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME bundle_read_${tag} COMMAND bundle_test_${tag})
+endfunction()
+
+studio_bundle_test(one --bundle)
+studio_bundle_test(split --split)
 
 # ----------------------------------------------- the main window, driven by a test
 

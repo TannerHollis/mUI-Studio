@@ -4,6 +4,7 @@
 #include <QPlainTextEdit>
 #include <QWidget>
 
+#include "core/BundleBuilder.h"
 #include "core/Exporter.h"
 #include "core/StaticExporter.h"
 
@@ -32,6 +33,8 @@ public:
     void showReport(const ExportReport &report);
     // Shows what a C export did: the files, and the functions that you write.
     void showStaticReport(const StaticExportReport &report);
+    // Shows what Build Bundle did: the blocks and their addresses, and the files.
+    void showBundleReport(const BundleReport &report);
     // Empties the log and the bars.
     void clear();
 

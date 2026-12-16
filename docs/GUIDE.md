@@ -443,6 +443,37 @@ Studio writes the screens into the `.bin` file of that memory, and `assets.h`
 gets the address and size of each one. For the format and for loading a
 document, see [Compressed documents](../../docs/COMPRESSED_DOCUMENTS.md).
 
+### Build a screen bundle
+
+A bundle holds the screens, fonts, and images in one place, and the runtime
+finds each one by name. Use it in place of documents and `assets.h`.
+
+1. Choose **Project > Project Properties**, and open the **Output** tab.
+2. In **Bundle**, choose one file, or one file for each section.
+3. In **Bundle memory**, choose where you program the bundle. For a split bundle,
+   you can give each section its own memory.
+4. Press Shift+F7.
+
+Studio writes the `bundle` folder inside the output folder:
+
+| File | What it holds |
+|---|---|
+| `bin/ui.bin` | The whole bundle. |
+| `bin/ui_table.bin`, `bin/ui_fonts.bin`, and so on | A split bundle, one file for each section. |
+| `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
+| `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mg_rt_set_bundle()`. |
+| `bin/mgui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Studio doesn't overwrite it. |
+| `c/mgui_bundle.c`, `c/mgui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MGUI_FONTS_SECTION`. |
+
+The bundle starts at the base address of its memory, so don't also program the
+`.bin` file that **Build Resources** (F7) writes for that memory.
+
+The bundle has two limits:
+
+- Scripts of type `mgs` and the global script aren't in the bundle yet.
+- The runtime doesn't look up fonts and images in the bundle by itself. Your
+  resolver gets them with `mg_bundle_find()`.
+
 ### Read the memory map
 
 The **Output** tab and the **Build Output** panel show a map of each memory: what
@@ -493,6 +524,7 @@ On the canvas and in the menus:
 | Zoom with the mouse | Ctrl+wheel |
 | Command palette | Ctrl+Shift+P |
 | Build resources | F7 |
+| Build the screen bundle | Shift+F7 |
 | Export C code | F8 |
 | Exit | Alt+F4 |
 

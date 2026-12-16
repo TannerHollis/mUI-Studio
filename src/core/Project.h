@@ -60,6 +60,13 @@ struct DisplayConfig {
     QString bakerFormat() const { return format == QLatin1String("rgb565") && swapBytes ? QStringLiteral("rgb565swap") : format; }
 };
 
+// How the binary bundle of a project is laid out. See core/BundleBuilder.h.
+struct BundleSettings {
+    bool split = false;                     // one file for each section, in place of one ui.bin
+    QString memory;                         // where ui.bin, or the table of a split bundle, goes. Empty: not said.
+    QString sectionMemory[4];               // for a split bundle: screens, scripts, fonts, images. Empty: `memory`.
+};
+
 // The open project: its settings, screens, and resources. Create it and use it from the GUI thread only. The
 // background bakers read a copy of it (see MemoryMap.h) and never the project itself.
 class Project : public QObject {
@@ -94,6 +101,7 @@ public:
         bool packDocuments = false;
         QMap<QString, QList<ScreenGuide>> guides;
         QString globalScript, boardFile;
+        BundleSettings bundle;
     };
     // Returns the current settings as one value.
     State state() const;
@@ -120,6 +128,8 @@ public:
     // The global script and the board declarations in the typed script language, relative to the project
     // file. Empty if the project has none.
     QString globalScript, boardFile;
+
+    BundleSettings bundle;
 
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.

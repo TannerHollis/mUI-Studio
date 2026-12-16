@@ -82,6 +82,20 @@ void BuildPanel::showReport(const ExportReport &r)
     m_map->setReport(r);
 }
 
+void BuildPanel::showBundleReport(const BundleReport &r)
+{
+    m_log->clear();
+    if (!r.outputDir.isEmpty()) m_log->appendPlainText(tr("Building the bundle in %1").arg(QDir::toNativeSeparators(r.outputDir)));
+    for (const BundleBlock &b : r.blocks)
+        m_log->appendPlainText(b.memory.isEmpty() ? tr("  %1: %2 bytes").arg(b.file).arg(b.size)
+                                                  : tr("  %1: %2 bytes, at 0x%3 in %4").arg(b.file).arg(b.size).arg(b.address, 8, 16, QLatin1Char('0')).arg(b.memory));
+    for (const QString &f : r.files) m_log->appendPlainText(tr("wrote %1").arg(f));
+    for (const QString &s : r.warnings) m_log->appendPlainText(tr("warning: ") + s);
+    for (const QString &s : r.errors) m_log->appendPlainText(tr("error: ") + s);
+    m_log->appendPlainText(r.ok ? tr("\nBuild succeeded.") : tr("\nBuild failed."));
+    m_map->setReport(ExportReport());
+}
+
 void BuildPanel::showStaticReport(const StaticExportReport &r)
 {
     m_log->clear();

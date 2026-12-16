@@ -11,6 +11,8 @@
 
 namespace {
 
+const char *const kBundleSections[4] = { "screens", "scripts", "fonts", "images" };
+
 QString esc(const QString &s)
 {
     QString o = s;
@@ -102,7 +104,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile, bundle }; }
 
 void Project::restore(const State &s)
 {
@@ -114,6 +116,7 @@ void Project::restore(const State &s)
     outputDir = s.outputDir;
     documentMemory = s.documentMemory;
     packDocuments = s.packDocuments;
+    bundle = s.bundle;
     guides = s.guides;
     globalScript = s.globalScript;
     boardFile = s.boardFile;
@@ -141,6 +144,7 @@ void Project::create(const QString &path, const QString &name)
     boardFile.clear();
     outputDir = QStringLiteral("build");
     documentMemory.clear();
+    bundle = BundleSettings();
     packDocuments = false;
     m_undo.clear();
     m_modified = true;
@@ -154,6 +158,7 @@ void Project::close()
     m_path.clear();
     m_name.clear();
     documentMemory.clear();
+    bundle = BundleSettings();
     packDocuments = false;
     memories.clear();
     resources.clear();
@@ -188,6 +193,13 @@ QString Project::toXml(const Project &p)
     }
     if (!p.documentMemory.isEmpty())
         o += QStringLiteral("  <documents memory=\"%1\"%2/>\n").arg(esc(p.documentMemory), p.packDocuments ? QStringLiteral(" pack=\"true\"") : QString());
+    QString bundle;
+    if (p.bundle.split) bundle += QStringLiteral(" split=\"true\"");
+    if (!p.bundle.memory.isEmpty()) bundle += QStringLiteral(" memory=\"%1\"").arg(esc(p.bundle.memory));
+    for (int i = 0; i < 4; ++i)
+        if (!p.bundle.sectionMemory[i].isEmpty())
+            bundle += QStringLiteral(" %1=\"%2\"").arg(QLatin1String(kBundleSections[i]), esc(p.bundle.sectionMemory[i]));
+    if (!bundle.isEmpty()) o += QStringLiteral("  <bundle%1/>\n").arg(bundle);
     if (!p.globalScript.isEmpty() || !p.boardFile.isEmpty()) {
         o += QStringLiteral("  <scripts");
         if (!p.globalScript.isEmpty()) o += QStringLiteral(" global=\"%1\"").arg(esc(p.globalScript));
@@ -240,6 +252,7 @@ bool Project::load(const QString &path, QString *error)
     outputDir = r.root->attr("output", "build");
     display = DisplayConfig();
     documentMemory.clear();
+    bundle = BundleSettings();
     packDocuments = false;
     memories.clear();
     resources.clear();
@@ -252,6 +265,10 @@ bool Project::load(const QString &path, QString *error)
         if (n->tag == "scripts") {
             globalScript = n->attr("global");
             boardFile = n->attr("board");
+        } else if (n->tag == "bundle") {
+            bundle.split = n->attr("split") == "true";
+            bundle.memory = n->attr("memory");
+            for (int i = 0; i < 4; ++i) bundle.sectionMemory[i] = n->attr(QLatin1String(kBundleSections[i]));
         } else if (n->tag == "documents") {
             documentMemory = n->attr("memory");
             packDocuments = n->attr("pack") == "true";
@@ -320,6 +337,8 @@ QStringList Project::validate() const
         }
     if (!documentMemory.isEmpty() && !memory(documentMemory))
         p << QObject::tr("The documents are in a memory that doesn't exist: %1").arg(documentMemory);
+    for (const QString &m : { bundle.memory, bundle.sectionMemory[0], bundle.sectionMemory[1], bundle.sectionMemory[2], bundle.sectionMemory[3] })
+        if (!m.isEmpty() && !memory(m)) p << QObject::tr("The bundle is in a memory that doesn't exist: %1").arg(m);
     QSet<QString> res;
     for (const Resource &r : resources) {
         if (!isIdentifier(r.name)) p << QObject::tr("The resource name “%1” isn't a valid C identifier.").arg(r.name);

@@ -37,6 +37,7 @@
 #include "core/XmlIO.h"
 #include "render/Quantizer.h"
 #include "core/Exporter.h"
+#include "core/BundleBuilder.h"
 #include "core/StaticExporter.h"
 #include "ui/BuildPanel.h"
 #include "ui/DesignCanvas.h"
@@ -404,6 +405,7 @@ void MainWindow::createActions()
     aAddScreen = act(tr("Add &Existing Screen…"));
     aAddResource = act(tr("Add &Resource…"));
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
+    aBundle = act(tr("Build B&undle"), QKeySequence(Qt::SHIFT | Qt::Key_F7));
     aExportC = act(tr("Export &C Code"), QKeySequence(Qt::Key_F8));
     connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
     connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
@@ -414,6 +416,7 @@ void MainWindow::createActions()
     connect(aAddScreen, &QAction::triggered, this, &MainWindow::addExistingScreen);
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
+    connect(aBundle, &QAction::triggered, this, &MainWindow::buildBundle);
     connect(aExportC, &QAction::triggered, this, &MainWindow::exportCCode);
 
     aResetLayout = act(tr("&Reset Layout"));
@@ -504,6 +507,7 @@ void MainWindow::createMenus()
     project->addActions({ aNewScreen, aAddScreen, aAddResource });
     project->addSeparator();
     project->addAction(aBuild);
+    project->addAction(aBundle);
     project->addAction(aExportC);
     project->addSeparator();
     project->addAction(aSharedScripts);
@@ -1870,7 +1874,7 @@ void MainWindow::syncDeviceFromProject()
 void MainWindow::updateProjectActions()
 {
     const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aExportC }) a->setEnabled(open);
+    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aBundle, aExportC }) a->setEnabled(open);
 }
 
 bool MainWindow::maybeSaveProject()
@@ -2069,16 +2073,30 @@ void MainWindow::buildResources()
     statusBar()->showMessage(rep.ok ? tr("Build succeeded") : tr("Build failed"), 6000);
 }
 
+// Builds read the screens from disk, so this saves the open one first.
+bool MainWindow::saveScreenForBuild(const QString &title)
+{
+    if (!m_doc->isModified() || m_doc->path().isEmpty()) return true;
+    QString error;
+    if (XmlIO::save(*m_doc, m_doc->path(), &error)) return true;
+    QMessageBox::warning(this, title, tr("Couldn't save %1: %2").arg(m_doc->title(), error));
+    return false;
+}
+
+void MainWindow::buildBundle()
+{
+    if (!saveScreenForBuild(tr("Build Bundle"))) return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const BundleReport rep = BundleBuilder::run(m_project);
+    QApplication::restoreOverrideCursor();
+    m_buildPanel->showBundleReport(rep);
+    m_buildDock->show();
+    statusBar()->showMessage(rep.ok ? tr("Bundle built") : tr("Build failed"), 6000);
+}
+
 void MainWindow::exportCCode()
 {
-    // The export reads the screens from disk, so save the open one first.
-    if (m_doc->isModified() && !m_doc->path().isEmpty()) {
-        QString error;
-        if (!XmlIO::save(*m_doc, m_doc->path(), &error)) {
-            QMessageBox::warning(this, tr("Export C Code"), tr("Couldn't save %1: %2").arg(m_doc->title(), error));
-            return;
-        }
-    }
+    if (!saveScreenForBuild(tr("Export C Code"))) return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     StaticExportOptions options;
     const StaticExportReport rep = StaticExporter::run(m_project, options);

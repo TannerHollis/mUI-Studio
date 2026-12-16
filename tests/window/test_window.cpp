@@ -1,3 +1,4 @@
+#include <QDialogButtonBox>
 #include <QShortcut>
 #include <QClipboard>
 // Drives the real main window, with its tab bar and its dialogs, through the
@@ -940,6 +941,29 @@ private slots:
 
     // ---- the memory map in the project properties
 
+    void theBundleSettingsComeFromTheProjectProperties()
+    {
+        Project &p = m_win->m_project;
+        p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 },
+                       { "qspi", MemoryRegion::Kind::External, 0, 1024 * 1024, 4096 } };
+        p.resources.clear();
+        p.documentMemory.clear();
+        p.bundle = BundleSettings();
+        ProjectPropertiesDialog dialog(&p, 2);
+        auto *split = dialog.findChild<QComboBox *>("bundleSplit");
+        auto *fonts = dialog.findChild<QComboBox *>("sectionMemory2");
+        QVERIFY(split && fonts && !fonts->isEnabled());
+        split->setCurrentIndex(1);
+        QVERIFY(fonts->isEnabled());
+        fonts->setCurrentIndex(fonts->findData("qspi"));
+        auto *memory = dialog.findChild<QComboBox *>("bundleMemory");
+        memory->setCurrentIndex(memory->findData("flash"));
+        dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(p.bundle.split);
+        QCOMPARE(p.bundle.memory, QString("flash"));
+        QCOMPARE(p.bundle.sectionMemory[2], QString("qspi"));
+    }
+
     void memoryMapFollowsTheDialogsFields()
     {
         Project &p = m_win->m_project;
@@ -953,9 +977,7 @@ private slots:
         QCOMPARE(tree->topLevelItem(0)->childCount(), 0);
 
         // Choosing where the screens go lists them, with sizes, without a build.
-        QComboBox *where = nullptr;
-        for (QComboBox *c : dialog.findChildren<QComboBox *>())
-            if (c->findData("flash") >= 0 && c->findText("flash") >= 0 && c->count() == 2) where = c;
+        auto *where = dialog.findChild<QComboBox *>("documentMemory");
         QVERIFY(where);
         where->setCurrentIndex(where->findData("flash"));
         QCOMPARE(tree->topLevelItem(0)->childCount(), 3);

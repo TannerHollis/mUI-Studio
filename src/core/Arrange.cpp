@@ -289,6 +289,30 @@ QList<Gap> gaps(const QRect &rect, const QList<QRect> &others, const QRect &pare
     return out;
 }
 
+QList<std::pair<int, int>> zSteps(const QList<bool> &selected, int dir)
+{
+    const int n = int(selected.size());
+    QList<int> at(n);                           // which original sibling is at each place now
+    QList<bool> sel = selected;
+    for (int i = 0; i < n; ++i) at[i] = i;
+    QList<std::pair<int, int>> out;
+    auto swapAt = [&](int i, int j) {
+        out.append({ at[i], at[j] });
+        std::swap(at[i], at[j]);
+        const bool s = sel[i];
+        sel[i] = sel[j];
+        sel[j] = s;
+    };
+    if (dir > 0) {
+        for (int i = n - 2; i >= 0; --i)
+            if (sel[i] && !sel[i + 1]) swapAt(i, i + 1);
+    } else {
+        for (int i = 1; i < n; ++i)
+            if (sel[i] && !sel[i - 1]) swapAt(i, i - 1);
+    }
+    return out;
+}
+
 Available available(int free, int total)
 {
     Available a;

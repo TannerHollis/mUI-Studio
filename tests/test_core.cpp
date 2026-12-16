@@ -483,6 +483,25 @@ private slots:
         QCOMPARE(p.guides.value("a.xml").size(), 2);
     }
 
+    void zStepsMoveTheSelectionOnePlace()
+    {
+        using Steps = QList<std::pair<int, int>>;
+        // One element in the middle of four goes one place forward, or back.
+        QCOMPARE(Arrange::zSteps({ false, true, false, false }, 1), Steps({ { 1, 2 } }));
+        QCOMPARE(Arrange::zSteps({ false, true, false, false }, -1), Steps({ { 1, 0 } }));
+        // At the end, nothing moves.
+        QCOMPARE(Arrange::zSteps({ false, false, true }, 1), Steps());
+        QCOMPARE(Arrange::zSteps({ true, false, false }, -1), Steps());
+        QCOMPARE(Arrange::zSteps({ false, false }, 1), Steps());
+        QCOMPARE(Arrange::zSteps({}, 1), Steps());
+        // A run moves as one: 1 and 2 pass 3 (one after the other), or pass 0. The order inside it stays.
+        QCOMPARE(Arrange::zSteps({ false, true, true, false }, 1), Steps({ { 2, 3 }, { 1, 3 } }));
+        QCOMPARE(Arrange::zSteps({ false, true, true, false }, -1), Steps({ { 1, 0 }, { 2, 0 } }));
+        // Two apart each pass their own neighbor. The one at the end stays when its neighbor is also selected.
+        QCOMPARE(Arrange::zSteps({ true, false, true, false }, 1), Steps({ { 2, 3 }, { 0, 1 } }));
+        QCOMPARE(Arrange::zSteps({ false, false, true, true }, 1), Steps());
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

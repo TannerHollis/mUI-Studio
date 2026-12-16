@@ -92,6 +92,7 @@ private:
     void deleteSelected();
     void duplicateSelected();
     void restack(bool toFront);
+    void restackStep(int direction);                 // one place forward (1) or back (-1) among the siblings
     // Runs `fn` on the rectangles of the selection and writes back what changed, as one undo step. `freeOnly` leaves out the
     // children of a row, column, or grid. `toParent` aligns a single element to its parent.
     void arrangeSelection(const QString &text, bool freeOnly, bool toParent,
@@ -155,6 +156,7 @@ private:
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
     QToolBar *m_arrangeBar = nullptr;
+    QAction *aForward = nullptr, *aBackward = nullptr;
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight;

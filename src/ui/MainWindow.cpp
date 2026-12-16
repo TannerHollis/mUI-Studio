@@ -142,7 +142,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m.addSeparator();
         m.addActions({ aDuplicate, aDelete });
         m.addSeparator();
-        m.addActions({ aFront, aBack });
+        m.addActions({ aForward, aBackward, aFront, aBack });
         m.addSeparator();
         m.addMenu(tr("Align"))->addActions(m_alignActions);
         m.addMenu(tr("Distribute"))->addActions(m_distributeActions);
@@ -269,6 +269,13 @@ void MainWindow::createActions()
         if (!sizes->checkedAction()) m_gridSizeActions[1]->setChecked(true);
     }
 
+    aForward = act(tr("Bring For&ward"), QKeySequence(Qt::CTRL | Qt::Key_BracketRight));
+    aBackward = act(tr("Send Back&ward"), QKeySequence(Qt::CTRL | Qt::Key_BracketLeft));
+    aForward->setToolTip(tr("Bring Forward (%1)\nDraw the selected elements one place later among their siblings, so they cover the one in front. In a row, column, or grid, this moves them one place along.").arg(aForward->shortcut().toString(QKeySequence::NativeText)));
+    aBackward->setToolTip(tr("Send Backward (%1)\nDraw the selected elements one place earlier among their siblings, so the one behind covers them. In a row, column, or grid, this moves them one place back.").arg(aBackward->shortcut().toString(QKeySequence::NativeText)));
+    connect(aForward, &QAction::triggered, this, [this] { restackStep(1); });
+    connect(aBackward, &QAction::triggered, this, [this] { restackStep(-1); });
+
     // Arrange. Every command works on absolute rectangles, so a selection that spans several parents lines up on the screen.
     using namespace Arrange;
     const auto ctrlAlt = [](int key) { return QKeySequence(Qt::CTRL | Qt::ALT | key); };
@@ -383,7 +390,7 @@ void MainWindow::createMenus()
     QMenu *sizeMenu = arrange->addMenu(tr("Make Same &Size"));
     sizeMenu->addActions(m_sizeActions);
     arrange->addSeparator();
-    arrange->addActions({ aFront, aBack });
+    arrange->addActions({ aForward, aBackward, aFront, aBack });
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
     m_viewMenu = view;
@@ -648,7 +655,7 @@ void MainWindow::updateStatus()
     m_problemLabel->setText(problems.isEmpty() ? QString() : problems.first());
     aPaste->setEnabled(true);
     const bool has = n && n != m_doc->root();
-    for (QAction *a : { aCut, aCopy, aDuplicate, aDelete, aFront, aBack }) a->setEnabled(has);
+    for (QAction *a : { aCut, aCopy, aDuplicate, aDelete, aFront, aBack, aForward, aBackward }) a->setEnabled(has);
     updateArrangeActions();
 }
 
@@ -975,10 +982,48 @@ void MainWindow::duplicateSelected()
 
 void MainWindow::restack(bool toFront)
 {
-    Node *n = m_session.selected();
-    if (!n || !n->parent) return;
-    Edit::move(m_doc, n, n->parent, toFront ? int(n->parent->children.size()) - 1 : 0);
+    QList<Node *> set = m_session.selection();
+    set.removeAll(m_doc->root());
+    // Move them one after the other, so that they keep their order between them: the front-most last to the front, or the back-most
+    // last to the back.
+    std::sort(set.begin(), set.end(), [&](Node *a, Node *b) { return toFront ? a->indexInParent() < b->indexInParent() : a->indexInParent() > b->indexInParent(); });
+    if (set.isEmpty()) return;
+    if (set.size() > 1) m_doc->undo()->beginMacro(toFront ? tr("Bring to front") : tr("Send to back"));
+    for (Node *n : set)
+        if (n->parent) Edit::move(m_doc, n, n->parent, toFront ? int(n->parent->children.size()) - 1 : 0);
+    if (set.size() > 1) m_doc->undo()->endMacro();
 }
+
+void MainWindow::restackStep(int direction)
+{
+    QList<Node *> set = m_session.selection();
+    set.removeAll(m_doc->root());
+    if (set.isEmpty()) return;
+    // Each parent on its own: its element children in drawing order, with a flag for the selected ones.
+    QList<Node *> parents;
+    for (Node *n : set)
+        if (n->parent && !parents.contains(n->parent)) parents << n->parent;
+    bool any = false;
+    for (Node *parent : parents) {
+        QList<Node *> kids;
+        QList<bool> flags;
+        for (Node *k : parent->children)
+            if (k->isElement()) { kids << k; flags << set.contains(k); }
+        if (!Arrange::zSteps(flags, direction).isEmpty()) any = true;
+    }
+    if (!any) return;
+    m_doc->undo()->beginMacro(direction > 0 ? tr("Bring forward") : tr("Send backward"));
+    for (Node *parent : parents) {
+        QList<Node *> kids;
+        QList<bool> flags;
+        for (Node *k : parent->children)
+            if (k->isElement()) { kids << k; flags << set.contains(k); }
+        for (const auto &step : Arrange::zSteps(flags, direction))
+            Edit::move(m_doc, kids[step.first], parent, parent->children.indexOf(kids[step.second]));
+    }
+    m_doc->undo()->endMacro();
+}
+
 
 // ---------------------------------------------------------------------- view
 

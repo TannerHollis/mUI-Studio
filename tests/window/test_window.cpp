@@ -1346,6 +1346,61 @@ private slots:
         m_win->m_project.close();
     }
 
+    QStringList order(const QString &id = "mgui")
+    {
+        QStringList out;
+        Node *parent = id == "mgui" ? m_win->m_doc->root() : byId(id);
+        for (Node *n : parent->children)
+            if (n->isElement()) out << n->attr("id");
+        return out;
+    }
+
+    void forwardAndBackwardMoveOnePlaceAndKeepSelectionsTogether()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        auto &s = m_win->m_session;
+        s.select(byId("b"));
+        QVERIFY(m_win->aForward->isEnabled() && m_win->aBackward->isEnabled());
+        QCOMPARE(m_win->aForward->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_BracketRight));
+        QCOMPARE(m_win->aBackward->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_BracketLeft));
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->aForward->trigger();
+        QCOMPARE(order(), QStringList({ "a", "c", "b", "d" }));
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        m_win->aBackward->trigger();
+        m_win->aBackward->trigger();
+        QCOMPARE(order(), QStringList({ "b", "a", "c", "d" }));
+        m_win->aBackward->trigger();                             // at the back already: nothing, and no undo step
+        QCOMPARE(order(), QStringList({ "b", "a", "c", "d" }));
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 3);
+        // Two together keep their order, and pass the one in front of them.
+        s.setSelection({ byId("a"), byId("c") });
+        m_win->aForward->trigger();
+        QCOMPARE(order(), QStringList({ "b", "d", "a", "c" }));        // the run a, c passed d
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(order(), QStringList({ "b", "a", "c", "d" }));
+        s.setSelection({ byId("a"), byId("b") });
+        m_win->aForward->trigger();
+        QCOMPARE(order(), QStringList({ "c", "b", "a", "d" }));
+    }
+
+    void bringToFrontAndSendToBackKeepTheOrderOfSeveral()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        m_win->m_session.setSelection({ byId("b"), byId("a") });
+        m_win->aFront->trigger();
+        QCOMPARE(order(), QStringList({ "c", "d", "a", "b" }));         // a and b are last, and a is still before b
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(order(), QStringList({ "a", "b", "c", "d" }));
+        m_win->m_session.setSelection({ byId("c"), byId("d") });
+        m_win->aBack->trigger();
+        QCOMPARE(order(), QStringList({ "c", "d", "a", "b" }));
+    }
+
     void resizingSnapsTheEdgeThatMoves()
     {
         snapSetUp(2);

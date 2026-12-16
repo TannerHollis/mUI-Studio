@@ -7,6 +7,7 @@
 #include <QList>
 #include <QPoint>
 #include <QRect>
+#include <utility>
 
 namespace Arrange {
 
@@ -82,6 +83,14 @@ enum class SizeMode { Width, Height, Both };
 
 // Gives every rectangle the width, the height, or both of the one at `reference`. Positions (the top left) stay.
 QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 0);
+
+// ---- the order that elements are drawn in
+
+// Moves the selected elements one place toward the front (`dir` is 1) or the back (-1) among their siblings. `selected` has a flag
+// for each sibling, in drawing order (the last one is on top). The result is the swaps to make, in order: each pair is (the
+// position of the one that moves, the position of the sibling that it passes), both as they were before the first swap. A selected
+// run moves as one, and a selected element at the end of the order stays. Nothing moves when nothing is selected.
+QList<std::pair<int, int>> zSteps(const QList<bool> &selected, int dir);
 
 // ---- what the Arrange commands can do for a selection
 

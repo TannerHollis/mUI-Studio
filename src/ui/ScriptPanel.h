@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QWidget>
+#include "core/ScriptIntel.h"
 
 class Node;
 class QLabel;
@@ -43,6 +44,7 @@ public:
 private:
     void showText(const QString &text);
     void checkTypedScript();
+    ScriptIntel::Scope m_scope;             // the elements of the screen
     void typed();
     void addScript();
 

@@ -341,9 +341,11 @@ a property that a rule can't set. The canvas applies your rules as you type.
 
 ## Write a script
 
-A screen can have one script, in the language of the runtime. The
+A screen's script is in one of two languages: TinyScript, which this section
+describes, or the typed language of
+[Write the global script](#write-the-global-script). The
 [script language reference](../../docs/RUNTIME_LANGUAGE.md) describes every
-function and member.
+TinyScript function and member.
 
 1. Choose **View > Script**, and then click **Add a script**.
 2. Write functions and statements. A function that an element names in
@@ -381,8 +383,10 @@ the new typed script language (see
 Studio underlines errors as you type. Choose **Save** to write the files next
 to the project file, and then save the project so that it remembers them.
 
-**Note:** No build or export uses these files yet, and a screen's own script is
-still TinyScript. The editor for these files has no completion or colors.
+**Build Bundle** and **Export C Code** use these files, with the screen scripts
+of type `mgs`. The editor checks them as you type, and completes the names that
+they declare, the elements of your screen, and their members. It doesn't color
+this language or show signatures yet.
 
 ## Organize the scripts of a project
 

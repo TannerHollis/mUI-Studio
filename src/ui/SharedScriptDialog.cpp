@@ -65,6 +65,9 @@ void SharedScriptDialog::checkNow()
 {
     m_timer->stop();
     QList<ScriptCheck::Problem> global, board;
+    ScriptIntel::Scope scope;
+    scope.names = ScriptCheck::typedNames({ { m_global->toPlainText() } }, m_board->toPlainText());
+    m_global->setScope(scope);
     for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped({ { m_global->toPlainText() } }, m_board->toPlainText()))
         (p.block == ScriptCheck::kBoard ? board : global).append(p);
     m_global->setProblems(global);

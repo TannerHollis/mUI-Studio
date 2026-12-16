@@ -17,8 +17,8 @@ public:
     explicit ScriptAssist(ScriptEdit *editor);
 
     void setScope(const ScriptIntel::Scope &scope) { m_scope = scope; }
-    // While disabled, it shows no list and no hint.
-    void setDisabled(bool disabled) { m_disabled = disabled; if (disabled) hideAll(); }
+    // For a script of the typed language. It completes from the names of the scope, and shows no signature hint.
+    void setTyped(bool typed) { if (typed != m_typed) { m_typed = typed; hideAll(); } }
     const ScriptIntel::Scope &scope() const { return m_scope; }
 
     bool listVisible() const;
@@ -64,5 +64,5 @@ private:
     QListWidget *m_rows;
     QLabel *m_doc;
     QLabel *m_hint;
-    bool m_disabled = false;
+    bool m_typed = false;
 };

@@ -638,9 +638,19 @@ private slots:
         panel->editor()->setPlainText(QStringLiteral("void show() { %1->text = \"x\"; }\n").arg(id));
         panel->checkNow();
         QVERIFY2(panel->editor()->problems().isEmpty(), qPrintable(panel->editor()->problemAt(1)));
+        // Completion offers what the other script of the screen declares.
+        panel->editor()->setPlainText("int again() { return hel");
+        panel->checkNow();
+        QTextCursor cursor = panel->editor()->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        panel->editor()->setTextCursor(cursor);
+        panel->editor()->assist()->showCompletion(true);
+        QCOMPARE(panel->editor()->assist()->listedLabels(), QStringList{ "helper" });
+        panel->editor()->assist()->hideAll();
     }
 
     void theGlobalScriptIsKeptWithTheProject()
+
     {
         Project p;
         const QString path = m_dir->filePath("shared.mguiproj");

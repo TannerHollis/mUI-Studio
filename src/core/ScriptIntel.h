@@ -19,6 +19,14 @@ namespace ScriptIntel {
 // What the screen has, as the editor knows it.
 struct Scope {
     QHash<QString, QString> elements;       // id -> tag
+    // A name that a script in the typed language declares, as the compiler lists it.
+    struct Name {
+        QString name;
+        QString type;               // "int", or "float mean(const int v[])"
+        QString function;           // the function that a parameter or a local belongs to, or empty
+        bool isFunction = false;
+    };
+    QList<Name> names;                      // of a script in the typed language: what it declares
 };
 
 // What an entry in the completion list is, which decides its icon and its order.
@@ -55,6 +63,11 @@ Context contextAt(const QString &text, int position);
 
 // What can complete the word at the cursor, best first.
 QList<Item> complete(const QString &text, int position, const Scope &scope);
+
+// The same as `contextAt()` and `complete()`, for the typed script language. It knows its comments, its `->`, and the
+// members of each element.
+Context typedContextAt(const QString &text, int position);
+QList<Item> completeTyped(const QString &text, int position, const Scope &scope);
 
 // The call that the cursor is inside.
 // A call that the cursor is inside, for the signature hint.

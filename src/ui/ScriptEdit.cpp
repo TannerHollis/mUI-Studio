@@ -166,7 +166,7 @@ void ScriptEdit::applyTheme()
 
 void ScriptEdit::setTyped(bool typed)
 {
-    m_assist->setDisabled(typed);
+    m_assist->setTyped(typed);
     QTextDocument *wanted = typed ? nullptr : document();
     if (m_highlighter->document() != wanted) m_highlighter->setDocument(wanted);
 }

@@ -54,6 +54,31 @@ private slots:
         QVERIFY(!checkTyped({ { blocks[0].text } }, {}, screen).isEmpty());
     }
 
+    void completionKnowsTheNamesAndTheMembers()
+    {
+        const QString text = "int count;\nvoid show(int extra) {\n    int local = extra;\n    co\n}\n";
+        ScriptIntel::Scope scope;
+        scope.elements.insert("level", "slider");
+        scope.names = ScriptCheck::typedNames({ { text, 1, 1 } }, "board int adc_read(int channel);",
+                                              { { 1, "<mgui><slider id=\"level\"/></mgui>" } });
+        auto offered = [&](const QString &typed, int at) {
+            QStringList out;
+            for (const auto &i : ScriptIntel::completeTyped(typed, at, scope)) out << i.label;
+            return out;
+        };
+        const int inside = int(text.indexOf("co\n}")) + 2;
+        QCOMPARE(offered(text, inside), (QStringList{ "count", "const", "continue" }));
+        QString more = text;
+        more.replace("    co\n", "    lo\n");
+        QVERIFY(offered(more, inside).contains("local"));               // a local, in its function
+        QVERIFY(!offered(text + "lo", int(text.size()) + 2).contains("local"));
+        QVERIFY(offered("adc", 3).contains("adc_read"));
+        QCOMPARE(offered("level->v", 8), QStringList{ "value" });
+        QVERIFY(!offered("level->", 7).contains("text"));
+        QVERIFY(offered("// co", 5).isEmpty());
+        QVERIFY(offered("\"co", 3).isEmpty());
+    }
+
     void theBoardDeclarationsAreChecked()
     {
         const QString board = "board int adc_read(int channel);\n";

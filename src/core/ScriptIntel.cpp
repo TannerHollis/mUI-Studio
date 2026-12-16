@@ -1,5 +1,6 @@
 #include "core/ScriptIntel.h"
 
+#include <algorithm>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -201,6 +202,125 @@ Context contextAt(const QString &text, int position)
 }
 
 // ------------------------------------------------------------------ completion
+
+namespace {
+// Where `position` is in a source of the typed language: whether it is in code, and the function around it.
+bool typedCodeAt(const QString &text, int position, QString *function)
+{
+    enum { Code, Line, Block, String, Char } in = Code;
+    int depth = 0;
+    QString word, candidate, around;
+    for (int i = 0; i < position && i < text.size(); ++i) {
+        const QChar c = text[i], next = i + 1 < text.size() ? text[i + 1] : QChar();
+        if (in == Line) {
+            if (c == QLatin1Char('\n')) in = Code;
+        } else if (in == Block) {
+            if (c == QLatin1Char('*') && next == QLatin1Char('/')) { in = Code; ++i; }
+        } else if (in == String || in == Char) {
+            if (c == QLatin1Char('\\')) ++i;
+            else if (c == QLatin1Char(in == String ? '"' : '\'') || c == QLatin1Char('\n')) in = Code;
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('/')) {
+            in = Line;
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('*')) {
+            in = Block;
+            ++i;
+        } else if (c == QLatin1Char('"')) {
+            in = String;
+        } else if (c == QLatin1Char('\'')) {
+            in = Char;
+        } else if (isPart(c)) {
+            if (i == 0 || !isPart(text[i - 1])) word.clear();
+            word += c;
+        } else if (c == QLatin1Char('(') && depth == 0) {
+            candidate = word;
+        } else if (c == QLatin1Char('{')) {
+            if (depth++ == 0) around = candidate;
+        } else if (c == QLatin1Char('}') && depth > 0 && --depth == 0) {
+            around.clear();
+            candidate.clear();
+        }
+    }
+    if (function) *function = depth ? around : candidate;
+    return in == Code;
+}
+
+// The members that the compiler allows for a tag. An unknown tag has all of them.
+QStringList membersOf(const QString &tag)
+{
+    static const QStringList known = { "label", "button", "checkbox", "toggle", "slider", "progress", "textfield", "panel",
+                                       "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard" };
+    const bool any = !known.contains(tag);
+    QStringList out{ "x", "y", "w", "h", "hidden", "enabled", "opacity" };
+    if (any || tag == QLatin1String("checkbox") || tag == QLatin1String("toggle")) out << "checked";
+    if (any || tag == QLatin1String("slider") || tag == QLatin1String("progress")) out << "value";
+    if (any || tag == QLatin1String("tabview")) out << "selected";
+    if (any || tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield")) out << "text";
+    return out;
+}
+}  // namespace
+
+Context typedContextAt(const QString &text, int position)
+{
+    Context ctx;
+    position = qBound(0, position, int(text.size()));
+    if (!typedCodeAt(text, position, nullptr)) return ctx;
+    int start = position;
+    while (start > 0 && isPart(text[start - 1])) --start;
+    ctx.prefix = text.mid(start, position - start);
+    ctx.prefixStart = start;
+    if (!ctx.prefix.isEmpty() && ctx.prefix[0].isDigit()) return ctx;
+    int dot = 0;
+    if (start >= 1 && text[start - 1] == QLatin1Char('.')) dot = 1;
+    else if (start >= 2 && text.mid(start - 2, 2) == QLatin1String("->")) dot = 2;
+    ctx.kind = dot ? Context::Member : Context::Word;
+    int end = start - dot, from = end;
+    while (dot && from > 0 && isPart(text[from - 1])) --from;
+    ctx.base = text.mid(from, end - from);
+    return ctx;
+}
+
+QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
+{
+    const Context ctx = typedContextAt(text, position);
+    QList<Item> out;
+    if (ctx.kind == Context::None) return out;
+    auto add = [&](const QString &label, const QString &detail, ItemKind kind, bool call = false, bool arguments = false) {
+        if (!label.startsWith(ctx.prefix, Qt::CaseInsensitive)) return;
+        Item i;
+        i.label = label;
+        i.insert = call ? label + QStringLiteral("()") : label;
+        i.caretBack = arguments ? 1 : 0;
+        i.detail = detail;
+        i.kind = kind;
+        out << i;
+    };
+    if (ctx.kind == Context::Member) {
+        if (scope.elements.contains(ctx.base))
+            for (const QString &m : membersOf(scope.elements.value(ctx.base))) add(m, QString(), ItemKind::Member);
+    } else {
+        QString function;
+        typedCodeAt(text, position, &function);
+        QStringList seen;
+        for (const Scope::Name &n : scope.names) {
+            if (!n.function.isEmpty() && n.function != function) continue;
+            if (seen.contains(n.name)) continue;
+            seen << n.name;
+            add(n.name, n.type, n.isFunction ? ItemKind::Function : ItemKind::Variable, n.isFunction, n.isFunction && !n.type.endsWith(QLatin1String("()")));
+        }
+        for (auto it = scope.elements.cbegin(); it != scope.elements.cend(); ++it) add(it.key(), it.value(), ItemKind::Element);
+        static const char *const words[] = { "int", "float", "bool", "char", "void", "const", "static", "persist", "if", "else", "while",
+                                             "for", "do", "break", "continue", "return", "true", "false" };
+        for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
+        add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
+    }
+    const auto order = [&](const Item &i) { return (i.label.startsWith(ctx.prefix) ? 0 : 10) + (i.kind == ItemKind::Keyword ? 1 : 0); };
+    std::stable_sort(out.begin(), out.end(), [&](const Item &a, const Item &b) {
+        return order(a) != order(b) ? order(a) < order(b) : a.label.compare(b.label, Qt::CaseInsensitive) < 0;
+    });
+    // Typing a word in full leaves nothing to complete.
+    if (out.size() == 1 && out.first().label == ctx.prefix) out.clear();
+    return out;
+}
 
 QList<Item> complete(const QString &text, int position, const Scope &scope)
 {

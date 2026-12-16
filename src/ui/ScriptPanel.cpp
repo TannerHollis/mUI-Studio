@@ -173,6 +173,7 @@ void ScriptPanel::refreshIds()
     if (m_session->doc()) walk(m_session->doc()->root());
     ScriptIntel::Scope scope;
     for (auto it = tags.begin(); it != tags.end(); ++it) scope.elements.insert(it.key(), it.value());
+    m_scope = scope;
     m_edit->setScope(scope);
     m_ids = ids.values();
     m_edit->setIds(ids);
@@ -215,8 +216,12 @@ void ScriptPanel::checkTypedScript()
     };
     walk(m_session->doc()->root());
     QList<ScriptCheck::Problem> mine;
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, read(project->boardFile),
-             { { 1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8() } }))
+    const QString board = read(project->boardFile);
+    const QHash<int, QByteArray> xml{ { 1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8() } };
+    ScriptIntel::Scope scope = m_scope;
+    scope.names = ScriptCheck::typedNames(blocks, board, xml);
+    m_edit->setScope(scope);
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, board, xml))
         if (p.block == shown) mine.append(p);
     m_edit->setProblems(mine);
 }

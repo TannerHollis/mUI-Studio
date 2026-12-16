@@ -1041,8 +1041,8 @@ bool MainWindow::wrapInProject(const QString &projectPath)
         QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
         return false;
     }
+    // The screen keeps its Document, so its undo history, its selection, and its guides go on across the first save.
     const DeviceSettings dev = m_doc->device();
-    replaceAll(blankDocument());
     m_project.create(projectPath, name);
     if (dev.width > 0 && dev.height > 0) {
         m_project.display.width = dev.width;
@@ -1051,10 +1051,22 @@ bool MainWindow::wrapInProject(const QString &projectPath)
     }
     const QString rel = m_project.relativeTo(screenPath);
     m_project.screens << rel;
-    if (!saveProject()) return false;
+    // The tab of the loose screen becomes the tab of the screen in the project.
+    m_docs.insert(rel, m_docs.take(QString()));
+    const int tab = tabFor(QString());
+    if (tab >= 0) {
+        m_tabs->setTabData(tab, rel);
+        m_tabs->setTabText(tab, QFileInfo(rel).completeBaseName());
+        m_tabs->setTabToolTip(tab, rel);
+    }
+    m_screen = rel;
+    m_doc->setDevice(dev);
+    m_canvas->keepLooseGuides();
+    m_explorer->setCurrentScreen(rel);
+    updateTitle();
+    updateStatus();
     QSettings().setValue("dir", dir.absolutePath());
-    openScreen(rel);
-    return true;
+    return saveProject();
 }
 
 // A project or a screen that you drop on the window opens, as it does from the Open dialog.

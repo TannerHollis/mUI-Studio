@@ -683,6 +683,12 @@ QList<ScreenGuide> DesignCanvas::guides() const
     return m_loose.value(m_session->doc());
 }
 
+void DesignCanvas::keepLooseGuides()
+{
+    const QList<ScreenGuide> g = m_loose.take(m_session->doc());
+    if (!g.isEmpty() && !screenKey().isEmpty()) storeGuides(g, tr("Guides"));
+}
+
 void DesignCanvas::storeGuides(const QList<ScreenGuide> &g, const QString &text)
 {
     const QString key = screenKey();

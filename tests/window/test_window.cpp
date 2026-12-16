@@ -1721,8 +1721,24 @@ private slots:
         QVERIFY(m_win->m_doc->path().isEmpty());
         QTemporaryDir dir;
         const QString proj = dir.filePath("fresh.mguiproj");
+        // Some work first: an edit, so that the screen has a history, and a guide, which belongs to the screen.
+        Node *e = Edit::add(m_win->m_doc, m_win->m_doc->root(), "button", QPoint(10, 10));
+        QVERIFY(e);
+        const quint64 uid = e->uid;
+        Document *shown = m_win->m_doc;
+        QVERIFY(m_win->m_doc->undo()->canUndo());
         QVERIFY(m_win->wrapInProject(proj));
         QVERIFY(QFileInfo::exists(proj));
+        // The same Document goes on: Undo still works after the first save, and Redo brings the button back.
+        QCOMPARE(m_win->m_doc, shown);
+        QVERIFY(m_win->m_doc->undo()->canUndo());
+        QVERIFY(m_win->m_doc->find(uid));
+        m_win->aUndo->trigger();
+        QVERIFY(!m_win->m_doc->find(uid) || m_win->m_doc->root()->children.isEmpty());
+        QVERIFY(m_win->m_doc->isModified());                        // the file has the button, and the screen now doesn't
+        m_win->aRedo->trigger();
+        QVERIFY(!m_win->m_doc->isModified());
+        QCOMPARE(m_win->m_doc->root()->children.size(), 1);
         QVERIFY(QFileInfo::exists(dir.filePath("main.xml")));       // the screen, next to the project
         QVERIFY(m_win->m_project.isOpen());
         QCOMPARE(m_win->m_project.screens, QStringList({ "main.xml" }));

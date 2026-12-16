@@ -1965,6 +1965,37 @@ private slots:
         QCOMPARE(byId("p")->attr("opacity"), QString("200"));
     }
 
+    // The panel offers what the runtime uses for the element. What the file holds for the rest stays, and a quiet line says so.
+    void theGridLeavesOutWhatTheRuntimeDoesNotUse()
+    {
+        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff'>L</label><button id='b' bg='#112233'>B</button><row id='r' radius='3'/></mgui>");
+        auto labels = [this] {
+            QStringList l;
+            QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *it) { l << it->text(0); for (int k = 0; k < it->childCount(); ++k) walk(it->child(k)); };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            return l;
+        };
+        m_win->m_session.select(byId("l"));
+        QStringList l = labels();
+        QVERIFY(l.contains("Text color") && l.contains("Font"));              // a label draws its color and its font
+        QVERIFY(!l.contains("Background") && !l.contains("Corner radius") && !l.contains("Border width"));
+        QVERIFY(!l.contains("On change"));                                     // a label sends no event
+        QStringList also = l.filter("Also set in the file");
+        QCOMPARE(also.size(), 1);
+        QVERIFY(also[0].contains("bg") && also[0].contains("radius") && !also[0].contains("color,"));
+        QCOMPARE(byId("l")->attr("bg"), QString("#112233"));                   // nothing was taken out of the file
+        QCOMPARE(byId("l")->attr("radius"), QString("4"));
+        m_win->m_session.select(byId("b"));
+        l = labels();
+        QVERIFY(l.contains("Background") && l.contains("Corner radius") && l.contains("On click"));
+        QVERIFY(l.filter("Also set in the file").isEmpty());                   // a button draws all of it
+        QVERIFY(!l.contains("On change"));
+        m_win->m_session.select(byId("r"));
+        l = labels();
+        QVERIFY(!l.contains("Corner radius") && l.filter("Also set in the file").size() == 1);
+    }
+
     // The text of an element has room for lines.
     void theTextOfAnElementCanHaveLines()
     {

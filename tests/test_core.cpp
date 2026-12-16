@@ -579,6 +579,45 @@ private slots:
         QCOMPARE(Schema::property("button", "w")->min, -32768);
     }
 
+    // What the panel offers for a tag is what the runtime draws: the table "What a tag draws" in docs/RUNTIME_TAGS.md, read as text.
+    void theStyleAttributesAreTheOnesATagDraws()
+    {
+        QFile f(QStringLiteral(MGUI_ROOT_DIR "/docs/RUNTIME_TAGS.md"));
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+        const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
+        static const QStringList style = { "bg", "color", "radius", "border", "border-color", "shadow", "font" };
+        static const QRegularExpression code("`([a-z-]+)`");
+        int start = -1;
+        for (int k = 0; k < lines.size(); ++k)
+            if (lines[k].startsWith("| Tag | Uses |")) start = k + 2;
+        QVERIFY(start > 0);
+        int checked = 0;
+        for (int k = start; k < lines.size() && lines[k].startsWith('|'); ++k) {
+            const QStringList cells = lines[k].split('|');
+            QStringList tags, uses;
+            for (auto it = code.globalMatch(cells[1]); it.hasNext();) tags << it.next().captured(1);
+            // "`bg` has no effect" is a note, so only the words before the first full stop count.
+            const QString use = cells[2].section(". ", 0, 0);
+            for (auto it = code.globalMatch(use); it.hasNext();) {
+                const QString w = it.next().captured(1);
+                if (style.contains(w)) uses << w;
+            }
+            for (const QString &tag : tags) {
+                QStringList got = Schema::drawnStyle(tag), want = uses;
+                got.sort();
+                want.sort();
+                QCOMPARE(got, want);
+                ++checked;
+            }
+        }
+        QVERIFY(checked >= 15);
+        // What is left out is what isn't drawn, and an unknown tag is left alone.
+        QVERIFY(Schema::notUsedBy("label").contains("bg") && !Schema::notUsedBy("label").contains("color"));
+        QVERIFY(Schema::notUsedBy("button").contains("onchange") && !Schema::notUsedBy("button").contains("onclick"));
+        QVERIFY(Schema::notUsedBy("textfield").contains("onclick") && !Schema::notUsedBy("textfield").contains("onsubmit"));
+        QVERIFY(Schema::notUsedBy("nonsense").isEmpty());
+    }
+
     void theScriptsFunctionNamesAreListedSorted()
     {
         QCOMPARE(ScriptIntel::functionNames("func zed()\nend\nvar x = 1\nfunc Alpha(a, b)\nend\n  func mid ( )\nend\n"),

@@ -639,6 +639,7 @@ QStringList PropertyGrid::collapsedGroups()
 // doesn't hide in it.
 void PropertyGrid::updateHeader(QTreeWidgetItem *category)
 {
+    if (category->data(0, kGroupName).toString() == QLatin1String("#also")) return;        // the line at the end isn't a group
     int set = 0;
     for (const Row &r : std::as_const(m_rows))
         if (r.item->parent() == category && isSet(r.def)) ++set;
@@ -744,6 +745,17 @@ void PropertyGrid::rebuild()
                    p.name == "disabled" || p.name == "opacity";
         });
     }
+    // Rows for what the runtime doesn't use for this element are left out. A value that the file holds for one stays in the file, and
+    // a quiet line at the end says so.
+    QStringList alsoInFile;
+    {
+        const QStringList unused = Schema::notUsedBy(n->tag);
+        props.removeIf([&](const PropDef &p) {
+            if (!unused.contains(p.name)) return false;
+            if (n->has(p.name)) alsoInFile << p.name;
+            return true;
+        });
+    }
     for (const QString &cat : Schema::categories()) {
         QTreeWidgetItem *parent = nullptr;
         for (const PropDef &p : props) {
@@ -762,6 +774,14 @@ void PropertyGrid::rebuild()
             addRow(parent, p);
         }
         if (parent) parent->setExpanded(!m_collapsed.contains(cat));
+    }
+    if (!alsoInFile.isEmpty()) {
+        auto *note = new QTreeWidgetItem(m_tree, { tr("Also set in the file: %1").arg(alsoInFile.join(QStringLiteral(", "))) });
+        note->setFirstColumnSpanned(true);
+        note->setFlags(Qt::ItemIsEnabled);
+        note->setForeground(0, Theme::colors().textDim);
+        note->setData(0, kGroupName, QStringLiteral("#also"));
+        note->setToolTip(0, tr("The runtime doesn't use these for a %1, so the panel doesn't offer them. They stay in the file, and nothing here changes them.").arg(n->tag));
     }
     m_updating = false;
     // The Tab key goes down the panel in the order of the rows: the groups, then each row's editor.

@@ -278,6 +278,49 @@ const PropDef *property(const QString &tag, const QString &name)
     return nullptr;
 }
 
+QStringList drawnStyle(const QString &tag)
+{
+    // The table "What a tag draws" in docs/RUNTIME_TAGS.md. A test reads that table and compares.
+    static const QHash<QString, QStringList> table = {
+        { "mgui", {} }, { "row", {} }, { "column", {} }, { "grid", {} }, { "separator", {} }, { "image", {} },
+        { "panel", { "bg", "radius", "border", "border-color", "shadow" } },
+        { "tab", { "bg", "radius", "border", "border-color", "shadow" } },
+        { "dialog", { "radius", "border", "border-color", "shadow" } },
+        { "label", { "color", "font" } },
+        { "button", { "bg", "color", "radius", "border", "border-color", "shadow", "font" } },
+        { "checkbox", { "bg", "color", "font" } },
+        { "toggle", { "bg" } },
+        { "slider", { "bg" } },
+        { "progress", { "bg", "radius" } },
+        { "textfield", { "bg", "color", "font" } },
+        { "tabview", { "bg", "color" } },
+        { "keyboard", { "bg", "color" } },
+    };
+    auto it = table.constFind(tag);
+    return it == table.constEnd() ? QStringList{ "bg", "color", "radius", "border", "border-color", "shadow", "font" } : it.value();
+}
+
+QStringList notUsedBy(const QString &tag)
+{
+    static const QStringList style = { "bg", "color", "radius", "border", "border-color", "shadow", "font" };
+    if (!find(tag)) return {};
+    QStringList out;
+    const QStringList drawn = drawnStyle(tag);
+    for (const QString &s : style)
+        if (!drawn.contains(s)) out << s;
+    // A handler for an event that the tag never sends would never run.
+    static const QList<std::pair<QString, QString>> handlers = { { "onclick", "click" }, { "onchange", "change" }, { "onsubmit", "submit" } };
+    for (const auto &h : handlers) {
+        bool sends = false;
+        for (size_t i = 0, n = mg_rt_schema_count(); i < n && !sends; ++i) {
+            const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+            sends = r->kind == MG_RT_SCHEMA_SENDS && tag == QLatin1String(r->tag) && h.second == QLatin1String(r->name);
+        }
+        if (!sends) out << h.first;
+    }
+    return out;
+}
+
 QStringList categories()
 {
     return { "Design", "Layout", "Appearance", "Data", "Behavior", "Events" };

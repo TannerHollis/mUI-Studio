@@ -76,6 +76,13 @@ const PropDef *property(const QString &tag, const QString &name);
 // The per-child properties, with the parents that they apply to.
 const QList<PropDef> &childProperties();
 
+// The attributes that the runtime does not use for this tag, so the property panel doesn't offer them: the style attributes that the
+// widget doesn't draw (see "What a tag draws" in docs/RUNTIME_TAGS.md), and the handlers for events that the tag never sends. An
+// unknown tag has none. A value that the file already holds for one of them is not removed. The panel lists it as set in the file.
+QStringList notUsedBy(const QString &tag);
+// The style attributes that a tag draws: a subset of bg, color, radius, border, border-color, shadow, and font.
+QStringList drawnStyle(const QString &tag);
+
 // The names of the property groups, in the order that the property grid shows them.
 QStringList categories();
 

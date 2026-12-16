@@ -1802,6 +1802,39 @@ private slots:
         QCOMPARE(byId("c")->attr("back"), QString("true"));
     }
 
+    // A value that the file doesn't set is dimmed, a value that the runtime limits is marked, and a container says what its children get.
+    void theGridMarksDimmedLimitedAndInheritedValues()
+    {
+        loadForProperties("<mgui><panel id='p' radius='300' w='-5' opacity='120'><button id='b'>B</button></panel></mgui>");
+        m_win->m_session.select(byId("p"));
+        auto labelItem = [this](const QString &label) {
+            QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+            QTreeWidgetItem *found = nullptr;
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *it) {
+                if (it->text(0) == label) found = it;
+                for (int k = 0; k < it->childCount(); ++k) walk(it->child(k));
+            };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            return found;
+        };
+        // Dim: the border width isn't set, the opacity is.
+        QVERIFY(propertyEditor("Border width")->property("unset").toBool());
+        QVERIFY(!propertyEditor("Opacity")->property("unset").toBool());
+        // Limited: radius 300 is 255 in the runtime, and a negative width shows nothing.
+        QTreeWidgetItem *radius = labelItem("Corner radius"), *width = labelItem("Width"), *top = labelItem("Top");
+        QVERIFY(radius && width && top);
+        QVERIFY(radius->toolTip(0).contains("limits it to 255"));
+        QVERIFY(propertyEditor("Corner radius")->property("warn").toBool());
+        QVERIFY(width->toolTip(0).contains("negative"));
+        QVERIFY(!top->toolTip(0).contains("limits") && !top->toolTip(0).contains("negative"));
+        QVERIFY(!propertyEditor("Top")->property("warn").toBool());
+        // A container says what an element inside it gets. A button, which has no children, doesn't.
+        QVERIFY(labelItem("Opacity")->toolTip(0).contains("fades with it"));
+        QVERIFY(labelItem("Background")->toolTip(0).contains("unless they set their own"));
+        m_win->m_session.select(byId("b"));
+        QVERIFY(!labelItem("Opacity")->toolTip(0).contains("fades with it"));
+    }
+
     // The text of an element has room for lines.
     void theTextOfAnElementCanHaveLines()
     {

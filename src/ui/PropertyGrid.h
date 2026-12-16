@@ -47,6 +47,8 @@ private:
     QWidget *makeEditor(Row &row);
     void showHelp(const PropDef *def);
     bool isSet(const PropDef &def) const;
+    // What the runtime does to the value in the file: a number it limits, or a size that shows nothing. Empty if nothing.
+    QString limitNote(const PropDef &def) const;
     QStringList classNames() const;
     QString current(const PropDef &def) const;
 

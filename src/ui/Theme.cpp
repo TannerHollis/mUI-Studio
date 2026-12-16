@@ -122,6 +122,9 @@ QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {
     selection-background-color: %accent%; selection-color: %accenttext%; min-height: 18px; }
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: %accent%; }
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled { color: %dim%; }
+/* A value that the file doesn't set shows what the runtime uses, dimmed. A value that the runtime limits has an amber border. */
+QSpinBox[unset="true"], QComboBox[unset="true"], QLineEdit[unset="true"] { color: %dim%; }
+QLineEdit[warn="true"], QSpinBox[warn="true"], QComboBox[warn="true"] { border-color: %warning%; }
 QComboBox::drop-down { border: 0; width: 18px; }
 QComboBox::down-arrow { image: url(:/icons/chev-down-%mode%.svg); width: 10px; height: 10px; }
 QComboBox QAbstractItemView { background: %editor%; border: 1px solid %border%; selection-background-color: %selection%; }
@@ -165,7 +168,7 @@ QFrame#palette QListWidget { background: %editor%; }
         { "%window%", s(c.window) }, { "%editor%", s(c.editor) }, { "%border%", s(c.border) },
         { "%textdim%", s(c.textDim) }, { "%text%", s(c.text) }, { "%dim%", s(c.textDim) },
         { "%mode%", c.dark ? "dark" : "light" }, { "%hover%", s(c.hover) }, { "%selection%", s(c.selection) }, { "%accenthover%", s(accentHover) },
-        { "%accenttext%", s(c.accentText) }, { "%accent%", s(c.accent) }, { "%scroll%", s(scroll) },
+        { "%accenttext%", s(c.accentText) }, { "%warning%", s(c.warning) }, { "%accent%", s(c.accent) }, { "%scroll%", s(scroll) },
     };
     for (const auto &r : repl) css.replace(r.first, r.second);
     return css;

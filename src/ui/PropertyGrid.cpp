@@ -158,6 +158,25 @@ bool PropertyGrid::isSet(const PropDef &def) const
     return n->has(def.name);
 }
 
+QString PropertyGrid::limitNote(const PropDef &def) const
+{
+    Node *n = m_session->selected();
+    if (!n || !n->has(def.name)) return {};
+    const bool numeric = def.type == PropType::Integer || def.type == PropType::Opacity || def.type == PropType::Dimension;
+    if (!numeric) return {};
+    const QString text = n->attr(def.name).trimmed();
+    if (text.endsWith('%')) return {};
+    bool ok = false;
+    const qlonglong v = text.toLongLong(&ok);
+    if (!ok) return {};
+    const int lo = def.type == PropType::Opacity ? 0 : def.min, hi = def.type == PropType::Opacity ? 255 : def.max;
+    if (v < lo || v > hi)
+        return tr("The file says %1. The runtime limits it to %2.").arg(v).arg(std::clamp<qlonglong>(v, lo, hi));
+    if ((def.name == QLatin1String("w") || def.name == QLatin1String("h")) && v < 0)
+        return tr("A negative size leaves nothing to draw.");
+    return {};
+}
+
 QString PropertyGrid::current(const PropDef &def) const
 {
     Node *n = m_session->selected();
@@ -444,6 +463,16 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
         if (def.type == PropType::Integer || def.type == PropType::Opacity)
             tip += QStringLiteral("<br>") + tr("Range %1 to %2.").arg(def.type == PropType::Opacity ? 0 : def.min).arg(def.type == PropType::Opacity ? 255 : def.max);
         if (!def.fallback.isEmpty()) tip += QStringLiteral("<br>") + tr("Default: %1.").arg(def.fallback.toHtmlEscaped());
+        // What an element inside a container gets from it. The runtime's style, opacity, hidden, and disabled all reach the children.
+        const Node *sel = m_session->selected();
+        const TagDef *tagDef = sel ? Schema::find(sel->tag) : nullptr;
+        if (tagDef && tagDef->container) {
+            static const QStringList style = { "bg", "color", "font", "radius", "border", "border-color" };
+            if (style.contains(def.name)) tip += QStringLiteral("<br><i>") + tr("Elements inside it use this unless they set their own.") + QStringLiteral("</i>");
+            else if (def.name == QLatin1String("opacity")) tip += QStringLiteral("<br><i>") + tr("Everything inside it fades with it.") + QStringLiteral("</i>");
+            else if (def.name == QLatin1String("hidden")) tip += QStringLiteral("<br><i>") + tr("Everything inside it is hidden too.") + QStringLiteral("</i>");
+            else if (def.name == QLatin1String("disabled")) tip += QStringLiteral("<br><i>") + tr("Everything inside it is disabled too.") + QStringLiteral("</i>");
+        }
         row.item->setData(0, kHintRole, tip);
         row.item->setToolTip(0, tip);
         row.editor->setToolTip(tip);
@@ -639,8 +668,20 @@ void PropertyGrid::refreshValues()
         r.item->setFont(0, f);
         // Bold means that the file sets the value. The tooltip on the label says so, because nothing else does.
         const QString hint = r.item->data(0, kHintRole).toString();
-        r.item->setToolTip(0, isSet(r.def) ? QStringLiteral("<i>") + tr("Set in the file") + QStringLiteral("</i><br>") + hint : hint);
-        r.item->setForeground(0, isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
+        const QString note = limitNote(r.def);
+        QString tip = isSet(r.def) ? QStringLiteral("<i>") + tr("Set in the file") + QStringLiteral("</i><br>") + hint : hint;
+        if (!note.isEmpty()) tip = QStringLiteral("<b>") + note.toHtmlEscaped() + QStringLiteral("</b><br>") + tip;
+        r.item->setToolTip(0, tip);
+        // A value that the file doesn't set is dimmed, and a limited one has an amber border (see the theme).
+        auto mark = [&](const char *name, bool on) {
+            if (r.editor->property(name).toBool() == on) return;
+            r.editor->setProperty(name, on);
+            r.editor->style()->unpolish(r.editor);
+            r.editor->style()->polish(r.editor);
+        };
+        mark("unset", !isSet(r.def));
+        mark("warn", !note.isEmpty());
+        r.item->setForeground(0, !note.isEmpty() ? Theme::colors().warning : isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
     }
     for (int k = 0; k < m_tree->topLevelItemCount(); ++k) updateHeader(m_tree->topLevelItem(k));
     if (Node *n = m_session->selected()) {

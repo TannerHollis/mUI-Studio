@@ -502,6 +502,50 @@ private slots:
         QCOMPARE(Arrange::zSteps({ false, false, true, true }, 1), Steps());
     }
 
+    void aContainerTakesWhatAlignMeansForItsChildren()
+    {
+        using Arrange::AlignMode;
+        using Arrange::LayoutKind;
+        auto f = [](LayoutKind k, AlignMode m) { const auto s = Arrange::flexAlign(k, m); return s.attr + "=" + s.value; };
+        // A row: left, center, and right are along it (justify), and top, middle, and bottom are across it (align).
+        QCOMPARE(f(LayoutKind::Row, AlignMode::Left), QString("justify=start"));
+        QCOMPARE(f(LayoutKind::Row, AlignMode::HCenter), QString("justify=center"));
+        QCOMPARE(f(LayoutKind::Row, AlignMode::Right), QString("justify=end"));
+        QCOMPARE(f(LayoutKind::Row, AlignMode::Top), QString("align=start"));
+        QCOMPARE(f(LayoutKind::Row, AlignMode::VCenter), QString("align=center"));
+        QCOMPARE(f(LayoutKind::Row, AlignMode::Bottom), QString("align=end"));
+        // A column is the other way round.
+        QCOMPARE(f(LayoutKind::Column, AlignMode::Top), QString("justify=start"));
+        QCOMPARE(f(LayoutKind::Column, AlignMode::Bottom), QString("justify=end"));
+        QCOMPARE(f(LayoutKind::Column, AlignMode::Left), QString("align=start"));
+        QCOMPARE(f(LayoutKind::Column, AlignMode::HCenter), QString("align=center"));
+        QVERIFY(!Arrange::flexAlign(LayoutKind::Grid, AlignMode::Left).isSet());
+        // Distribute spreads along the main axis only.
+        QCOMPARE(Arrange::flexDistribute(LayoutKind::Row, Arrange::Axis::Horizontal).value, QString("between"));
+        QVERIFY(!Arrange::flexDistribute(LayoutKind::Row, Arrange::Axis::Vertical).isSet());
+        QCOMPARE(Arrange::flexDistribute(LayoutKind::Column, Arrange::Axis::Vertical).attr, QString("justify"));
+        QVERIFY(!Arrange::flexDistribute(LayoutKind::Column, Arrange::Axis::Horizontal).isSet());
+        QVERIFY(!Arrange::flexDistribute(LayoutKind::Grid, Arrange::Axis::Horizontal).isSet());
+        // What the menus offer.
+        QVERIFY(Arrange::layoutAvailable(LayoutKind::Row).distributeHorizontally && !Arrange::layoutAvailable(LayoutKind::Row).distributeVertically);
+        QVERIFY(Arrange::layoutAvailable(LayoutKind::Column).distributeVertically && !Arrange::layoutAvailable(LayoutKind::Column).distributeHorizontally);
+        QVERIFY(Arrange::layoutAvailable(LayoutKind::Grid).align && !Arrange::layoutAvailable(LayoutKind::Grid).distributeVertically);
+        QVERIFY(!Arrange::layoutAvailable(LayoutKind::None).align);
+    }
+
+    void aGridCellKeepsTheAxisThatAlignDoesNotName()
+    {
+        using Arrange::AlignMode;
+        QCOMPARE(Arrange::gridCell("", AlignMode::Left), QString("left"));              // fill: the other axis centers
+        QCOMPARE(Arrange::gridCell("left", AlignMode::Top), QString("top-left"));
+        QCOMPARE(Arrange::gridCell("top-left", AlignMode::Right), QString("top-right"));
+        QCOMPARE(Arrange::gridCell("top-right", AlignMode::VCenter), QString("right"));
+        QCOMPARE(Arrange::gridCell("bottom-right", AlignMode::HCenter), QString("bottom"));
+        QCOMPARE(Arrange::gridCell("bottom", AlignMode::VCenter), QString("center"));
+        QCOMPARE(Arrange::gridCell("center", AlignMode::Bottom), QString("bottom"));
+        QCOMPARE(Arrange::gridCell("fill", AlignMode::HCenter), QString("center"));
+    }
+
     void alignLinesUpOnTheSetsBox()
     {
         using Arrange::AlignMode;

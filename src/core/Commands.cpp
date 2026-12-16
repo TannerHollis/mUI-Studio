@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 
+#include "core/Arrange.h"
 #include "core/Schema.h"
 
 // ----------------------------------------------------------------- SetAttr
@@ -197,6 +198,32 @@ void move(Document *doc, Node *node, Node *newParent, int newIndex)
 {
     if (!node->parent || node->contains(newParent)) return;
     doc->undo()->push(new MoveCommand(doc, node, newParent, newIndex));
+}
+
+void restackStep(Document *doc, const QList<Node *> &nodes, int direction)
+{
+    QList<Node *> parents;
+    for (Node *n : nodes)
+        if (n->parent && !parents.contains(n->parent)) parents << n->parent;
+    auto plan = [&](Node *parent, QList<Node *> *kids) {
+        QList<bool> flags;
+        for (Node *k : parent->children)
+            if (k->isElement()) { *kids << k; flags << nodes.contains(k); }
+        return Arrange::zSteps(flags, direction);
+    };
+    bool any = false;
+    for (Node *parent : parents) {
+        QList<Node *> kids;
+        if (!plan(parent, &kids).isEmpty()) any = true;
+    }
+    if (!any) return;
+    doc->undo()->beginMacro(direction > 0 ? QObject::tr("Bring forward") : QObject::tr("Send backward"));
+    for (Node *parent : parents) {
+        QList<Node *> kids;
+        for (const auto &step : plan(parent, &kids))
+            move(doc, kids[step.first], parent, parent->children.indexOf(kids[step.second]));
+    }
+    doc->undo()->endMacro();
 }
 
 }  // namespace Edit

@@ -313,6 +313,56 @@ QList<std::pair<int, int>> zSteps(const QList<bool> &selected, int dir)
     return out;
 }
 
+LayoutAvailable layoutAvailable(LayoutKind kind)
+{
+    LayoutAvailable a;
+    if (kind == LayoutKind::None) return a;
+    a.align = true;
+    a.distributeHorizontally = kind == LayoutKind::Row;
+    a.distributeVertically = kind == LayoutKind::Column;
+    return a;
+}
+
+ContainerSetting flexAlign(LayoutKind kind, AlignMode mode)
+{
+    if (kind != LayoutKind::Row && kind != LayoutKind::Column) return {};
+    const bool horizontal = mode == AlignMode::Left || mode == AlignMode::HCenter || mode == AlignMode::Right;
+    const bool main = (kind == LayoutKind::Row) == horizontal;          // a row's main axis is horizontal
+    const bool first = mode == AlignMode::Left || mode == AlignMode::Top;
+    const bool last = mode == AlignMode::Right || mode == AlignMode::Bottom;
+    return { main ? QStringLiteral("justify") : QStringLiteral("align"),
+             first ? QStringLiteral("start") : last ? QStringLiteral("end") : QStringLiteral("center") };
+}
+
+ContainerSetting flexDistribute(LayoutKind kind, Axis axis)
+{
+    if (kind == LayoutKind::Row && axis == Axis::Horizontal) return { QStringLiteral("justify"), QStringLiteral("between") };
+    if (kind == LayoutKind::Column && axis == Axis::Vertical) return { QStringLiteral("justify"), QStringLiteral("between") };
+    return {};
+}
+
+QString gridCell(const QString &current, AlignMode mode)
+{
+    // The two axes of a cell value: 0 is the start (left or top), 1 the center, 2 the end.
+    int h = 1, v = 1;
+    if (current.contains(QLatin1String("left"))) h = 0;
+    else if (current.contains(QLatin1String("right"))) h = 2;
+    if (current.contains(QLatin1String("top"))) v = 0;
+    else if (current.contains(QLatin1String("bottom"))) v = 2;
+    switch (mode) {
+    case AlignMode::Left: h = 0; break;
+    case AlignMode::HCenter: h = 1; break;
+    case AlignMode::Right: h = 2; break;
+    case AlignMode::Top: v = 0; break;
+    case AlignMode::VCenter: v = 1; break;
+    case AlignMode::Bottom: v = 2; break;
+    }
+    static const char *const names[3][3] = { { "top-left", "left", "bottom-left" },
+                                              { "top", "center", "bottom" },
+                                              { "top-right", "right", "bottom-right" } };
+    return QString::fromLatin1(names[h][v]);
+}
+
 Available available(int free, int total)
 {
     Available a;

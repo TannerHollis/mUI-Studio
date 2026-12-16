@@ -116,6 +116,9 @@ void remove(Document *doc, const QList<Node *> &nodes);
 Node *duplicate(Document *doc, Node *node);
 // Moves a node into `newParent` at `newIndex`, as one undo step.
 void move(Document *doc, Node *node, Node *newParent, int newIndex);
+// Moves the nodes one place later (`direction` 1) or earlier (-1) among their siblings, as one undo step, and does nothing
+// (and records nothing) when none can move. See Arrange::zSteps().
+void restackStep(Document *doc, const QList<Node *> &nodes, int direction);
 
 }  // namespace Edit
 

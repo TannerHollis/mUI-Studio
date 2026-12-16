@@ -114,6 +114,8 @@ private:
     void updateDrag(const QPoint &widgetPos);
     void endDrag(bool commit);
     void nudge(int dx, int dy);
+    bool nudgeInLayout(int dx, int dy);
+    void resizeBy(int dx, int dy);
     bool numericRel(const Node *n, int &x, int &y) const;
     void updateCursor(const QPoint &w);
 

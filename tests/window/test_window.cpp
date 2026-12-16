@@ -923,13 +923,14 @@ private slots:
         QTest::mouseRelease(cv, Qt::LeftButton, Qt::NoModifier, cv->toWidget(b2).center());
         QCOMPARE(ids(row), QStringList({ "a", "b", "c" }));
 
-        // The arrow keys don't move it, because the layout places it. A child of a panel still moves.
+        // The arrow keys don't write x or y, because the layout places it: Right moves it one place along the row. A child of a
+        // panel still moves by pixels.
         m_win->m_session.select(byId("a"));
-        const QRect before = cv->rectOf(byId("a"));
         QTest::keyClick(cv, Qt::Key_Right);
-        QVERIFY(!byId("a")->has("x"));
-        cv->renderNow();
-        QCOMPARE(cv->rectOf(byId("a")), before);
+        QVERIFY(!byId("a")->has("x") && !byId("a")->has("y"));
+        QCOMPARE(ids(row), QStringList({ "b", "a", "c" }));
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(ids(row), QStringList({ "a", "b", "c" }));
         m_win->m_session.select(byId("f"));
         QTest::keyClick(cv, Qt::Key_Right);
         QCOMPARE(byId("f")->attr("x"), QString("21"));
@@ -1046,10 +1047,13 @@ private slots:
         QVERIFY(alignOn() && !distributeOn() && sameSizeOn());
         s.setSelection({ byId("a"), byId("b"), byId("c") });
         QVERIFY(alignOn() && distributeOn() && sameSizeOn());
-        s.select(byId("r1"));                                       // a child of a row
-        QVERIFY(!alignOn() && !distributeOn() && !sameSizeOn());
+        // A child of a row: the row takes the setting, so align is on. Along the row it can spread (horizontally), and across it can't.
+        s.select(byId("r1"));
+        QVERIFY(alignOn() && distributeOn() && !m_win->m_distributeActions[1]->isEnabled() && !sameSizeOn());
         s.setSelection({ byId("r1"), byId("r2") });
-        QVERIFY(!alignOn() && sameSizeOn());
+        QVERIFY(alignOn() && distributeOn() && sameSizeOn());
+        s.setSelection({ byId("a"), byId("r1") });                    // a free one and a placed one: only the free one arranges
+        QVERIFY(alignOn() && !distributeOn());
     }
 
     void everyArrangeCommandHasAShortcutAMenuEntryAndAToolbarButton()
@@ -1424,6 +1428,102 @@ private slots:
         dragEnd();
         QCOMPARE(byId("a")->attr("x"), QString("20"));                   // the box's right edge goes to b's left edge, 100
         QCOMPARE(byId("c")->attr("x"), QString("20"));
+    }
+
+    void arrowsMoveAChildOfARowAlongItAndAChildOfAGridByCell()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button></row>"
+                                        "<column id='col' x='0' y='60' w='80' h='100'><label id='p'>P</label><label id='q'>Q</label></column>"
+                                        "<grid id='grd' x='100' y='60' w='200' h='100' rows='40,40' cols='1fr,1fr,1fr'>"
+                                        "<button id='g' row='0' col='0'>G</button></grid></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        DesignCanvas *cv = m_win->m_canvas;
+        auto &s = m_win->m_session;
+        s.select(byId("b"));
+        QTest::keyClick(cv, Qt::Key_Right);
+        QCOMPARE(order("row"), QStringList({ "a", "c", "b" }));
+        QTest::keyClick(cv, Qt::Key_Right);                        // at the end already
+        QCOMPARE(order("row"), QStringList({ "a", "c", "b" }));
+        QTest::keyClick(cv, Qt::Key_Up);                           // across a row: nothing
+        QCOMPARE(order("row"), QStringList({ "a", "c", "b" }));
+        QTest::keyClick(cv, Qt::Key_Left);
+        QTest::keyClick(cv, Qt::Key_Left);
+        QCOMPARE(order("row"), QStringList({ "b", "a", "c" }));
+        QVERIFY(!byId("b")->has("x") && !byId("b")->has("y"));
+        // A column: Up and Down.
+        s.select(byId("p"));
+        QTest::keyClick(cv, Qt::Key_Right);
+        QCOMPARE(order("col"), QStringList({ "p", "q" }));
+        QTest::keyClick(cv, Qt::Key_Down);
+        QCOMPARE(order("col"), QStringList({ "q", "p" }));
+        // A grid: a cell at a time, kept inside the tracks that the grid names (2 rows, 3 columns).
+        s.select(byId("g"));
+        QTest::keyClick(cv, Qt::Key_Right);
+        QTest::keyClick(cv, Qt::Key_Down);
+        QCOMPARE(byId("g")->attr("col"), QString("1"));
+        QCOMPARE(byId("g")->attr("row"), QString("1"));
+        QTest::keyClick(cv, Qt::Key_Down);                         // the last row
+        QTest::keyClick(cv, Qt::Key_Right, Qt::ShiftModifier);
+        QTest::keyClick(cv, Qt::Key_Right);
+        QCOMPARE(byId("g")->attr("row"), QString("1"));
+        QCOMPARE(byId("g")->attr("col"), QString("2"));
+        QTest::keyClick(cv, Qt::Key_Left);
+        QTest::keyClick(cv, Qt::Key_Left);
+        QTest::keyClick(cv, Qt::Key_Left);
+        QCOMPARE(byId("g")->attr("col"), QString("0"));
+        // Ctrl and an arrow change the span.
+        QTest::keyClick(cv, Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(byId("g")->attr("col-span"), QString("2"));
+        QTest::keyClick(cv, Qt::Key_Left, Qt::ControlModifier);
+        QVERIFY(!byId("g")->has("col-span"));                      // 1 is the default, so the attribute goes
+    }
+
+    void ctrlArrowsResizeAFreeElement()
+    {
+        loadThreeFreeElements();
+        DesignCanvas *cv = m_win->m_canvas;
+        m_win->m_session.select(byId("a"));
+        QTest::keyClick(cv, Qt::Key_Right, Qt::ControlModifier);
+        QTest::keyClick(cv, Qt::Key_Down, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(byId("a")->attr("w"), QString("61"));
+        QCOMPARE(byId("a")->attr("h"), QString("40"));
+        QCOMPARE(byId("a")->attr("x"), QString("10"));
+        QTest::keyClick(cv, Qt::Key_Left, Qt::ControlModifier);
+        QCOMPARE(byId("a")->attr("w"), QString("60"));
+    }
+
+    void alignAndDistributeOnLayoutChildrenWriteTheContainer()
+    {
+        XmlResult parsed = XmlIO::parse("<mgui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button></row>"
+                                        "<column id='col' x='0' y='60' w='80' h='100'><label id='p'>P</label></column>"
+                                        "<grid id='grd' x='100' y='60' w='200' h='100' rows='40,40' cols='1fr,1fr'>"
+                                        "<button id='g' row='0' col='0'>G</button><button id='h' row='1' col='1' cell='bottom'>H</button></grid></mgui>");
+        QVERIFY(parsed.ok());
+        m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
+        auto &s = m_win->m_session;
+        s.select(byId("a"));
+        m_win->m_alignActions[2]->trigger();                       // right: along a row, so justify
+        QCOMPARE(byId("row")->attr("justify"), QString("end"));
+        m_win->m_alignActions[4]->trigger();                       // middle: across a row, so align
+        QCOMPARE(byId("row")->attr("align"), QString("center"));
+        m_win->m_distributeActions[0]->trigger();
+        QCOMPARE(byId("row")->attr("justify"), QString("between"));
+        QVERIFY(!byId("a")->has("x"));                              // the child is not touched
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("row")->attr("justify"), QString("end"));
+        s.select(byId("p"));
+        m_win->m_alignActions[0]->trigger();                       // left: across a column
+        QCOMPARE(byId("col")->attr("align"), QString("start"));
+        QVERIFY(!m_win->m_distributeActions[0]->isEnabled() && m_win->m_distributeActions[1]->isEnabled());
+        // A grid: each selected child gets its own cell value, and keeps the other axis.
+        s.setSelection({ byId("g"), byId("h") });
+        const int before = m_win->m_doc->undo()->index();
+        m_win->m_alignActions[2]->trigger();                       // right
+        QCOMPARE(byId("g")->attr("cell"), QString("right"));
+        QCOMPARE(byId("h")->attr("cell"), QString("bottom-right"));
+        QCOMPARE(m_win->m_doc->undo()->index() - before, 1);
+        QVERIFY(!m_win->m_distributeActions[0]->isEnabled() && !m_win->m_distributeActions[1]->isEnabled());
     }
 
     void resizingAChildOfARowChangesOnlyItsSize()

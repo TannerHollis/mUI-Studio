@@ -92,7 +92,34 @@ QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 
 // run moves as one, and a selected element at the end of the order stays. Nothing moves when nothing is selected.
 QList<std::pair<int, int>> zSteps(const QList<bool> &selected, int dir);
 
-// ---- what the Arrange commands can do for a selection
+
+// A row, column, or grid places its children, so Align and Distribute can't move them. They change the container instead.
+enum class LayoutKind { None, Row, Column, Grid };
+
+struct LayoutAvailable {
+    bool align = false;
+    bool distributeHorizontally = false;     // only along the main axis of a container: a row's width, or a column's height
+    bool distributeVertically = false;
+};
+LayoutAvailable layoutAvailable(LayoutKind kind);
+
+// What an Align command writes on the container, as an attribute and a value, or an empty attribute when it writes none.
+// A row lines its children up along it with `justify` (left, center, right) and across it with `align` (top, middle, bottom). A
+// column does the opposite. Either way, the setting is the container's, so it applies to all of its children.
+struct ContainerSetting {
+    QString attr, value;
+    bool isSet() const { return !attr.isEmpty(); }
+};
+ContainerSetting flexAlign(LayoutKind kind, AlignMode mode);
+// Distribute along the main axis spreads the children over the container, with the space between them: `justify="between"`.
+ContainerSetting flexDistribute(LayoutKind kind, Axis axis);
+
+// The `cell` value of a grid child after an Align command, from its value now. An axis that isn't named keeps what it had, and a
+// fill becomes a center on the other axis, because a cell that is not a fill uses the child's own size.
+QString gridCell(const QString &current, AlignMode mode);
+
+// ---- what the Arrange commands can do
+// ---- children of a row, column, or grid for a selection
 
 struct Available {
     bool align = false;         // one element aligns to its parent, and more align to each other

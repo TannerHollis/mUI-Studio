@@ -560,6 +560,8 @@ void DesignCanvas::endDrag(bool commit)
 
 void DesignCanvas::nudge(int dx, int dy)
 {
+    if (m_dirty) renderNow();                  // a key that repeats must start from the last step, not from an old frame
+    if (nudgeInLayout(dx, dy)) return;
     const QList<Node *> set = selectedElements(true);
     if (set.isEmpty()) return;
     Document *doc = m_session->doc();
@@ -568,6 +570,64 @@ void DesignCanvas::nudge(int dx, int dy)
         int x, y;
         if (!numericRel(n, x, y)) continue;
         Edit::setAttrs(doc, n, { { "x", QString::number(x + dx) }, { "y", QString::number(y + dy) } }, tr("Move %1").arg(n->tag));
+    }
+    if (set.size() > 1) doc->undo()->endMacro();
+}
+
+// The arrows on children of a row, column, or grid. A row's children move along it with Left and Right, and a column's with Up and
+// Down: one place in the order. A grid's children move one cell. Returns true if the selection is such children, even when nothing
+// moves, so that the arrows never write x and y that the layout would ignore.
+bool DesignCanvas::nudgeInLayout(int dx, int dy)
+{
+    const QList<Node *> set = selectedElements(false);
+    if (set.isEmpty()) return false;
+    bool anyPlaced = false, anyFree = false;
+    for (Node *n : set) (n->parent && Schema::placesChildren(n->parent->tag) ? anyPlaced : anyFree) = true;
+    if (!anyPlaced || anyFree) return false;                  // free elements in the set: the arrows move those
+    Document *doc = m_session->doc();
+    const int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+    QList<Node *> flex;
+    bool gridMacro = false;
+    for (Node *n : set) {
+        if (!n->parent || !Schema::placesChildren(n->parent->tag)) continue;
+        const QString tag = n->parent->tag;
+        if (tag == QLatin1String("row")) { if (sx) flex << n; }
+        else if (tag == QLatin1String("column")) { if (sy) flex << n; }
+        else if (tag == QLatin1String("grid")) {
+            auto track = [](const Node *g, const char *attr) { const QString v = g->attr(attr); return v.isEmpty() ? 0 : int(v.split(',').size()); };
+            const int rows = track(n->parent, "rows"), cols = track(n->parent, "cols");       // 0 when the grid doesn't say
+            const int row = std::clamp(n->attr("row").toInt() + sy, 0, rows > 0 ? rows - 1 : 255);
+            const int col = std::clamp(n->attr("col").toInt() + sx, 0, cols > 0 ? cols - 1 : 255);
+            if (row == n->attr("row").toInt() && col == n->attr("col").toInt() && n->has("row") && n->has("col")) continue;
+            if (!gridMacro) { doc->undo()->beginMacro(tr("Move in the grid")); gridMacro = true; }
+            Edit::setAttrs(doc, n, { { "row", QString::number(row) }, { "col", QString::number(col) } }, tr("Move in the grid"));
+        }
+    }
+    if (gridMacro) doc->undo()->endMacro();
+    if (!flex.isEmpty()) Edit::restackStep(doc, flex, (sx + sy) > 0 ? 1 : -1);
+    return true;
+}
+
+// Ctrl and the arrows change the size by 1, or 10 with Shift: Right and Down grow it, and Left and Up shrink it. For a child of a
+// grid they change how many cells it spans instead.
+void DesignCanvas::resizeBy(int dx, int dy)
+{
+    if (m_dirty) renderNow();
+    const QList<Node *> set = selectedElements(false);
+    if (set.isEmpty()) return;
+    Document *doc = m_session->doc();
+    if (set.size() > 1) doc->undo()->beginMacro(tr("Resize %1 elements").arg(set.size()));
+    for (Node *n : set) {
+        if (n->parent && n->parent->tag == QLatin1String("grid")) {
+            const int cs = std::clamp((n->has("col-span") ? n->attr("col-span").toInt() : 1) + ((dx > 0) - (dx < 0)), 1, 255);
+            const int rs = std::clamp((n->has("row-span") ? n->attr("row-span").toInt() : 1) + ((dy > 0) - (dy < 0)), 1, 255);
+            Edit::setAttrs(doc, n, { { "col-span", cs == 1 ? std::optional<QString>() : QString::number(cs) }, { "row-span", rs == 1 ? std::optional<QString>() : QString::number(rs) } }, tr("Change span"));
+            continue;
+        }
+        const QRect r = rectOf(n);
+        if (!r.isValid()) continue;
+        Edit::setAttrs(doc, n, { { "w", QString::number(std::max(1, r.width() + dx)) }, { "h", QString::number(std::max(1, r.height() + dy)) } },
+                       tr("Resize %1").arg(n->tag));
     }
     if (set.size() > 1) doc->undo()->endMacro();
 }
@@ -1000,11 +1060,12 @@ void DesignCanvas::leaveEvent(QEvent *)
 void DesignCanvas::keyPressEvent(QKeyEvent *e)
 {
     const int step = e->modifiers() & Qt::ShiftModifier ? 10 : 1;
+    const bool resize = e->modifiers() & Qt::ControlModifier;
     switch (e->key()) {
-    case Qt::Key_Left: nudge(-step, 0); break;
-    case Qt::Key_Right: nudge(step, 0); break;
-    case Qt::Key_Up: nudge(0, -step); break;
-    case Qt::Key_Down: nudge(0, step); break;
+    case Qt::Key_Left: resize ? resizeBy(-step, 0) : nudge(-step, 0); break;
+    case Qt::Key_Right: resize ? resizeBy(step, 0) : nudge(step, 0); break;
+    case Qt::Key_Up: resize ? resizeBy(0, -step) : nudge(0, -step); break;
+    case Qt::Key_Down: resize ? resizeBy(0, step) : nudge(0, step); break;
     case Qt::Key_Escape:
         if (m_gd.active) {
             endGuideDrag(false);

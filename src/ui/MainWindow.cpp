@@ -662,9 +662,67 @@ void MainWindow::updateStatus()
 void MainWindow::updateArrangeActions()
 {
     const Arrange::Available av = Arrange::available(int(m_canvas->arrangeSet(true).size()), int(m_canvas->arrangeSet(false).size()));
-    for (QAction *a : m_alignActions) a->setEnabled(av.align);
-    for (QAction *a : m_distributeActions) a->setEnabled(av.distribute);
+    const Arrange::LayoutAvailable lay = Arrange::layoutAvailable(layoutKindOfSelection());
+    const bool layoutOnly = m_canvas->arrangeSet(true).isEmpty();
+    for (QAction *a : m_alignActions) a->setEnabled(av.align || (layoutOnly && lay.align));
+    m_distributeActions[0]->setEnabled(av.distribute || (layoutOnly && lay.distributeHorizontally));
+    m_distributeActions[1]->setEnabled(av.distribute || (layoutOnly && lay.distributeVertically));
     for (QAction *a : m_sizeActions) a->setEnabled(av.sameSize);
+}
+
+// The kind of container that every selected element is a child of, or None if they are free, or in different places.
+Arrange::LayoutKind MainWindow::layoutKindOfSelection() const
+{
+    Node *container = layoutContainerOfSelection();
+    if (!container) return Arrange::LayoutKind::None;
+    return container->tag == "row" ? Arrange::LayoutKind::Row : container->tag == "column" ? Arrange::LayoutKind::Column : Arrange::LayoutKind::Grid;
+}
+
+Node *MainWindow::layoutContainerOfSelection() const
+{
+    Node *container = nullptr;
+    const QList<Node *> set = m_canvas->arrangeSet(false);
+    if (set.isEmpty()) return nullptr;
+    for (Node *n : set) {
+        if (!n->parent || !Schema::placesChildren(n->parent->tag)) return nullptr;
+        if (container && container != n->parent) return nullptr;
+        container = n->parent;
+    }
+    return container;
+}
+
+// Writes what an Align or Distribute command means for children of a row, column, or grid. Returns false if it means nothing there.
+bool MainWindow::arrangeInLayout(QAction *action)
+{
+    Node *container = layoutContainerOfSelection();
+    if (!container) return false;
+    const Arrange::LayoutKind kind = layoutKindOfSelection();
+    const int index = int(m_alignActions.indexOf(action));
+    if (index >= 0) {
+        static const Arrange::AlignMode modes[] = { Arrange::AlignMode::Left, Arrange::AlignMode::HCenter, Arrange::AlignMode::Right,
+                                                    Arrange::AlignMode::Top, Arrange::AlignMode::VCenter, Arrange::AlignMode::Bottom };
+        const Arrange::AlignMode mode = modes[index];
+        const QString text = action->text().remove('&');
+        if (kind == Arrange::LayoutKind::Grid) {
+            const QList<Node *> set = m_canvas->arrangeSet(false);
+            m_doc->undo()->beginMacro(text);
+            for (Node *n : set) Edit::setAttr(m_doc, n, "cell", Arrange::gridCell(n->attr("cell"), mode), text);
+            m_doc->undo()->endMacro();
+            return true;
+        }
+        const Arrange::ContainerSetting s = Arrange::flexAlign(kind, mode);
+        if (!s.isSet()) return false;
+        Edit::setAttr(m_doc, container, s.attr, s.value, text);
+        return true;
+    }
+    const int d = int(m_distributeActions.indexOf(action));
+    if (d >= 0) {
+        const Arrange::ContainerSetting s = Arrange::flexDistribute(kind, d == 0 ? Arrange::Axis::Horizontal : Arrange::Axis::Vertical);
+        if (!s.isSet()) return false;
+        Edit::setAttr(m_doc, container, s.attr, s.value, action->text().remove('&'));
+        return true;
+    }
+    return false;
 }
 
 QAction *MainWindow::makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
@@ -673,9 +731,12 @@ QAction *MainWindow::makeArrange(const QString &text, const char *icon, const QK
     auto *a = new QAction(text, this);
     a->setShortcut(key);
     a->setProperty("iconName", QString::fromLatin1(icon));
+    a->setProperty("arrangeKey", key.toString());
     a->setToolTip(QStringLiteral("%1 (%2)\n%3").arg(QString(text).remove('&'), key.toString(QKeySequence::NativeText), tip));
     a->setEnabled(false);
     connect(a, &QAction::triggered, this, [this, a, fn, freeOnly] {
+        // Children of a row, column, or grid: the container takes the setting.
+        if (m_canvas->arrangeSet(true).isEmpty() && arrangeInLayout(a)) return;
         arrangeSelection(a->text().remove('&'), freeOnly, true, fn);
     });
     return a;
@@ -998,30 +1059,7 @@ void MainWindow::restackStep(int direction)
 {
     QList<Node *> set = m_session.selection();
     set.removeAll(m_doc->root());
-    if (set.isEmpty()) return;
-    // Each parent on its own: its element children in drawing order, with a flag for the selected ones.
-    QList<Node *> parents;
-    for (Node *n : set)
-        if (n->parent && !parents.contains(n->parent)) parents << n->parent;
-    bool any = false;
-    for (Node *parent : parents) {
-        QList<Node *> kids;
-        QList<bool> flags;
-        for (Node *k : parent->children)
-            if (k->isElement()) { kids << k; flags << set.contains(k); }
-        if (!Arrange::zSteps(flags, direction).isEmpty()) any = true;
-    }
-    if (!any) return;
-    m_doc->undo()->beginMacro(direction > 0 ? tr("Bring forward") : tr("Send backward"));
-    for (Node *parent : parents) {
-        QList<Node *> kids;
-        QList<bool> flags;
-        for (Node *k : parent->children)
-            if (k->isElement()) { kids << k; flags << set.contains(k); }
-        for (const auto &step : Arrange::zSteps(flags, direction))
-            Edit::move(m_doc, kids[step.first], parent, parent->children.indexOf(kids[step.second]));
-    }
-    m_doc->undo()->endMacro();
+    Edit::restackStep(m_doc, set, direction);
 }
 
 

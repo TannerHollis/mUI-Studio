@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QLabel>
 #include <QMainWindow>
+#include "core/Arrange.h"
 #include <QTabBar>
 #include <QUndoGroup>
 
@@ -98,6 +99,9 @@ private:
     void arrangeSelection(const QString &text, bool freeOnly, bool toParent,
                           const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn);
     void updateArrangeActions();
+    Arrange::LayoutKind layoutKindOfSelection() const;
+    Node *layoutContainerOfSelection() const;
+    bool arrangeInLayout(QAction *action);
     QAction *makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
                          const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly);
     void showDeviceDialog();

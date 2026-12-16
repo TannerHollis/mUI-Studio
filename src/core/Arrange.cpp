@@ -247,6 +247,44 @@ QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference)
     return out;
 }
 
+QRect centerIn(const QRect &rect, const QRect &parent, bool horizontally, bool vertically)
+{
+    QRect out = rect;
+    if (horizontally) out.moveLeft(parent.left() + floorDiv(parent.width() - rect.width(), 2));
+    if (vertically) out.moveTop(parent.top() + floorDiv(parent.height() - rect.height(), 2));
+    return out;
+}
+
+QRect fillParent(const QRect &rect, const QRect &parent, FillMode mode)
+{
+    QRect out = rect;
+    if (mode != FillMode::Height) { out.moveLeft(parent.left()); out.setWidth(parent.width()); }
+    if (mode != FillMode::Width) { out.moveTop(parent.top()); out.setHeight(parent.height()); }
+    return out;
+}
+
+QList<QRect> setGaps(const QList<QRect> &rects, Axis axis, int gap)
+{
+    if (rects.size() < 2) return rects;
+    const bool h = axis == Axis::Horizontal;
+    QList<int> order;
+    for (int i = 0; i < rects.size(); ++i) order << i;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return h ? rects[a].left() < rects[b].left() : rects[a].top() < rects[b].top(); });
+    QList<QRect> out = rects;
+    int next = (h ? rects[order[0]].left() : rects[order[0]].top()) + (h ? rects[order[0]].width() : rects[order[0]].height()) + gap;
+    for (int k = 1; k < order.size(); ++k) {
+        QRect &r = out[order[k]];
+        if (h) { r.moveLeft(next); next += r.width() + gap; }
+        else { r.moveTop(next); next += r.height() + gap; }
+    }
+    return out;
+}
+
+QPoint stepOffset(int k, int dx, int dy)
+{
+    return QPoint(k * dx, k * dy);
+}
+
 QList<Gap> gaps(const QRect &rect, const QList<QRect> &others, const QRect &parent)
 {
     QList<Gap> out;

@@ -394,6 +394,35 @@ private slots:
         QCOMPARE(r.rect.x() + r.rect.width(), 110);
     }
 
+    void theParentToolsPlaceAnElementInItsParent()
+    {
+        using namespace Arrange;
+        const QRect parent(10, 20, 100, 60);
+        // Center: the extra pixel of an odd size goes after the element, as with Align.
+        QCOMPARE(centerIn(QRect(0, 0, 30, 20), parent, true, true), QRect(45, 40, 30, 20));
+        QCOMPARE(centerIn(QRect(0, 0, 31, 21), parent, true, true), QRect(44, 39, 31, 21));
+        QCOMPARE(centerIn(QRect(5, 7, 30, 20), parent, true, false), QRect(45, 7, 30, 20));        // one axis keeps the other
+        QCOMPARE(centerIn(QRect(0, 0, 130, 20), parent, true, false).left(), -5);                   // wider than the parent: it hangs out evenly
+        QCOMPARE(fillParent(QRect(3, 4, 30, 20), parent, FillMode::Width), QRect(10, 4, 100, 20));
+        QCOMPARE(fillParent(QRect(3, 4, 30, 20), parent, FillMode::Height), QRect(3, 20, 30, 60));
+        QCOMPARE(fillParent(QRect(3, 4, 30, 20), parent, FillMode::Both), parent);
+    }
+
+    void aGapIsSetBetweenElementsInTheirOrderAlongTheAxis()
+    {
+        using namespace Arrange;
+        // c is first along the axis, so it stays, and the others follow it in the order that they have.
+        const QList<QRect> in = { QRect(100, 5, 20, 10), QRect(60, 8, 30, 10), QRect(0, 0, 10, 10) };
+        const QList<QRect> out = setGaps(in, Axis::Horizontal, 4);
+        QCOMPARE(out[2], QRect(0, 0, 10, 10));
+        QCOMPARE(out[1], QRect(14, 8, 30, 10));
+        QCOMPARE(out[0], QRect(48, 5, 20, 10));                // y never changes
+        QCOMPARE(setGaps(in, Axis::Horizontal, -2)[1].left(), 8);          // a gap below 0 overlaps
+        QCOMPARE(setGaps({ QRect(1, 2, 3, 4) }, Axis::Vertical, 5), QList<QRect>({ QRect(1, 2, 3, 4) }));
+        QCOMPARE(setGaps(in, Axis::Vertical, 0)[0].top(), 10);
+        QCOMPARE(stepOffset(3, 16, -4), QPoint(48, -12));
+    }
+
     void theArrangeCommandsNeedEnoughElements()
     {
         auto a = [](int free, int total) { return Arrange::available(free, total); };

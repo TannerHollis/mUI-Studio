@@ -153,6 +153,8 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m.addMenu(tr("Align"))->addActions(m_alignActions);
         m.addMenu(tr("Distribute"))->addActions(m_distributeActions);
         m.addMenu(tr("Make Same Size"))->addActions(m_sizeActions);
+        m.addMenu(tr("In Parent"))->addActions(m_parentActions);
+        m.addAction(aStepRepeat);
         m.exec(g);
     });
     connect(&m_undoGroup, &QUndoGroup::canUndoChanged, this, [this] { updateStatus(); });
@@ -317,6 +319,57 @@ void MainWindow::createActions()
                     [](const QList<QRect> &r, const QRect &) { return sameSize(r, SizeMode::Both, 0); }, false),
     };
 
+    // The tools that use the parent. They write numbers, and an element in a row, column, or grid is left alone because its container
+    // places it.
+    m_parentActions = {
+        makeParent(tr("&Center in Parent"), "center-parent", ctrlAlt(Qt::Key_C), tr("Put each selected element in the middle of its parent, across and down."),
+                   [](const QRect &r, const QRect &p) { return centerIn(r, p, true, true); }),
+        makeParent(tr("Fill &Width"), "fill-w", ctrlAlt(Qt::Key_I), tr("Give each selected element the left edge and the width of its parent."),
+                   [](const QRect &r, const QRect &p) { return fillParent(r, p, FillMode::Width); }),
+        makeParent(tr("Fill &Height"), "fill-h", ctrlAlt(Qt::Key_J), tr("Give each selected element the top edge and the height of its parent."),
+                   [](const QRect &r, const QRect &p) { return fillParent(r, p, FillMode::Height); }),
+        makeParent(tr("&Fill Parent"), "fill", ctrlAlt(Qt::Key_F), tr("Give each selected element the rectangle of its parent."),
+                   [](const QRect &r, const QRect &p) { return fillParent(r, p, FillMode::Both); }),
+    };
+    m_gapActions = {
+        new QAction(tr("Set Gap &Between (Horizontally)…"), this),
+        new QAction(tr("Set Gap Between (&Vertically)…"), this),
+    };
+    m_gapActions[0]->setToolTip(tr("Space three or more elements, or two, in a row with the gap that you type. The first stays, and the rest move after it."));
+    m_gapActions[1]->setToolTip(tr("Space two or more elements in a column with the gap that you type. The first stays, and the rest move below it."));
+    for (int i = 0; i < 2; ++i) {
+        m_gapActions[i]->setEnabled(false);
+        connect(m_gapActions[i], &QAction::triggered, this, [this, i] {
+            bool ok = false;
+            const int gap = QInputDialog::getInt(this, tr("Set Gap"), tr("Pixels between the elements:"), 8, -1000, 1000, 1, &ok);
+            if (ok) setGapOfSelection(i == 0 ? Arrange::Axis::Horizontal : Arrange::Axis::Vertical, gap);
+        });
+    }
+    aStepRepeat = new QAction(tr("&Step and Repeat…"), this);
+    aStepRepeat->setShortcut(ctrlAlt(Qt::Key_D));
+    aStepRepeat->setToolTip(tr("Step and Repeat (%1)\nCopy the selection a number of times, each copy a step further than the one before.").arg(aStepRepeat->shortcut().toString(QKeySequence::NativeText)));
+    aStepRepeat->setEnabled(false);
+    connect(aStepRepeat, &QAction::triggered, this, [this] {
+        QDialog d(this);
+        d.setWindowTitle(tr("Step and Repeat"));
+        auto *form = new QFormLayout(&d);
+        auto spin = [&](int v, int lo, int hi) { auto *s = new QSpinBox; s->setRange(lo, hi); s->setValue(v); return s; };
+        QSpinBox *count = spin(3, 1, 99), *dx = spin(m_lastStepDx, -4096, 4096), *dy = spin(m_lastStepDy, -4096, 4096);
+        dx->setSuffix(tr(" px"));
+        dy->setSuffix(tr(" px"));
+        form->addRow(tr("Copies:"), count);
+        form->addRow(tr("Step across:"), dx);
+        form->addRow(tr("Step down:"), dy);
+        auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        form->addRow(box);
+        connect(box, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+        connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+        if (d.exec() != QDialog::Accepted) return;
+        m_lastStepDx = dx->value();
+        m_lastStepDy = dy->value();
+        stepAndRepeat(count->value(), dx->value(), dy->value());
+    });
+
     aZoomIn = act(tr("Zoom &In"), QKeySequence(Qt::CTRL | Qt::Key_Equal));
     aZoomOut = act(tr("Zoom &Out"), QKeySequence(Qt::CTRL | Qt::Key_Minus));
     aZoom100 = act(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_0));
@@ -394,12 +447,17 @@ void MainWindow::createMenus()
     edit->addActions({ aFront, aBack });
 
     QMenu *arrange = menuBar()->addMenu(tr("&Arrange"));
+    arrange->setObjectName("arrangeMenu");
     QMenu *alignMenu = arrange->addMenu(tr("&Align"));
     alignMenu->addActions(m_alignActions);
     QMenu *distMenu = arrange->addMenu(tr("&Distribute"));
     distMenu->addActions(m_distributeActions);
     QMenu *sizeMenu = arrange->addMenu(tr("Make Same &Size"));
     sizeMenu->addActions(m_sizeActions);
+    QMenu *parentMenu = arrange->addMenu(tr("In &Parent"));
+    parentMenu->addActions(m_parentActions);
+    arrange->addActions(m_gapActions);
+    arrange->addAction(aStepRepeat);
     arrange->addSeparator();
     arrange->addActions({ aForward, aBackward, aFront, aBack });
 
@@ -619,7 +677,7 @@ void MainWindow::refreshIcons()
     aFit->setIcon(Icons::get("fit"));
     aDevice->setIcon(Icons::get("device"));
     aSnap->setIcon(Icons::get("snap"));
-    for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions) a->setIcon(Icons::get(a->property("iconName").toString()));
+    for (QAction *a : m_alignActions + m_distributeActions + m_sizeActions + m_parentActions) a->setIcon(Icons::get(a->property("iconName").toString()));
     m_toolbox->rebuild();
     m_outline->rebuild();
     m_scroll->setStyleSheet(QStringLiteral("QScrollArea { background: %1; }").arg(Theme::colors().workspace.name()));
@@ -679,6 +737,10 @@ void MainWindow::updateArrangeActions()
     m_distributeActions[0]->setEnabled(av.distribute || (layoutOnly && lay.distributeHorizontally));
     m_distributeActions[1]->setEnabled(av.distribute || (layoutOnly && lay.distributeVertically));
     for (QAction *a : m_sizeActions) a->setEnabled(av.sameSize);
+    const int free = int(m_canvas->arrangeSet(true).size());
+    for (QAction *a : m_parentActions) a->setEnabled(free >= 1);
+    for (QAction *a : m_gapActions) a->setEnabled(free >= 2);
+    aStepRepeat->setEnabled(!m_canvas->arrangeSet(false).isEmpty());
 }
 
 // The kind of container that every selected element is a child of, or None if they are free, or in different places.
@@ -741,6 +803,18 @@ bool MainWindow::arrangeInLayout(QAction *action)
     return false;
 }
 
+QAction *MainWindow::makeParent(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
+                                const std::function<QRect(const QRect &, const QRect &)> &fn)
+{
+    auto *a = new QAction(text, this);
+    a->setShortcut(key);
+    a->setProperty("iconName", QString::fromLatin1(icon));
+    a->setToolTip(QStringLiteral("%1 (%2)\n%3").arg(QString(text).remove('&'), key.toString(QKeySequence::NativeText), tip));
+    a->setEnabled(false);
+    connect(a, &QAction::triggered, this, [this, a, fn] { arrangeInParent(a->text().remove('&'), fn); });
+    return a;
+}
+
 QAction *MainWindow::makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
                                  const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly)
 {
@@ -767,7 +841,11 @@ void MainWindow::arrangeSelection(const QString &text, bool freeOnly, bool toPar
     for (Node *n : set) before << m_canvas->rectOf(n);
     QRect to;
     if (toParent && set.size() == 1 && set[0]->parent) to = m_canvas->rectOf(set[0]->parent);
-    const QList<QRect> after = fn(before, to);
+    writeRects(text, set, before, fn(before, to));
+}
+
+void MainWindow::writeRects(const QString &text, const QList<Node *> &set, const QList<QRect> &before, const QList<QRect> &after)
+{
     int changed = 0;
     for (int i = 0; i < set.size(); ++i) if (after[i] != before[i]) ++changed;
     if (!changed) return;
@@ -788,6 +866,61 @@ void MainWindow::arrangeSelection(const QString &text, bool freeOnly, bool toPar
         if (!ch.isEmpty()) Edit::setAttrs(m_doc, n, ch, text);
     }
     if (changed > 1) m_doc->undo()->endMacro();
+}
+
+
+void MainWindow::arrangeInParent(const QString &text, const std::function<QRect(const QRect &, const QRect &)> &fn)
+{
+    const QList<Node *> set = m_canvas->arrangeSet(true);
+    QList<Node *> used;
+    QList<QRect> before, after;
+    for (Node *n : set) {
+        if (!n->parent) continue;
+        used << n;
+        before << m_canvas->rectOf(n);
+        after << fn(before.last(), m_canvas->rectOf(n->parent));
+    }
+    writeRects(text, used, before, after);
+}
+
+void MainWindow::setGapOfSelection(Arrange::Axis axis, int gap)
+{
+    const QList<Node *> set = m_canvas->arrangeSet(true);
+    if (set.size() < 2) return;
+    QList<QRect> before;
+    for (Node *n : set) before << m_canvas->rectOf(n);
+    writeRects(tr("Set gap"), set, before, Arrange::setGaps(before, axis, gap));
+}
+
+void MainWindow::stepAndRepeat(int count, int dx, int dy)
+{
+    QList<Node *> set = m_session.selection();
+    set.removeAll(m_doc->root());
+    if (set.isEmpty() || count < 1) return;
+    QList<Node *> copies, previous = set;
+    m_doc->undo()->beginMacro(tr("Step and repeat"));
+    for (int k = 1; k <= count; ++k) {
+        const QPoint off = Arrange::stepOffset(k, dx, dy);
+        // Each step copies the step before it, so the copies come one after the other in the file and the last is on top.
+        QList<Node *> step;
+        for (int i = 0; i < set.size(); ++i) {
+            Node *n = set[i];
+            Node *c = Edit::duplicate(m_doc, previous[i]);
+            if (!c) { step << previous[i]; continue; }
+            // A copy starts from the position of the original, because duplicate() moves it by 8. A container places its own children.
+            if (!(n->parent && Schema::placesChildren(n->parent->tag))) {
+                bool okx = false, oky = false;
+                const int x = n->attr("x").toInt(&okx), y = n->attr("y").toInt(&oky);
+                if (okx) Edit::setAttr(m_doc, c, "x", QString::number(x + off.x()), {});
+                if (oky) Edit::setAttr(m_doc, c, "y", QString::number(y + off.y()), {});
+            }
+            step << c;
+            copies << c;
+        }
+        previous = step;
+    }
+    m_doc->undo()->endMacro();
+    m_session.setSelection(copies);
 }
 
 

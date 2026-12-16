@@ -1085,6 +1085,76 @@ private slots:
             if (!all.contains(other) && !other->shortcut().isEmpty()) QVERIFY2(!keys.contains(other->shortcut()), qPrintable(other->text()));
     }
 
+    void theParentToolsWriteNumbersAsOneUndoStep()
+    {
+        loadForProperties("<mgui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"
+                          "<button id='c' x='50' y='60' w='30' h='20'>C</button></panel></mgui>");
+        auto &s = m_win->m_session;
+        m_win->m_canvas->renderNow();
+        s.setSelection({ byId("b"), byId("c") });
+        QVERIFY(m_win->m_parentActions[0]->isEnabled());
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->m_parentActions[0]->trigger();                  // center in parent
+        QCOMPARE(byId("b")->attr("x"), QString("80"));
+        QCOMPARE(byId("b")->attr("y"), QString("40"));
+        QCOMPARE(byId("c")->attr("x"), QString("85"));
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("b")->attr("x"), QString("3"));
+        m_win->m_parentActions[1]->trigger();                  // fill width
+        QCOMPARE(byId("b")->attr("x"), QString("0"));
+        QCOMPARE(byId("b")->attr("w"), QString("200"));
+        QCOMPARE(byId("b")->attr("h"), QString("20"));         // the height stays
+        m_win->m_parentActions[3]->trigger();                  // fill parent
+        QCOMPARE(byId("c")->attr("h"), QString("100"));
+        QCOMPARE(byId("c")->attr("y"), QString("0"));
+        // The commands wait for a free element.
+        s.select(m_win->m_doc->root());
+        QVERIFY(!m_win->m_parentActions[0]->isEnabled());
+        s.select(byId("b"));
+        QVERIFY(m_win->m_parentActions[0]->isEnabled());
+    }
+
+    void aGapBetweenElementsIsSetInTheOrderTheyHave()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.select(byId("a"));
+        QVERIFY(!m_win->m_gapActions[0]->isEnabled());          // needs two
+        s.setSelection({ byId("a"), byId("b"), byId("c") });
+        QVERIFY(m_win->m_gapActions[0]->isEnabled());
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->setGapOfSelection(Arrange::Axis::Horizontal, 5);
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        int prevEnd = -1000;
+        QList<Node *> order = { byId("a"), byId("b"), byId("c") };
+        std::sort(order.begin(), order.end(), [](Node *p, Node *q) { return p->attr("x").toInt() < q->attr("x").toInt(); });
+        for (int k = 0; k < order.size(); ++k) {
+            if (k) QCOMPARE(order[k]->attr("x").toInt() - prevEnd, 5);
+            prevEnd = order[k]->attr("x").toInt() + order[k]->attr("w").toInt();
+        }
+    }
+
+    void stepAndRepeatMakesCopiesStepByStep()
+    {
+        loadForProperties("<mgui><button id='b1' x='10' y='20' w='30' h='10'>B</button><label id='l' x='0' y='0'>L</label></mgui>");
+        auto &s = m_win->m_session;
+        s.select(byId("b1"));
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->stepAndRepeat(3, 40, 5);
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        QCOMPARE(m_win->m_doc->root()->children.size(), 5);                // the original, three copies, and the label
+        QStringList xs, ys;
+        for (int k = 0; k < 4; ++k) { xs << m_win->m_doc->root()->children[k]->attr("x"); ys << m_win->m_doc->root()->children[k]->attr("y"); }
+        QCOMPARE(xs, QStringList({ "10", "50", "90", "130" }));           // in the order of the steps, the last on top
+        QCOMPARE(ys, QStringList({ "20", "25", "30", "35" }));
+        QCOMPARE(s.selection().size(), 3);                                // the copies are selected
+        QVERIFY(!s.selection().contains(byId("b1")));
+        QCOMPARE(m_win->m_doc->root()->children[2]->attr("id"), QString("b3"));
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(m_win->m_doc->root()->children.size(), 2);
+    }
+
     void alignAndSameSizeWriteTheAttributesAsOneUndoStep()
     {
         loadThreeFreeElements();

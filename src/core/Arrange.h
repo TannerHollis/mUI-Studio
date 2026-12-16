@@ -84,6 +84,25 @@ enum class SizeMode { Width, Height, Both };
 // Gives every rectangle the width, the height, or both of the one at `reference`. Positions (the top left) stay.
 QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 0);
 
+// ---- tools that use the parent
+
+enum class FillMode { Width, Height, Both };
+
+// Puts `rect` in the middle of `parent` on one axis or on both, and keeps its size. A size that doesn't divide leaves the extra pixel
+// after it, so the rectangle sits half a pixel before the middle (the same rounding as Align).
+QRect centerIn(const QRect &rect, const QRect &parent, bool horizontally, bool vertically);
+
+// Gives `rect` the width, the height, or both of `parent`, and its left, its top, or both.
+QRect fillParent(const QRect &rect, const QRect &parent, FillMode mode);
+
+// Spaces a set one after another along an axis with `gap` pixels between each pair, in the order that they have now along it. The first
+// stays where it is, and the others move along the axis only. Sizes never change, and the result is in the order of the input. Fewer
+// than two come back unchanged. A gap below 0 is the overlap of that many pixels.
+QList<QRect> setGaps(const QList<QRect> &rects, Axis axis, int gap);
+
+// The copies that step-and-repeat makes: the offset of copy `k` (1 to `count`) is `k` steps of (dx, dy).
+QPoint stepOffset(int k, int dx, int dy);
+
 // ---- the order that elements are drawn in
 
 // Moves the selected elements one place toward the front (`dir` is 1) or the back (-1) among their siblings. `selected` has a flag

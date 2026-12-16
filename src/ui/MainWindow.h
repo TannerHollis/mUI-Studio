@@ -112,16 +112,27 @@ private:
     void paste();
     void deleteSelected();
     void duplicateSelected();
+    // Spaces the selected free elements one after another with this gap between each pair, along the axis. One undo step.
+    void setGapOfSelection(Arrange::Axis axis, int gap);
+    // Copies the selection `count` times, each copy `dx` and `dy` further than the one before. One undo step. The copies are selected.
+    void stepAndRepeat(int count, int dx, int dy);
     void restack(bool toFront);
     void restackStep(int direction);                 // one place forward (1) or back (-1) among the siblings
     // Runs `fn` on the rectangles of the selection and writes back what changed, as one undo step. `freeOnly` leaves out the
     // children of a row, column, or grid. `toParent` aligns a single element to its parent.
     void arrangeSelection(const QString &text, bool freeOnly, bool toParent,
                           const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn);
+    // Each free element goes through `fn` with the rectangle of its own parent, so a selection in several parents works.
+    void arrangeInParent(const QString &text, const std::function<QRect(const QRect &, const QRect &)> &fn);
+    // Writes the rectangles in `after` for the elements in `set` that differ from `before`, as one undo step.
+    void writeRects(const QString &text, const QList<Node *> &set, const QList<QRect> &before, const QList<QRect> &after);
     void updateArrangeActions();
     Arrange::LayoutKind layoutKindOfSelection() const;
     Node *layoutContainerOfSelection() const;
     bool arrangeInLayout(QAction *action);
+    QAction *makeParent(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
+                        const std::function<QRect(const QRect &, const QRect &)> &fn);
+    int m_lastStepDx = 16, m_lastStepDy = 0;        // what the Step and Repeat box starts with
     QAction *makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
                          const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly);
     void showDeviceDialog();
@@ -181,7 +192,8 @@ private:
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
-    QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions;
+    QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions, m_parentActions, m_gapActions;
+    QAction *aStepRepeat = nullptr;
     QToolBar *m_arrangeBar = nullptr;
     QAction *aForward = nullptr, *aBackward = nullptr;
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;

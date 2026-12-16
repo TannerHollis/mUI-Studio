@@ -23,6 +23,7 @@ public:
 
 protected:
     void changeEvent(QEvent *e) override;
+    void applyTreeStyle();
     bool eventFilter(QObject *watched, QEvent *e) override;
 
 private:

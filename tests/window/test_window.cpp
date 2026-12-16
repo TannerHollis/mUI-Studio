@@ -1699,6 +1699,33 @@ private slots:
     }
 
     // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
+    void aRowIsOneStepInFromItsGroupHeader()
+    {
+        loadForProperties("<mgui><button id='b' x='5'>B</button></mgui>");
+        m_win->m_session.select(byId("b"));
+        auto *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QVERIFY(tree && tree->topLevelItemCount() > 1);
+        QTreeWidgetItem *header = tree->topLevelItem(0);
+        QVERIFY(header->childCount() > 0);
+        // The step is in logical pixels, so the screen's scale factor widens it: 12 at 100% is 24 device pixels at 200%.
+        const int step = tree->visualRect(tree->indexFromItem(header->child(0), 0)).left() - tree->visualRect(tree->indexFromItem(header, 0)).left();
+        QVERIFY2(step >= 12, qPrintable(QString::number(step)));
+        const qreal ratio = tree->devicePixelRatioF();
+        QVERIFY(step * ratio >= 12 * ratio);
+        // Bold labels are the ones that the file sets, and the tooltip says it. A label that isn't bold has no such line.
+        QTreeWidgetItem *set = nullptr, *unset = nullptr;
+        for (int g = 0; g < tree->topLevelItemCount(); ++g)
+            for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k) {
+                QTreeWidgetItem *it = tree->topLevelItem(g)->child(k);
+                if (it->text(0) == "Left") set = it;
+                if (it->text(0) == "Top") unset = it;
+            }
+        QVERIFY(set && unset);
+        QVERIFY(set->toolTip(0).contains("Set in the file"));
+        QVERIFY(!unset->toolTip(0).contains("Set in the file"));
+        QVERIFY(unset->toolTip(0).contains("Top"));                 // the hint is still there
+    }
+
     void fontAndImageAreFixedListsWithNone()
     {
         Resource f;

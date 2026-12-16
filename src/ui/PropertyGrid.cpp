@@ -28,6 +28,8 @@ namespace {
 const QString kTextRow = QStringLiteral("#text");
 constexpr int kMinRowHeight = 22;
 const char *const kCollapsedKey = "properties/collapsedGroups";
+constexpr int kRowIndent = 12;                // how far a row is in from its group header
+constexpr int kHintRole = Qt::UserRole + 1;   // the hint on a row's label, without the line that says it is set
 constexpr int kGroupName = Qt::UserRole;      // the group's name on its header item
 }
 
@@ -46,7 +48,9 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_tree->setObjectName("propertyTree");
     m_tree->setColumnCount(2);
     m_tree->setHeaderHidden(true);
-    m_tree->setIndentation(0);
+    // A group header sits at the left edge, and its rows are one step in from it. The step is in device-independent pixels, so it
+    // grows with the scale factor. The headers have no branch of their own: the chevron is in their text.
+    m_tree->setIndentation(kRowIndent);
     m_tree->setRootIsDecorated(false);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);      // only a group header can be the current item, and it shows the focus
     m_tree->setExpandsOnDoubleClick(false);                          // one click toggles a group, and two would toggle it back
@@ -58,7 +62,9 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_tree->setColumnWidth(0, 112);
     m_tree->setFocusPolicy(Qt::StrongFocus);
     // The theme pads every tree item. An editor fills its item, so the padding would cut the editor short.
-    m_tree->setStyleSheet("QTreeWidget::item { padding: 0; }");
+    // A selected group header is a quiet band, not the solid bar that a selected list row gets: you click a header to open it, and a
+    // loud bar reads as an error or as a choice that you made. The keyboard focus shows in the header's text.
+    applyTreeStyle();
     layout->addWidget(m_tree, 1);
 
     m_help = new QLabel(this);
@@ -99,7 +105,18 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
 void PropertyGrid::changeEvent(QEvent *e)
 {
     QWidget::changeEvent(e);
-    if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange) rebuild();
+    if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange) {
+        applyTreeStyle();
+        rebuild();
+    }
+}
+
+void PropertyGrid::applyTreeStyle()
+{
+    const auto &c = Theme::colors();
+    const QString css = QStringLiteral("QTreeWidget::item { padding: 0; } QTreeWidget::item:selected { background: %1; color: %2; }")
+                            .arg(c.hover.name(), c.text.name());
+    if (m_tree->styleSheet() != css) m_tree->setStyleSheet(css);
 }
 
 // The class names that the rules of the screen define.
@@ -233,8 +250,8 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         swatch->setFixedSize(20, 20);
         auto *edit = new QLineEdit;
         edit->setPlaceholderText(tr("(from style)"));
+        l->addWidget(edit, 1);       // the text starts where it does in the other editors, and the swatch is at the end
         l->addWidget(swatch);
-        l->addWidget(edit, 1);
         // Text that isn't a color stays in the box, with a red border and a hint, until you fix it or clear it.
         // The element keeps its last good value meanwhile.
         connect(edit, &QLineEdit::textEdited, this, [this, def, edit](const QString &t) {
@@ -369,6 +386,7 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
         if (def.type == PropType::Integer || def.type == PropType::Opacity)
             tip += QStringLiteral("<br>") + tr("Range %1 to %2.").arg(def.type == PropType::Opacity ? 0 : def.min).arg(def.type == PropType::Opacity ? 255 : def.max);
         if (!def.fallback.isEmpty()) tip += QStringLiteral("<br>") + tr("Default: %1.").arg(def.fallback.toHtmlEscaped());
+        row.item->setData(0, kHintRole, tip);
         row.item->setToolTip(0, tip);
         row.editor->setToolTip(tip);
     }
@@ -378,7 +396,11 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     }
     row.editor->ensurePolished();       // in the tree, where its style sheet applies, so the size hint is the real one
     row.editor->ensurePolished();
-    const int height = std::max({ kMinRowHeight, row.editor->sizeHint().height(), row.editor->minimumSizeHint().height() }) + l->contentsMargins().top() + l->contentsMargins().bottom();
+    for (QWidget *w : row.editor->findChildren<QWidget *>()) w->ensurePolished();      // a color's box is a child, and its hint counts too
+    int need = std::max({ kMinRowHeight, row.editor->sizeHint().height(), row.editor->minimumSizeHint().height() });
+    for (QWidget *w : row.editor->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))      // the box in a color
+        need = std::max({ need, w->sizeHint().height(), w->minimumSizeHint().height() });
+    const int height = need + l->contentsMargins().top() + l->contentsMargins().bottom();
     row.item->setSizeHint(0, QSize(0, height));
     row.item->setSizeHint(1, QSize(0, height));
     m_rows.append(row);
@@ -556,6 +578,9 @@ void PropertyGrid::refreshValues()
         QFont f = r.item->font(0);
         f.setBold(isSet(r.def));
         r.item->setFont(0, f);
+        // Bold means that the file sets the value. The tooltip on the label says so, because nothing else does.
+        const QString hint = r.item->data(0, kHintRole).toString();
+        r.item->setToolTip(0, isSet(r.def) ? QStringLiteral("<i>") + tr("Set in the file") + QStringLiteral("</i><br>") + hint : hint);
         r.item->setForeground(0, isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
     }
     for (int k = 0; k < m_tree->topLevelItemCount(); ++k) updateHeader(m_tree->topLevelItem(k));

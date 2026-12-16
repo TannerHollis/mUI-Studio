@@ -4,7 +4,9 @@
 
 #include <QLabel>
 #include <QSet>
+#include <QToolButton>
 #include <QTreeWidget>
+#include <QLineEdit>
 #include <QWidget>
 #include <functional>
 
@@ -31,6 +33,7 @@ private:
         PropDef def;
         QTreeWidgetItem *item = nullptr;
         QWidget *editor = nullptr;
+        QToolButton *reset = nullptr;       // takes the value out of the file, so the default applies again
         std::function<void()> refresh;      // reads the value from the node
     };
 
@@ -42,6 +45,9 @@ private:
     static QStringList collapsedGroups();
     static QList<QWidget *> focusParts(QWidget *editor);
     void refreshValues();
+    // Shows the rows whose label or attribute name has the text of the search box, and the groups that have such a row.
+    void applyFilter();
+    QString headerText(const Node *n) const;
     void write(const PropDef &def, const std::optional<QString> &value);
     void addRow(QTreeWidgetItem *category, const PropDef &def);
     QWidget *makeEditor(Row &row);
@@ -54,6 +60,7 @@ private:
 
     Session *m_session;
     QLabel *m_title;
+    QLineEdit *m_search;
     QLabel *m_help;
     QTreeWidget *m_tree;
     QList<Row> m_rows;

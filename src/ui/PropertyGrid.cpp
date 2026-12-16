@@ -113,6 +113,14 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     m_title->setStyleSheet("QLabel#propHelp { border-top: 0; border-bottom: 1px solid palette(mid); }");
     layout->addWidget(m_title);
 
+    m_search = new QLineEdit(this);
+    m_search->setObjectName("propertySearch");
+    m_search->setClearButtonEnabled(true);
+    m_search->setPlaceholderText(tr("Search properties"));
+    m_search->setToolTip(tr("Shows only the rows whose name has this text. The name in the file counts too, such as border-color."));
+    layout->addWidget(m_search);
+    connect(m_search, &QLineEdit::textChanged, this, [this] { applyFilter(); });
+
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName("propertyTree");
     m_tree->setColumnCount(2);
@@ -583,6 +591,22 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
     auto *l = new QHBoxLayout(cell);
     l->setContentsMargins(0, 1, 6, 1);
     l->addWidget(row.editor, 1);
+    // A value that the file sets has a button that takes it out, so the default applies again. The room stays when it is hidden, so the
+    // editors don't change width.
+    if (def.name != kTextRow && def.name != QLatin1String("id") && def.type != PropType::Tabs) {
+        row.reset = new QToolButton;
+        row.reset->setObjectName("propReset");
+        row.reset->setText(QStringLiteral("\u21BA"));
+        row.reset->setAutoRaise(true);
+        row.reset->setFocusPolicy(Qt::NoFocus);
+        row.reset->setToolTip(tr("Reset to the default: take %1 out of the file.").arg(def.label));
+        QSizePolicy sp = row.reset->sizePolicy();
+        sp.setRetainSizeWhenHidden(true);
+        row.reset->setSizePolicy(sp);
+        row.reset->hide();
+        connect(row.reset, &QToolButton::clicked, this, [this, def] { write(def, std::nullopt); });
+        l->addWidget(row.reset);
+    }
     // The row is as tall as its editor needs for the font and the style's padding. A fixed height cut the
     // bottom off the text boxes, and it did so more when the font was larger.
     row.editor->setContextMenuPolicy(Qt::DefaultContextMenu);
@@ -739,8 +763,7 @@ void PropertyGrid::rebuild()
     }
     const TagDef *tag = Schema::find(n->tag);
     const QString id = n->attr("id");
-    m_title->setText(QStringLiteral("<b>%1</b>  <span>%2</span>")
-                         .arg(id.isEmpty() ? n->tag : id.toHtmlEscaped(), tag ? tag->title : n->tag));
+    m_title->setText(headerText(n));
 
     QList<PropDef> props = Schema::propertiesFor(n->tag, n->parent ? n->parent->tag : QString());
     if (tag && tag->hasText) {
@@ -806,7 +829,39 @@ void PropertyGrid::rebuild()
         }
     }
     refreshValues();
+    applyFilter();
     showHelp(nullptr);
+}
+
+// The name of the element, and then its type. An element with no name shows its type once.
+QString PropertyGrid::headerText(const Node *n) const
+{
+    const TagDef *tag = Schema::find(n->tag);
+    const QString type = tag ? tag->title : n->tag, id = n->attr("id");
+    if (id.isEmpty()) return QStringLiteral("<b>%1</b>").arg(type.toHtmlEscaped());
+    return QStringLiteral("<b>%1</b>  <span>%2</span>").arg(id.toHtmlEscaped(), type.toHtmlEscaped());
+}
+
+void PropertyGrid::applyFilter()
+{
+    const QString q = m_search ? m_search->text().trimmed() : QString();
+    const bool was = m_updating;
+    m_updating = true;          // opening a group to show a match isn't a choice to keep
+    for (int k = 0; k < m_tree->topLevelItemCount(); ++k) {
+        QTreeWidgetItem *g = m_tree->topLevelItem(k);
+        if (g->data(0, kGroupName).toString() == QLatin1String("#also")) { g->setHidden(!q.isEmpty()); continue; }
+        int shown = 0;
+        for (const Row &r : std::as_const(m_rows)) {
+            if (r.item->parent() != g) continue;
+            const bool match = q.isEmpty() || r.def.label.contains(q, Qt::CaseInsensitive) || r.def.name.contains(q, Qt::CaseInsensitive);
+            r.item->setHidden(!match);
+            shown += match;
+        }
+        g->setHidden(!q.isEmpty() && shown == 0);
+        g->setExpanded(q.isEmpty() ? !m_collapsed.contains(g->data(0, kGroupName).toString()) : true);
+        updateHeader(g);
+    }
+    m_updating = was;
 }
 
 void PropertyGrid::refreshValues()
@@ -840,12 +895,11 @@ void PropertyGrid::refreshValues()
         mark("unset", !isSet(r.def));
         mark("warn", !note.isEmpty());
         r.item->setForeground(0, !note.isEmpty() ? Theme::colors().warning : isSet(r.def) ? Theme::colors().text : Theme::colors().textDim);
+        if (r.reset) r.reset->setVisible(isSet(r.def));
     }
     for (int k = 0; k < m_tree->topLevelItemCount(); ++k) updateHeader(m_tree->topLevelItem(k));
     if (Node *n = m_session->selected()) {
-        const QString id = n->attr("id");
-        const TagDef *tag = Schema::find(n->tag);
-        m_title->setText(QStringLiteral("<b>%1</b>  %2").arg(id.isEmpty() ? n->tag : id.toHtmlEscaped(), tag ? tag->title : n->tag));
+        m_title->setText(headerText(n));
     }
     m_updating = was;
 }

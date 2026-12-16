@@ -377,6 +377,7 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addActions({ aNewProject, aOpenProject });
     m_recentMenu = file->addMenu(tr("Open &Recent"));
+    m_recentMenu->setObjectName("recentMenu");
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
     rebuildRecentMenu();
     file->addAction(aSaveProject);

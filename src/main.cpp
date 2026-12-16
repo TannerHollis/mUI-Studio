@@ -1,5 +1,8 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QLineEdit>
+#include <QMenu>
+#include <QSettings>
 #include <QTimer>
 
 #include "ui/AppIcon.h"
@@ -35,6 +38,10 @@ int main(int argc, char **argv)
     parser.addOption(zoom);
     QCommandLineOption grid("grid", "Show the grid for this run, with this size in pixels. For pictures.", "size");
     parser.addOption(grid);
+    QCommandLineOption recent("recent", "Put these projects in the Open Recent menu, for a picture. It needs --grab, and it changes only the settings that a picture run uses.", "files");
+    parser.addOption(recent);
+    QCommandLineOption search("search", "Type this in the search box of the property panel. For pictures.", "text");
+    parser.addOption(search);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -47,6 +54,13 @@ int main(int argc, char **argv)
     parser.addOption(grab);
     parser.addOption(theme);
     parser.process(app);
+
+    // A picture run has settings of its own, so a picture never adds a project to your recent list or changes your layout.
+    if (parser.isSet(grab)) {
+        QApplication::setApplicationName("mgui Studio pictures");
+        QSettings().remove("recent");
+        if (parser.isSet(recent)) QSettings().setValue("recent/projects", parser.value(recent).split(','));
+    }
 
     Theme::Mode mode = Theme::load();
     if (parser.value(theme) == "dark") mode = Theme::Mode::Dark;
@@ -62,6 +76,8 @@ int main(int argc, char **argv)
     if (parser.isSet(project)) w.openProjectFile(parser.value(project));
     for (const QString &s : parser.values(screen)) w.openScreen(s);
     if (parser.isSet(select)) w.selectElement(parser.value(select));
+    if (parser.isSet(search))
+        if (auto *box = w.findChild<QLineEdit *>("propertySearch")) box->setText(parser.value(search));
     if (parser.isSet(collapse)) w.collapsePropertyGroups(parser.value(collapse).split(','));
     if (parser.isSet(drag)) {
         const QStringList d = parser.value(drag).split(',');
@@ -78,6 +94,11 @@ int main(int argc, char **argv)
         const QString path = parser.value(grab);
         QTimer::singleShot(900, &w, [&w, path, &app, &parser, &grabPane] {
             QWidget *pane = parser.isSet(grabPane) ? w.findChild<QWidget *>(parser.value(grabPane)) : nullptr;
+            if (auto *menu = qobject_cast<QMenu *>(pane)) {         // a menu has to be open to have a picture
+                menu->popup(w.mapToGlobal(QPoint(60, 40)));
+                QTimer::singleShot(400, &w, [menu, path, &app] { menu->grab().save(path); app.quit(); });
+                return;
+            }
             (pane ? pane : &w)->grab().save(path);
             app.quit();
         });

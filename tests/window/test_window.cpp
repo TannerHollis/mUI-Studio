@@ -2068,6 +2068,76 @@ private slots:
         QVERIFY(propertyEditor("Name")->property("warn").toBool());
     }
 
+    // The search box shows the rows whose label or attribute name has the text, and the groups that have one. It opens a group
+    // that you closed, only while you search, and it keeps what you chose.
+    void theSearchBoxFiltersTheRows()
+    {
+        loadForProperties("<mgui><button id='b' border-color='#ff0000'>B</button></mgui>");
+        m_win->m_session.select(byId("b"));
+        auto *search = m_win->findChild<QLineEdit *>("propertySearch");
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        QVERIFY(search && tree);
+        auto visibleRows = [&] {
+            QStringList l;
+            for (int g = 0; g < tree->topLevelItemCount(); ++g)
+                for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k)
+                    if (!tree->topLevelItem(g)->child(k)->isHidden() && !tree->topLevelItem(g)->isHidden()) l << tree->topLevelItem(g)->child(k)->text(0);
+            return l;
+        };
+        const QStringList all = visibleRows();
+        QVERIFY(all.size() > 10);
+        search->setText("color");                                  // the label "Text color", and the name border-color
+        QStringList some = visibleRows();
+        QVERIFY(some.contains("Text color") && some.contains("Border color") && !some.contains("Gap") && !some.contains("Left"));
+        search->setText("border-c");                                 // the name in the file
+        QCOMPARE(visibleRows(), QStringList({ "Border color" }));
+        int shownGroups = 0;
+        for (int g = 0; g < tree->topLevelItemCount(); ++g) shownGroups += !tree->topLevelItem(g)->isHidden();
+        QCOMPARE(shownGroups, 1);                                    // the other groups have nothing to show
+        search->setText("nothing like it");
+        QVERIFY(visibleRows().isEmpty());
+        // A selection of another element keeps the search.
+        m_win->m_session.select(nullptr);
+        m_win->m_session.select(byId("b"));
+        QVERIFY(visibleRows().isEmpty());
+        search->clear();
+        QCOMPARE(visibleRows(), all);
+    }
+
+    // A value that the file sets has a button that takes it out. The attribute leaves the file, and the button goes.
+    void aValueThatTheFileSetsCanBeReset()
+    {
+        loadForProperties("<mgui><button id='b' radius='6' x='10'>B</button><label id='l'>L</label></mgui>");
+        m_win->m_session.select(byId("b"));
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        auto resetOf = [&](const QString &label) -> QToolButton * {
+            QWidget *e = propertyEditor(label);
+            return e && e->parentWidget() ? e->parentWidget()->findChild<QToolButton *>("propReset") : nullptr;
+        };
+        QToolButton *r = resetOf("Corner radius");
+        QVERIFY(r);
+        QVERIFY(!r->isHidden());
+        QVERIFY(resetOf("Border width") && resetOf("Border width")->isHidden());          // not set: nothing to reset
+        QVERIFY(!resetOf("Name"));                                                       // the name has no default
+        r->click();
+        QVERIFY(!byId("b")->has("radius"));
+        QVERIFY(byId("b")->has("x"));                                                     // nothing else changed
+        QVERIFY(resetOf("Corner radius")->isHidden());
+        m_win->m_doc->undo()->undo();                                                     // one undo step
+        QCOMPARE(byId("b")->attr("radius"), QString("6"));
+        Q_UNUSED(tree);
+    }
+
+    // The name and the type show once for an element with no name.
+    void theHeaderNamesTheElementOnce()
+    {
+        loadForProperties("<mgui><button>B</button><label id='l'>L</label></mgui>");
+        auto *title = m_win->findChild<QLabel *>("propHelp");
+        QVERIFY(title);
+        m_win->m_session.select(m_win->m_doc->root()->children.first());
+        QCOMPARE(title->text().count("button", Qt::CaseInsensitive), 1);
+    }
+
     // The text of an element has room for lines.
     void theTextOfAnElementCanHaveLines()
     {
@@ -2373,6 +2443,7 @@ private slots:
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         auto focusable = [](QWidget *w) {
             if (qobject_cast<QComboBox *>(w->parentWidget())) return false;       // the combo box's own line edit
+            if (w->objectName() == "propReset") return false;                       // the mouse resets a value, and Tab skips the button
             return qobject_cast<QLineEdit *>(w) || qobject_cast<QSpinBox *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QCheckBox *>(w) ||
                    qobject_cast<QToolButton *>(w);
         };

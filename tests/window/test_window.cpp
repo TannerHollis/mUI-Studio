@@ -1,3 +1,4 @@
+#include <QClipboard>
 // Drives the real main window, with its tab bar and its dialogs, through the
 // things that a person does with several screens open.
 //
@@ -1083,6 +1084,60 @@ private slots:
         // None takes a shortcut that another command already has.
         for (QAction *other : m_win->findChildren<QAction *>())
             if (!all.contains(other) && !other->shortcut().isEmpty()) QVERIFY2(!keys.contains(other->shortcut()), qPrintable(other->text()));
+    }
+
+    // Cut, copy, duplicate, and paste work on the whole selection. A set goes to the clipboard in an `mgui` element, which is a
+    // document that the runtime reads. Each paste goes 8 pixels further than the one before, until the next copy.
+    void theClipboardCommandsTakeTheWholeSelection()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        const int all = int(m_win->m_doc->root()->children.size());
+        s.setSelection({ byId("b"), byId("a") });                   // selected in the other order: the document's order counts
+        m_win->copy(true);                                          // cut
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), all - 2);
+        const QString text = QApplication::clipboard()->text();
+        XmlResult parsed = XmlIO::parse(text);
+        QVERIFY(parsed.ok());
+        QCOMPARE(parsed.root->tag, QString("mgui"));
+        QCOMPARE(int(parsed.root->children.size()), 2);
+        QCOMPARE(parsed.root->children[0]->attr("id"), QString("a"));
+        // The text is a screen that the runtime reads, with both elements on it.
+        loadForProperties(text.toUtf8());
+        m_win->m_canvas->renderNow();
+        QVERIFY(m_win->m_canvas->problems().isEmpty());
+        QVERIFY(byId("a") && byId("b"));
+        loadThreeFreeElements();
+        s.setSelection({ byId("b"), byId("a") });
+        m_win->copy(true);
+        const int steps = m_win->m_doc->undo()->index();
+        m_win->paste();
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), all);
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);          // one undo step
+        QCOMPARE(s.selection().size(), 2);
+        QCOMPARE(byId("a")->attr("x"), QString("18"));              // 8 further than the original 10
+        QCOMPARE(byId("b")->attr("x"), QString("108"));
+        m_win->paste();                                              // a second paste: 16 further, and new names
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), all + 2);
+        QCOMPARE(s.selected()->attr("x").toInt() % 8, 2);
+        QStringList xs;
+        for (Node *n : s.selection()) xs << n->attr("x");
+        QCOMPARE(xs, QStringList({ "26", "116" }));
+        QVERIFY(s.selected()->attr("id") != "a");
+        // A new copy starts the count again.
+        s.select(byId("c"));
+        m_win->copy(false);
+        m_win->paste();
+        QCOMPARE(s.selected()->attr("x"), QString("18"));
+        // Duplicate takes the set too, and a child that is inside another selected element isn't copied twice.
+        s.setSelection({ byId("c"), byId("row"), byId("r1") });
+        const int before = int(m_win->m_doc->root()->children.size());
+        m_win->duplicateSelected();
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), before + 2);
+        QCOMPARE(s.selection().size(), 2);
+        QCOMPARE(int(byId("row")->children.size()), 2);             // the row's own children stay as they were
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), before);
     }
 
     void theParentToolsWriteNumbersAsOneUndoStep()

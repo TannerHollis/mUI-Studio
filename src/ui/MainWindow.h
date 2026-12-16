@@ -115,6 +115,10 @@ private:
     void paste();
     void deleteSelected();
     void duplicateSelected();
+    // The selected elements that the clipboard commands use: not the root, and not one that is inside another selected element. They
+    // are in the order of the document.
+    QList<Node *> selectionRoots() const;
+    int m_pasteCount = 0;       // pastes since the last copy: each one goes 8 pixels further
     // Spaces the selected free elements one after another with this gap between each pair, along the axis. One undo step.
     void setGapOfSelection(Arrange::Axis axis, int gap);
     // Copies the selection `count` times, each copy `dx` and `dy` further than the one before. One undo step. The copies are selected.

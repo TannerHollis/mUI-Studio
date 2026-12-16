@@ -1349,30 +1349,75 @@ void MainWindow::addElement(const QString &tag)
     if (e) m_session.select(e);
 }
 
+QList<Node *> MainWindow::selectionRoots() const
+{
+    QList<Node *> set = m_session.selection();
+    set.removeAll(m_doc->root());
+    QList<Node *> out;
+    for (Node *n : set) {
+        bool inside = false;
+        for (Node *o : set) inside = inside || (o != n && o->contains(n));
+        if (!inside) out << n;
+    }
+    // The order of the document, so that a paste keeps the order that the elements had.
+    QHash<const Node *, int> order;
+    std::function<void(const Node *)> walk = [&](const Node *k) { order.insert(k, order.size()); for (const Node *c : k->children) walk(c); };
+    walk(m_doc->root());
+    std::sort(out.begin(), out.end(), [&](Node *a, Node *b) { return order.value(a) < order.value(b); });
+    return out;
+}
+
+// One element is on the clipboard as itself. Several are in an `mgui` element, so that the text is a document that the runtime reads.
 void MainWindow::copy(bool cut)
 {
-    Node *n = m_session.selected();
-    if (!n || n == m_doc->root()) return;
-    QApplication::clipboard()->setText(XmlIO::writeFragment(n));
+    const QList<Node *> set = selectionRoots();
+    if (set.isEmpty()) return;
+    QString text;
+    if (set.size() == 1) {
+        text = XmlIO::writeFragment(set[0]);
+    } else {
+        text = QStringLiteral("<mgui>\n");
+        for (const Node *n : set) text += XmlIO::writeFragment(n, 1);
+        text += QStringLiteral("</mgui>\n");
+    }
+    QApplication::clipboard()->setText(text);
+    m_pasteCount = 0;
     if (cut) deleteSelected();
 }
 
 void MainWindow::paste()
 {
     XmlResult r = XmlIO::parse(QApplication::clipboard()->text());
-    if (!r.ok() || !Schema::find(r.root->tag)) return;
+    const bool wrapper = r.ok() && r.root->tag == QLatin1String("mgui");
+    if (!r.ok() || (!wrapper && !Schema::find(r.root->tag))) return;
+    // A wrapper from a copy of several elements: its children are what to paste.
+    QList<Node *> parts;
+    if (wrapper) {
+        for (Node *c : r.root->children)
+            if (c->isElement() && Schema::find(c->tag)) parts << c;
+    } else {
+        parts << r.root.get();
+    }
+    if (parts.isEmpty()) return;
     QSet<QString> ids;
     collectIds(m_doc->root(), ids);
-    Node *n = r.root.release();
-    uniquify(n, ids);
-    for (const char *k : { "x", "y" }) {
-        bool ok = false;
-        const int v = n->attr(k).toInt(&ok);
-        if (ok) m_doc->setAttr(n, k, QString::number(v + 8));
-    }
+    ++m_pasteCount;
     Node *parent = targetContainer();
-    m_doc->undo()->push(new InsertCommand(m_doc, parent, int(parent->children.size()), n, tr("Paste %1").arg(n->tag)));
-    m_session.select(n);
+    QList<Node *> made;
+    if (parts.size() > 1) m_doc->undo()->beginMacro(tr("Paste %1 elements").arg(parts.size()));
+    for (Node *part : parts) {
+        Node *n = wrapper ? part->clone() : r.root.release();
+        uniquify(n, ids);
+        for (const char *k : { "x", "y" }) {
+            bool ok = false;
+            const int v = n->attr(k).toInt(&ok);
+            if (ok) m_doc->setAttr(n, k, QString::number(v + 8 * m_pasteCount));
+        }
+        m_doc->undo()->push(new InsertCommand(m_doc, parent, int(parent->children.size()), n, tr("Paste %1").arg(n->tag)));
+        made << n;
+    }
+    if (parts.size() > 1) m_doc->undo()->endMacro();
+    m_session.setSelection(made);
 }
 
 void MainWindow::deleteSelected()
@@ -1387,9 +1432,14 @@ void MainWindow::deleteSelected()
 
 void MainWindow::duplicateSelected()
 {
-    Node *n = m_session.selected();
-    if (!n || n == m_doc->root()) return;
-    if (Node *c = Edit::duplicate(m_doc, n)) m_session.select(c);
+    const QList<Node *> set = selectionRoots();
+    if (set.isEmpty()) return;
+    QList<Node *> copies;
+    if (set.size() > 1) m_doc->undo()->beginMacro(tr("Duplicate %1 elements").arg(set.size()));
+    for (Node *n : set)
+        if (Node *c = Edit::duplicate(m_doc, n)) copies << c;
+    if (set.size() > 1) m_doc->undo()->endMacro();
+    if (!copies.isEmpty()) m_session.setSelection(copies);
 }
 
 void MainWindow::restack(bool toFront)

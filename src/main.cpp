@@ -25,6 +25,8 @@ int main(int argc, char **argv)
     QCommandLineOption screen("screen", "Open a screen of the project in a tab. Repeat it for more. The last one shows.", "file");
     QCommandLineOption select("select", "Select the element with this id.", "id");
     QCommandLineOption script("script", "Show the script editor.");
+    QCommandLineOption grabPane("grab-pane", "With --grab, save only the pane with this object name, such as properties.", "name");
+    parser.addOption(grabPane);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -56,8 +58,9 @@ int main(int argc, char **argv)
     if (parser.isSet(build)) w.buildResources();
     if (parser.isSet(grab)) {
         const QString path = parser.value(grab);
-        QTimer::singleShot(900, &w, [&w, path, &app] {
-            w.grab().save(path);
+        QTimer::singleShot(900, &w, [&w, path, &app, &parser, &grabPane] {
+            QWidget *pane = parser.isSet(grabPane) ? w.findChild<QWidget *>(parser.value(grabPane)) : nullptr;
+            (pane ? pane : &w)->grab().save(path);
             app.quit();
         });
     }

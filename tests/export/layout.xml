@@ -15,7 +15,7 @@
     </row>
     <row id="spread" w="304" h="30" justify="between">
       <button w="60" h="26" class="quiet" text="One"/>
-      <button w="60" h="26" text="Two" margin="2" self="end"/>
+      <button w="60" h="26" text="Two" margin="2" self="end" radius="300"/>
       <button w="60" h="26" class="accent quiet" radius="1" text="Three"/>
     </row>
     <grid id="form" w="304" h="80" rows="28,1fr" cols="100,1fr,60" gap="6">

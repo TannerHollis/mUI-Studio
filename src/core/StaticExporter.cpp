@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -54,7 +55,7 @@ bool parseInt(const QString &s, int *out)
     if (!re.match(s).hasMatch()) return false;
     const int v = s.toInt();
     if (v > 1000000 || v < -1000000) return false;
-    *out = v;
+    *out = std::clamp(v, -32768, 32767);      // the runtime keeps every number in 16 bits: 40000 is 32767
     return true;
 }
 
@@ -94,6 +95,18 @@ int attrInt(const Node *n, const QString &name, int fallback)
 {
     int v;
     return n->has(name) && parseInt(n->attr(name), &v) ? v : fallback;
+}
+
+// The attributes that a widget stores in one byte (radius, border, shadow, gap, padding, grow, margin, row, col) are limited to
+// 0 to 255 as the runtime does, so that radius="300" is 255 and not 44.
+int attrU8(const Node *n, const QString &name, int fallback)
+{
+    return std::clamp(attrInt(n, name, fallback), 0, 255);
+}
+
+int attrRange(const Node *n, const QString &name, int fallback, int lo, int hi)
+{
+    return std::clamp(attrInt(n, name, fallback), lo, hi);
 }
 
 // Reads track sizes such as "40, 1fr, 2fr" the way the runtime does: pixels, or shares of what is left.
@@ -366,8 +379,7 @@ private:
             } else if (tag == QLatin1String("separator")) {
                 L(QStringLiteral("%1 = mg_separator_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("textfield")) {
-                const int cap = attrInt(n, QStringLiteral("capacity"), 64);
-                if (cap <= 0 || cap >= 4096) { m_r.errors << QObject::tr("%1: A text field's capacity must be 1 to 4095.").arg(s.name); return; }
+                const int cap = attrRange(n, QStringLiteral("capacity"), 64, 1, 4095);          // the runtime limits it too
                 L(QStringLiteral("%1 = mg_textfield_create(%2, %3);").arg(v, parent).arg(cap));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
                 if (n->has(QStringLiteral("text"))) L(QStringLiteral("mg_textfield_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
@@ -387,8 +399,8 @@ private:
                 m_usage.tags.insert(QStringLiteral("flex"));
                 L(QStringLiteral("%1 = mg_flex_create(%2, %3);").arg(v, parent, tag == QLatin1String("row") ? "MG_FLEX_ROW" : "MG_FLEX_COLUMN"));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_flex_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("gap"), 0)));
-                L(QStringLiteral("mg_flex_set_padding(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("padding"), 0)));
+                L(QStringLiteral("mg_flex_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
+                L(QStringLiteral("mg_flex_set_padding(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("padding"), 0)));
                 static const QStringList justify = { "start", "center", "end", "between", "around" }, across = { "start", "center", "end", "stretch" };
                 static const char *const justifyNames[] = { "MG_FLEX_START", "MG_FLEX_CENTER", "MG_FLEX_END", "MG_FLEX_SPACE_BETWEEN", "MG_FLEX_SPACE_AROUND" };
                 static const char *const alignNames[] = { "MG_FLEX_ALIGN_START", "MG_FLEX_ALIGN_CENTER", "MG_FLEX_ALIGN_END", "MG_FLEX_ALIGN_STRETCH" };
@@ -415,7 +427,7 @@ private:
                 sc.tables += QStringLiteral("static const int16_t %1[] = { %2 };\nstatic const int16_t %3[] = { %4 };\n").arg(rn, rows.join(QStringLiteral(", ")), cn, cols.join(QStringLiteral(", ")));
                 L(QStringLiteral("%1 = mg_grid_create(%2, %3, %4, %5, %6);").arg(v, parent, rn).arg(rows.size()).arg(cn).arg(cols.size()));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_grid_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrInt(n, QStringLiteral("gap"), 0)));
+                L(QStringLiteral("mg_grid_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
             } else if (tag == QLatin1String("tabview")) {
                 L(QStringLiteral("%1 = mg_tabview_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("tab")) {
@@ -564,7 +576,7 @@ private:
                 (n->has(QStringLiteral("grow")) || n->has(QStringLiteral("margin")) || n->has(QStringLiteral("self")))) {
                 static const QStringList selfNames = { "start", "center", "end", "stretch" };
                 const int self = selfNames.indexOf(n->attr(QStringLiteral("self")));
-                L(QStringLiteral("mg_flex_item(%1, (uint8_t)%2, (uint8_t)%3, %4);").arg(v).arg(attrInt(n, QStringLiteral("grow"), 0)).arg(attrInt(n, QStringLiteral("margin"), 0)).arg(self < 0 ? QStringLiteral("MG_FLEX_SELF_AUTO") : QString::number(self)));
+                L(QStringLiteral("mg_flex_item(%1, (uint8_t)%2, (uint8_t)%3, %4);").arg(v).arg(attrU8(n, QStringLiteral("grow"), 0)).arg(attrU8(n, QStringLiteral("margin"), 0)).arg(self < 0 ? QStringLiteral("MG_FLEX_SELF_AUTO") : QString::number(self)));
             }
             // A child of a grid: its cell, its span, and how it sits in them.
             if (parentTag == QLatin1String("grid") && (n->has(QStringLiteral("row")) || n->has(QStringLiteral("col")))) {
@@ -573,8 +585,8 @@ private:
                 static const QStringList cells = { "fill", "center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right" };
                 const int cell = cells.indexOf(n->attr(QStringLiteral("cell")));
                 L(QStringLiteral("mg_grid_place_span(%1, (uint8_t)%2, (uint8_t)%3, (uint8_t)%4, (uint8_t)%5, %6);").arg(v)
-                      .arg(attrInt(n, QStringLiteral("row"), 0)).arg(attrInt(n, QStringLiteral("col"), 0)).arg(attrInt(n, QStringLiteral("row-span"), 1))
-                      .arg(attrInt(n, QStringLiteral("col-span"), 1)).arg(cellNames[cell < 0 ? 0 : cell]));
+                      .arg(attrU8(n, QStringLiteral("row"), 0)).arg(attrU8(n, QStringLiteral("col"), 0)).arg(attrRange(n, QStringLiteral("row-span"), 1, 1, 255))
+                      .arg(attrRange(n, QStringLiteral("col-span"), 1, 1, 255)).arg(cellNames[cell < 0 ? 0 : cell]));
             }
 
             // Style attributes, as the runtime applies them.
@@ -589,21 +601,20 @@ private:
                 L(QStringLiteral("%1 = *mg_obj_style(%2);").arg(st, v));
                 quint32 col;
                 if (n->has(QStringLiteral("bg")) && parseColor(n->attr(QStringLiteral("bg")), &col)) {
-                    L(QStringLiteral("%1.accent = %1.accent_hover = %2;").arg(st, hex(col)));
-                    if (tag == QLatin1String("panel")) {
-                        L(QStringLiteral("%1.surface = %2;").arg(st, hex(col)));
-                        L(QStringLiteral("mg_panel_set_color(%1, %2);").arg(v, hex(col)));
-                    }
+                    // A style passes down to the children, and `accent` is the fill of buttons, sliders, and toggles. So a
+                    // panel keeps its color for itself, as the runtime does, and a button in it keeps its own fill and label.
+                    if (tag == QLatin1String("panel")) L(QStringLiteral("mg_panel_set_color(%1, %2);").arg(v, hex(col)));
+                    else L(QStringLiteral("%1.accent = %1.accent_hover = %2;").arg(st, hex(col)));
                 }
                 if (n->has(QStringLiteral("color")) && parseColor(n->attr(QStringLiteral("color")), &col)) {
                     L(QStringLiteral("%1.text = %2;").arg(st, hex(col)));
                     if (tag == QLatin1String("button")) L(QStringLiteral("%1.surface = %2;").arg(st, hex(col)));
                 }
-                if (n->has(QStringLiteral("radius"))) L(QStringLiteral("%1.radius = (uint8_t)%2;").arg(st).arg(attrInt(n, QStringLiteral("radius"), 0)));
+                if (n->has(QStringLiteral("radius"))) L(QStringLiteral("%1.radius = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("radius"), 0)));
                 {   // The runtime always recomputes the border color, so an inherited border follows the text color.
                     m_usage.border = true;
                     L(QStringLiteral("#if MG_CFG_BORDER"));
-                    if (n->has(QStringLiteral("border"))) L(QStringLiteral("%1.border = (uint8_t)%2;").arg(st).arg(attrInt(n, QStringLiteral("border"), 0)));
+                    if (n->has(QStringLiteral("border"))) L(QStringLiteral("%1.border = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("border"), 0)));
                     const bool bc = n->has(QStringLiteral("border-color")) && parseColor(n->attr(QStringLiteral("border-color")), &col);
                     L(QStringLiteral("%1.border_color = %2;").arg(st, bc ? hex(col) : QStringLiteral("(%1.border ? %1.text : 0)").arg(st)));
                     L(QStringLiteral("#endif"));
@@ -611,7 +622,7 @@ private:
                 if (n->has(QStringLiteral("shadow"))) {
                     m_usage.shadow = true;
                     L(QStringLiteral("#if MG_CFG_SHADOW"));
-                    L(QStringLiteral("%1.shadow = (uint8_t)%2; %1.shadow_dy = 2; %1.shadow_alpha = 90; %1.shadow_color = 0;").arg(st).arg(attrInt(n, QStringLiteral("shadow"), 0)));
+                    L(QStringLiteral("%1.shadow = (uint8_t)%2; %1.shadow_dy = 2; %1.shadow_alpha = 90; %1.shadow_color = 0;").arg(st).arg(attrU8(n, QStringLiteral("shadow"), 0)));
                     L(QStringLiteral("#endif"));
                 }
                 L(QStringLiteral("mg_obj_set_style(%1, &%2);").arg(v, st));

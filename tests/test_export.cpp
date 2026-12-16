@@ -11,6 +11,8 @@
 #include "core/MemoryMap.h"
 #include "core/Project.h"
 #include "core/XmlIO.h"
+#include <QFile>
+
 #include "render/Renderer.h"
 
 class ExportTest : public QObject {
@@ -26,6 +28,17 @@ private slots:
 
     // Rows, a column and a grid, with grow, margin, self, spans and cells: the exported code lays them out as the runtime does.
     void layoutScreenMatches() { compare("layout.xml", EXPORT_LAYOUT_RAW); }
+    // A number that doesn't fit its byte is limited as the runtime limits it: radius="300" in layout.xml is 255, and not
+    // 44, which is what a cast to a byte gives. A button's corners stop at half its height, so no picture shows the difference.
+    void aByteAttributeIsLimitedLikeTheRuntime()
+    {
+        QFile f(QStringLiteral(EXPORT_FIXTURE_DIR "/build/c/ui.c"));
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+        const QString code = QString::fromUtf8(f.readAll());
+        QVERIFY(code.contains("radius = (uint8_t)255;"));
+        QVERIFY(!code.contains("(uint8_t)300"));
+    }
+
     // The memory map says what the build writes: the same address and size for every resource and screen,
     // and the same fullness for each memory, with plain and with packed documents and with two memories.
     void memoryMapMatchesTheExport_data()

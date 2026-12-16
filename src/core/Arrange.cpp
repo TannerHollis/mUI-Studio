@@ -175,4 +175,69 @@ SnapResult snapResize(const QRect &rect, int edges, const SnapTargets &targets, 
     return r;
 }
 
+namespace {
+// Division that rounds down, also for a negative number.
+int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+}  // namespace
+
+QList<QRect> align(const QList<QRect> &rects, AlignMode mode, const QRect &to)
+{
+    if (rects.isEmpty()) return rects;
+    QRect box = to;
+    if (box.isNull()) {
+        box = rects.first();
+        for (const QRect &r : rects) box = box.united(r);
+    }
+    const int l = box.left(), t = box.top(), r = box.left() + box.width(), b = box.top() + box.height();
+    QList<QRect> out = rects;
+    for (QRect &q : out) {
+        switch (mode) {
+        case AlignMode::Left: q.moveLeft(l); break;
+        case AlignMode::Right: q.moveLeft(r - q.width()); break;
+        case AlignMode::HCenter: q.moveLeft(floorDiv(l + r - q.width(), 2)); break;
+        case AlignMode::Top: q.moveTop(t); break;
+        case AlignMode::Bottom: q.moveTop(b - q.height()); break;
+        case AlignMode::VCenter: q.moveTop(floorDiv(t + b - q.height(), 2)); break;
+        }
+    }
+    return out;
+}
+
+QList<QRect> distribute(const QList<QRect> &rects, Axis axis)
+{
+    const int n = rects.size();
+    if (n < 3) return rects;
+    const bool x = axis == Axis::Horizontal;
+    QList<int> order(n);
+    for (int i = 0; i < n; ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return lo(rects[a], x) < lo(rects[b], x); });
+    int sum = 0;
+    for (const QRect &r : rects) sum += len(r, x);
+    int end = hi(rects[order.first()], x);
+    for (int i : order) end = std::max(end, hi(rects[i], x));
+    const int free = (end - lo(rects[order.first()], x)) - sum;
+    QList<QRect> out = rects;
+    int pos = lo(rects[order.first()], x);
+    for (int k = 0; k < n; ++k) {
+        QRect &q = out[order[k]];
+        if (x) q.moveLeft(pos); else q.moveTop(pos);
+        // The k-th gap takes its share of what is free, and the shares add up to all of it.
+        const int gap = floorDiv(free * (k + 1), n - 1) - floorDiv(free * k, n - 1);
+        pos += len(q, x) + gap;
+    }
+    return out;
+}
+
+QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference)
+{
+    if (reference < 0 || reference >= rects.size()) return rects;
+    QList<QRect> out = rects;
+    const QSize s = rects[reference].size();
+    for (QRect &q : out) {
+        if (mode != SizeMode::Height) q.setWidth(s.width());
+        if (mode != SizeMode::Width) q.setHeight(s.height());
+    }
+    return out;
+}
+
 }  // namespace Arrange

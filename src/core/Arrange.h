@@ -47,4 +47,25 @@ enum Edge { EdgeLeft = 1, EdgeTop = 2, EdgeRight = 4, EdgeBottom = 8 };
 // Snaps only the edges in `edges`, and leaves the others where they are. A snapped edge can't cross the opposite one.
 SnapResult snapResize(const QRect &rect, int edges, const SnapTargets &targets, int threshold);
 
+// ---- aligning a set
+
+enum class AlignMode { Left, HCenter, Right, Top, VCenter, Bottom };
+
+// Moves each rectangle so that it lines up with the others on one side or on a center. The set's own bounding box is the
+// reference, or `to` when it is not empty, for example the parent of a single element. Sizes never change.
+// The center of a size that doesn't fit is rounded down, so the rectangle sits half a pixel before the middle.
+QList<QRect> align(const QList<QRect> &rects, AlignMode mode, const QRect &to = QRect());
+
+enum class Axis { Horizontal, Vertical };
+
+// Spaces three or more rectangles so that the gaps between them are equal. The one that is first along the axis and the one that
+// is last stay where they are. A gap that doesn't divide evenly gives the extra pixels to the gaps one by one, so the gaps differ by
+// 1 at most. The result is in the order of the input. Fewer than three come back unchanged.
+QList<QRect> distribute(const QList<QRect> &rects, Axis axis);
+
+enum class SizeMode { Width, Height, Both };
+
+// Gives every rectangle the width, the height, or both of the one at `reference`. Positions (the top left) stay.
+QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 0);
+
 }  // namespace Arrange

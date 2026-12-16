@@ -319,6 +319,79 @@ private slots:
         QCOMPARE(r.rect.x() + r.rect.width(), 110);
     }
 
+    void alignLinesUpOnTheSetsBox()
+    {
+        using Arrange::AlignMode;
+        const QList<QRect> set = { QRect(10, 5, 20, 10), QRect(40, 15, 30, 12), QRect(25, 40, 11, 8) };     // the box is 10,5 to 70,48
+        auto at = [&](AlignMode m) { return Arrange::align(set, m); };
+        QCOMPARE(at(AlignMode::Left), QList<QRect>({ QRect(10, 5, 20, 10), QRect(10, 15, 30, 12), QRect(10, 40, 11, 8) }));
+        QCOMPARE(at(AlignMode::Right), QList<QRect>({ QRect(50, 5, 20, 10), QRect(40, 15, 30, 12), QRect(59, 40, 11, 8) }));
+        QCOMPARE(at(AlignMode::Top), QList<QRect>({ QRect(10, 5, 20, 10), QRect(40, 5, 30, 12), QRect(25, 5, 11, 8) }));
+        QCOMPARE(at(AlignMode::Bottom), QList<QRect>({ QRect(10, 38, 20, 10), QRect(40, 36, 30, 12), QRect(25, 40, 11, 8) }));
+        // The middle of 10..70 is 40. An odd width puts the rectangle half a pixel before it (rounded down).
+        QCOMPARE(at(AlignMode::HCenter), QList<QRect>({ QRect(30, 5, 20, 10), QRect(25, 15, 30, 12), QRect(34, 40, 11, 8) }));
+        QCOMPARE(at(AlignMode::VCenter)[0], QRect(10, 21, 20, 10));
+        QCOMPARE(Arrange::align({}, AlignMode::Left), QList<QRect>());
+    }
+
+    void oneElementAlignsToItsParent()
+    {
+        using Arrange::AlignMode;
+        const QRect parent(0, 0, 320, 240);
+        const QList<QRect> one = { QRect(10, 10, 100, 40) };
+        QCOMPARE(Arrange::align(one, AlignMode::HCenter, parent)[0].x(), 110);
+        QCOMPARE(Arrange::align(one, AlignMode::VCenter, parent)[0].y(), 100);
+        QCOMPARE(Arrange::align(one, AlignMode::Right, parent)[0].x(), 220);
+        QCOMPARE(Arrange::align(one, AlignMode::Bottom, parent)[0].y(), 200);
+        QCOMPARE(Arrange::align(one, AlignMode::Left, QRect(30, 30, 50, 50))[0].x(), 30);       // to any box, with an offset
+        QCOMPARE(Arrange::align(one, AlignMode::Left)[0], one[0]);                              // alone, it is its own box
+    }
+
+    void distributeMakesTheGapsEqual()
+    {
+        using Arrange::Axis;
+        // Three that differ in width: the first and the last stay, and the middle one gets the same gap on both sides.
+        QList<QRect> three = { QRect(90, 7, 10, 5), QRect(0, 0, 10, 5), QRect(15, 3, 20, 5) };     // in a mixed order
+        QList<QRect> out = Arrange::distribute(three, Axis::Horizontal);
+        QCOMPARE(out[0], QRect(90, 7, 10, 5));
+        QCOMPARE(out[1], QRect(0, 0, 10, 5));
+        QCOMPARE(out[2], QRect(40, 3, 20, 5));            // 0..100 holds 40 of width, so each gap is 30
+        // A gap that doesn't divide: four of 10 in 0..50 have 10 free in 3 gaps, which are 3, 3, and 4.
+        const QList<QRect> four = { QRect(0, 0, 10, 10), QRect(5, 0, 10, 10), QRect(20, 0, 10, 10), QRect(40, 0, 10, 10) };
+        out = Arrange::distribute(four, Axis::Horizontal);
+        QCOMPARE(out[0].x(), 0);
+        QCOMPARE(out[1].x(), 13);
+        QCOMPARE(out[2].x(), 26);
+        QCOMPARE(out[3].x(), 40);
+        // Down the page, with the other axis untouched.
+        const QList<QRect> col = { QRect(4, 0, 10, 10), QRect(9, 12, 10, 10), QRect(2, 50, 10, 10) };
+        out = Arrange::distribute(col, Axis::Vertical);
+        QCOMPARE(out[1], QRect(9, 25, 10, 10));
+        QCOMPARE(out[0].x(), 4);
+        // Fewer than three, and they overlap: nothing to do, and a negative gap that stays whole.
+        QCOMPARE(Arrange::distribute({ QRect(0, 0, 5, 5), QRect(9, 0, 5, 5) }, Axis::Horizontal).size(), 2);
+        const QList<QRect> tight = { QRect(0, 0, 40, 5), QRect(10, 0, 40, 5), QRect(20, 0, 40, 5) };
+        out = Arrange::distribute(tight, Axis::Horizontal);
+        QCOMPARE(out[0].x(), 0);
+        QCOMPARE(out[2].x(), 20);
+        QCOMPARE(out[1].x(), 10);
+    }
+
+    void sameSizeCopiesFromTheReference()
+    {
+        using Arrange::SizeMode;
+        const QList<QRect> set = { QRect(0, 0, 30, 10), QRect(50, 20, 80, 40), QRect(9, 9, 5, 5) };
+        auto w = Arrange::sameSize(set, SizeMode::Width, 1);
+        QCOMPARE(w[0], QRect(0, 0, 80, 10));            // the width, and not the height
+        QCOMPARE(w[2], QRect(9, 9, 80, 5));
+        auto h = Arrange::sameSize(set, SizeMode::Height, 0);
+        QCOMPARE(h[1], QRect(50, 20, 80, 10));
+        auto both = Arrange::sameSize(set, SizeMode::Both, 2);
+        QCOMPARE(both[0], QRect(0, 0, 5, 5));
+        QCOMPARE(both[1].topLeft(), QPoint(50, 20));    // the positions stay
+        QCOMPARE(Arrange::sameSize(set, SizeMode::Both, 7), set);       // a reference that isn't there changes nothing
+    }
+
     void checkFindsMistakesWithLines()
     {
         QVERIFY(ScriptCheck::check("var n = 1\nn = n + 1\n", {}).isEmpty());

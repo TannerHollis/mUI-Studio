@@ -394,6 +394,33 @@ private slots:
         QCOMPARE(r.rect.x() + r.rect.width(), 110);
     }
 
+    // A percent stays a percent, the way the runtime reads it: parent * n / 100, cut toward 0. A number stays a number.
+    void aPercentIsNeverTurnedIntoPixels()
+    {
+        using namespace Arrange;
+        QCOMPARE(valueLike("12", 40, 200, false).value, QString("40"));              // a number stays a number
+        QCOMPARE(valueLike("", 40, 200, false).value, QString("40"));
+        QCOMPARE(valueLike("50%", 100, 200, false).value, QString("50%"));           // 200 * 50 / 100
+        QCOMPARE(valueLike("50%", 102, 200, false).value, QString("51%"));
+        // 101 pixels is not a whole percent of 200. Without rounding, the old value stays and it says so.
+        Resolved kept = valueLike("50%", 101, 200, false);
+        QVERIFY(kept.kept && !kept.rounded);
+        QCOMPARE(kept.value, QString("50%"));
+        // With rounding, the nearest percent is written.
+        Resolved near = valueLike("50%", 101, 200, true);
+        QVERIFY(!near.kept && near.rounded);
+        QVERIFY(near.value.endsWith('%'));
+        // Whatever it writes, the runtime's formula gives back the pixels (or, rounded, a value one pixel away at most).
+        for (int dim : { 100, 200, 240, 320, 479 })
+            for (int px = 0; px <= dim; ++px) {
+                const Resolved r = valueLike("10%", px, dim, false);
+                if (r.kept) continue;
+                QVERIFY(r.value.endsWith('%'));
+                QCOMPARE(int(qint64(dim) * r.value.chopped(1).toInt() / 100), px);
+            }
+        QCOMPARE(valueLike("50%", 10, 0, false).value, QString("10"));               // no parent size known
+    }
+
     void theParentToolsPlaceAnElementInItsParent()
     {
         using namespace Arrange;

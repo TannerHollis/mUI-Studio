@@ -247,6 +247,30 @@ QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference)
     return out;
 }
 
+Resolved valueLike(const QString &current, int px, int parentDim, bool allowRound)
+{
+    Resolved out;
+    const QString cur = current.trimmed();
+    if (!cur.endsWith(QLatin1Char('%')) || parentDim <= 0) {
+        out.value = QString::number(px);
+        return out;
+    }
+    const int near = int(std::lround(double(px) * 100.0 / parentDim));
+    for (int d : { 0, -1, 1 })
+        if (int(int64_t(parentDim) * (near + d) / 100) == px) {
+            out.value = QString::number(near + d) + QLatin1Char('%');
+            return out;
+        }
+    if (allowRound) {
+        out.value = QString::number(near) + QLatin1Char('%');
+        out.rounded = true;
+    } else {
+        out.value = cur;
+        out.kept = true;
+    }
+    return out;
+}
+
 QRect centerIn(const QRect &rect, const QRect &parent, bool horizontally, bool vertically)
 {
     QRect out = rect;

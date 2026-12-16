@@ -1229,6 +1229,38 @@ private slots:
         QVERIFY(byId("l")->has("color"));
     }
 
+    // An element that the file places in percent keeps its percent when you move or align it. When no whole percent gives the
+    // distance, nothing changes and the status bar says so.
+    void aPercentPositionStaysAPercent()
+    {
+        loadForProperties("<mgui><panel id='p' x='0' y='0' w='200' h='100'><button id='b' x='50%' y='10' w='40' h='20'>B</button></panel></mgui>");
+        auto &s = m_win->m_session;
+        m_win->m_canvas->renderNow();
+        s.select(byId("b"));
+        QCOMPARE(m_win->m_canvas->rectOf(byId("b")).x(), 100);
+        // A step of 2 is 1%: it is exact, and it stays a percent.
+        m_win->m_canvas->nudge(2, 0);
+        QCOMPARE(byId("b")->attr("x"), QString("51%"));
+        // A step of 1 is half a percent: nothing changes, and the status bar says why.
+        m_win->statusBar()->clearMessage();
+        m_win->m_canvas->nudge(1, 0);
+        QCOMPARE(byId("b")->attr("x"), QString("51%"));
+        QVERIFY(m_win->statusBar()->currentMessage().contains("percent"));
+        QCOMPARE(byId("b")->attr("y"), QString("10"));                              // a number stays a number
+        m_win->m_canvas->nudge(0, 3);
+        QCOMPARE(byId("b")->attr("y"), QString("13"));
+        // Align Right on a percent element: the right edge lines up with the parent's, as a percent when it is exact, and kept when not.
+        m_win->m_canvas->renderNow();
+        m_win->m_alignActions[2]->trigger();                                       // right: x would be 160 = 80%
+        QCOMPARE(byId("b")->attr("x"), QString("80%"));
+        QVERIFY(!byId("b")->attr("x").contains("160"));
+        m_win->m_alignActions[1]->trigger();                                       // center: x = 80 = 40%
+        QCOMPARE(byId("b")->attr("x"), QString("40%"));
+        // Step and Repeat: the copies keep the percent too.
+        m_win->stepAndRepeat(1, 20, 0);                                            // 20 pixels = 10%
+        QCOMPARE(m_win->m_session.selected()->attr("x"), QString("50%"));
+    }
+
     void theParentToolsWriteNumbersAsOneUndoStep()
     {
         loadForProperties("<mgui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"

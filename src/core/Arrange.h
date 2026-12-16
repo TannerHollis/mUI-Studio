@@ -84,6 +84,19 @@ enum class SizeMode { Width, Height, Both };
 // Gives every rectangle the width, the height, or both of the one at `reference`. Positions (the top left) stay.
 QList<QRect> sameSize(const QList<QRect> &rects, SizeMode mode, int reference = 0);
 
+// ---- positions and sizes that are a percent
+
+struct Resolved {
+    QString value;              // what to write
+    bool kept = false;          // the value could not be written, so `value` is the old one
+    bool rounded = false;       // a percent that is nearest, and not exact
+};
+
+// The value to write for a position or a size of `px` pixels when the file now has `current`. A number stays a number. A percent
+// (`50%`) stays a percent of `parentDim`, the way the runtime reads it: `parentDim * n / 100`, cut toward 0. If no whole percent gives
+// exactly `px`, `allowRound` picks the nearest percent, and otherwise nothing changes (`kept`). A percent is never turned into pixels.
+Resolved valueLike(const QString &current, int px, int parentDim, bool allowRound);
+
 // ---- tools that use the parent
 
 enum class FillMode { Width, Height, Both };

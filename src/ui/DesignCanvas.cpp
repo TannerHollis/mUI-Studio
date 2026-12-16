@@ -330,6 +330,15 @@ void DesignCanvas::paintEvent(QPaintEvent *)
 
 // -------------------------------------------------------------------- dragging
 
+QString DesignCanvas::valueFor(const Node *n, const char *attr, int px, bool allowRound, bool *kept) const
+{
+    const QRect pr = n->parent ? rectOf(n->parent) : QRect();
+    const bool horizontal = attr[0] == 'x' || attr[0] == 'w';
+    const Arrange::Resolved r = Arrange::valueLike(n->attr(attr), px, horizontal ? pr.width() : pr.height(), allowRound);
+    if (r.kept && kept) *kept = true;
+    return r.value;
+}
+
 bool DesignCanvas::numericRel(const Node *n, int &x, int &y) const
 {
     const QRect r = rectOf(n);
@@ -482,13 +491,13 @@ void DesignCanvas::updateDrag(const QPoint &wp)
             m_gaps = Arrange::gaps(QRect(r.x() + pAbs.x(), r.y() + pAbs.y(), r.width(), r.height()), targets.siblings, pAbs);
         }
     }
-    auto put = [&](const char *k, int v) { doc->setAttr(node, k, QString::number(v)); };
+    auto put = [&](const char *k, int v) { doc->setAttr(node, k, valueFor(node, k, v, true)); };
     if (!placed) { put("x", r.x()); put("y", r.y()); }
     if (h != None) { put("w", r.width()); put("h", r.height()); }
     for (const Drag::Member &m : m_drag.group)
         if (Node *o = doc->find(m.uid)) {
-            doc->setAttr(o, "x", QString::number(m.startRel.x() + eff.x()));
-            doc->setAttr(o, "y", QString::number(m.startRel.y() + eff.y()));
+            doc->setAttr(o, "x", valueFor(o, "x", m.startRel.x() + eff.x(), true));
+            doc->setAttr(o, "y", valueFor(o, "y", m.startRel.y() + eff.y(), true));
         }
     if (h == None && m_session->selection().size() > 1)
         m_chip = tr("%1 elements   %2, %3").arg(m_session->selection().size()).arg(eff.x() > 0 ? "+" + QString::number(eff.x()) : QString::number(eff.x())).arg(eff.y() > 0 ? "+" + QString::number(eff.y()) : QString::number(eff.y()));
@@ -569,7 +578,12 @@ void DesignCanvas::nudge(int dx, int dy)
     for (Node *n : set) {
         int x, y;
         if (!numericRel(n, x, y)) continue;
-        Edit::setAttrs(doc, n, { { "x", QString::number(x + dx) }, { "y", QString::number(y + dy) } }, tr("Move %1").arg(n->tag));
+        bool kept = false;
+        QList<std::pair<QString, std::optional<QString>>> ch;
+        if (dx) ch.append({ "x", valueFor(n, "x", x + dx, false, &kept) });
+        if (dy) ch.append({ "y", valueFor(n, "y", y + dy, false, &kept) });
+        if (kept) emit notice(tr("%1 is placed in percent, and a step of this size is not a whole percent. Drag it, or type a percent.").arg(n->attr("id").isEmpty() ? n->tag : n->attr("id")));
+        if (!ch.isEmpty()) Edit::setAttrs(doc, n, ch, tr("Move %1").arg(n->tag));
     }
     if (set.size() > 1) doc->undo()->endMacro();
 }
@@ -626,8 +640,12 @@ void DesignCanvas::resizeBy(int dx, int dy)
         }
         const QRect r = rectOf(n);
         if (!r.isValid()) continue;
-        Edit::setAttrs(doc, n, { { "w", QString::number(std::max(1, r.width() + dx)) }, { "h", QString::number(std::max(1, r.height() + dy)) } },
-                       tr("Resize %1").arg(n->tag));
+        bool kept = false;
+        QList<std::pair<QString, std::optional<QString>>> ch;
+        if (dx) ch.append({ "w", valueFor(n, "w", std::max(1, r.width() + dx), false, &kept) });
+        if (dy) ch.append({ "h", valueFor(n, "h", std::max(1, r.height() + dy), false, &kept) });
+        if (kept) emit notice(tr("%1 is sized in percent, and a step of this size is not a whole percent. Drag a handle, or type a percent.").arg(n->attr("id").isEmpty() ? n->tag : n->attr("id")));
+        if (!ch.isEmpty()) Edit::setAttrs(doc, n, ch, tr("Resize %1").arg(n->tag));
     }
     if (set.size() > 1) doc->undo()->endMacro();
 }

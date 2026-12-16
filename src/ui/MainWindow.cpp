@@ -139,6 +139,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         m_zoomBox->setCurrentIndex(i < 0 ? 0 : i);
 
     });
+    connect(m_canvas, &DesignCanvas::notice, this, [this](const QString &text) { statusBar()->showMessage(text, 8000); });
     connect(m_canvas, &DesignCanvas::pointerMoved, this, [this](QPoint p, bool inside) {
         m_pointerLabel->setText(inside ? tr("%1, %2").arg(p.x()).arg(p.y()) : QString());
     });
@@ -846,7 +847,7 @@ void MainWindow::arrangeSelection(const QString &text, bool freeOnly, bool toPar
 
 void MainWindow::writeRects(const QString &text, const QList<Node *> &set, const QList<QRect> &before, const QList<QRect> &after)
 {
-    int changed = 0;
+    int changed = 0, keptPercent = 0;
     for (int i = 0; i < set.size(); ++i) if (after[i] != before[i]) ++changed;
     if (!changed) return;
     if (changed > 1) m_doc->undo()->beginMacro(text);
@@ -855,17 +856,25 @@ void MainWindow::writeRects(const QString &text, const QList<Node *> &set, const
         Node *n = set[i];
         const QRect pr = n->parent ? m_canvas->rectOf(n->parent) : QRect();
         QList<std::pair<QString, std::optional<QString>>> ch;
+        // A percent stays a percent. When no whole percent gives the number of pixels, the value stays as it was.
+        auto put = [&](const char *k, int px) {
+            bool k2 = false;
+            const QString v = m_canvas->valueFor(n, k, px, false, &k2);
+            if (k2) ++keptPercent;
+            else ch.append({ k, v });
+        };
         if (after[i].topLeft() != before[i].topLeft() && !(n->parent && Schema::placesChildren(n->parent->tag))) {
-            ch.append({ "x", QString::number(after[i].x() - pr.x()) });
-            ch.append({ "y", QString::number(after[i].y() - pr.y()) });
+            if (after[i].x() != before[i].x()) put("x", after[i].x() - pr.x());
+            if (after[i].y() != before[i].y()) put("y", after[i].y() - pr.y());
         }
         if (after[i].size() != before[i].size()) {
-            ch.append({ "w", QString::number(after[i].width()) });
-            ch.append({ "h", QString::number(after[i].height()) });
+            if (after[i].width() != before[i].width()) put("w", after[i].width());
+            if (after[i].height() != before[i].height()) put("h", after[i].height());
         }
         if (!ch.isEmpty()) Edit::setAttrs(m_doc, n, ch, text);
     }
     if (changed > 1) m_doc->undo()->endMacro();
+    if (keptPercent) statusBar()->showMessage(tr("%n value(s) in percent could not be set exactly, and stay as they were.", nullptr, keptPercent), 8000);
 }
 
 
@@ -932,7 +941,9 @@ void MainWindow::stepAndRepeat(int count, int dx, int dy)
     QList<Node *> set = m_session.selection();
     set.removeAll(m_doc->root());
     if (set.isEmpty() || count < 1) return;
+    m_canvas->ensureRendered();                 // a percent starts from where the canvas shows it
     QList<Node *> copies, previous = set;
+    int keptPercent = 0;
     m_doc->undo()->beginMacro(tr("Step and repeat"));
     for (int k = 1; k <= count; ++k) {
         const QPoint off = Arrange::stepOffset(k, dx, dy);
@@ -944,10 +955,13 @@ void MainWindow::stepAndRepeat(int count, int dx, int dy)
             if (!c) { step << previous[i]; continue; }
             // A copy starts from the position of the original, because duplicate() moves it by 8. A container places its own children.
             if (!(n->parent && Schema::placesChildren(n->parent->tag))) {
-                bool okx = false, oky = false;
-                const int x = n->attr("x").toInt(&okx), y = n->attr("y").toInt(&oky);
-                if (okx) Edit::setAttr(m_doc, c, "x", QString::number(x + off.x()), {});
-                if (oky) Edit::setAttr(m_doc, c, "y", QString::number(y + off.y()), {});
+                const QRect r = m_canvas->rectOf(n), pr = n->parent ? m_canvas->rectOf(n->parent) : QRect();
+                bool kept = false;
+                // A number is offset as it is. A percent is offset from where the canvas shows the element.
+                auto base = [&](const char *k, int shown) { bool ok = false; const int v = n->attr(k).toInt(&ok); return ok ? v : shown; };
+                if (n->has("x")) Edit::setAttr(m_doc, c, "x", m_canvas->valueFor(c, "x", base("x", r.x() - pr.x()) + off.x(), false, &kept), {});
+                if (n->has("y")) Edit::setAttr(m_doc, c, "y", m_canvas->valueFor(c, "y", base("y", r.y() - pr.y()) + off.y(), false, &kept), {});
+                if (kept) ++keptPercent;
             }
             step << c;
             copies << c;
@@ -955,6 +969,7 @@ void MainWindow::stepAndRepeat(int count, int dx, int dy)
         previous = step;
     }
     m_doc->undo()->endMacro();
+    if (keptPercent) statusBar()->showMessage(tr("%n copy position(s) in percent could not be offset by a whole percent, and stay on the original.", nullptr, keptPercent), 8000);
     m_session.setSelection(copies);
 }
 

@@ -46,6 +46,11 @@ public:
     // guides. For pictures only: the next release drops it.
     void demoDrag(const Node *node, int dx, int dy);
     // The selected elements without the root, the primary first. With `free`, leave out the children of a row, column, or grid.
+    // The value to write for `attr` (x, y, w, or h) of `n` when it is `px` pixels. A percent stays a percent of the parent. `kept` is set
+    // when it could not be written exactly, and the old value comes back.
+    // Draws the frame now if a change is waiting, so that `rectOf()` is current.
+    void ensureRendered() { if (m_dirty) renderNow(); }
+    QString valueFor(const Node *n, const char *attr, int px, bool allowRound, bool *kept = nullptr) const;
     QList<Node *> arrangeSet(bool free) const { return selectedElements(free); }
     const QStringList &problems() const { return m_render.problems; }
 
@@ -54,6 +59,8 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
+    // Something that the user should know, such as a value that couldn't be changed. For the status bar.
+    void notice(const QString &text);
     // The rulers were shown or hidden.
     void rulersChanged();
     // The snapping was turned on or off.

@@ -466,7 +466,7 @@ Studio writes the `bundle` folder inside the output folder:
 | `bin/ui_table.bin`, `bin/ui_fonts.bin`, and so on | A split bundle, one file for each section. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
 | `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mg_rt_set_bundle()`. |
-| `bin/mgui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Studio doesn't overwrite it. |
+| `bin/mgui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mg_init()`. Studio doesn't overwrite it. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
 | `c/mgui_bundle.c`, `c/mgui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MGUI_FONTS_SECTION`. |
 

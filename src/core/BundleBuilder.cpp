@@ -97,7 +97,8 @@ QString assetAt(const Project &project, const QString &memory, quint32 address)
 
 const char *const kStorageStub = R"(/* The storage driver of your board, for the memories that the CPU can't read.
  * mgui Studio wrote this file once and doesn't change it again. Fill it in, and
- * call `mgui_storage_start()` before you open the bundle. */
+ * call `mgui_storage_start()` after `mg_init()`, which clears the driver, and
+ * before you open the bundle. */
 #include "mgui/mgui.h"
 
 static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)

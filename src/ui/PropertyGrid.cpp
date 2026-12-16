@@ -19,6 +19,7 @@
 #include <QLabel>
 #include <QRegularExpressionValidator>
 #include <QSpinBox>
+#include <QShortcut>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -159,6 +160,17 @@ PropertyGrid::PropertyGrid(Session *session, QWidget *parent) : QWidget(parent),
     connect(m_tree, &QTreeWidget::itemCollapsed, this, &PropertyGrid::groupToggled);
     connect(m_tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QMenu menu(this);
+        QTreeWidgetItem *at = m_tree->itemAt(pos);
+        if (at && at->data(0, kGroupName).toString() == QLatin1String("#also")) {
+            menu.addAction(tr("Remove these from the file"), this, [this] { removeAlsoInFile(); });
+            menu.addSeparator();
+        }
+        for (const Row &r : std::as_const(m_rows))
+            if (r.item == at && r.reset) {
+                QAction *a = menu.addAction(tr("Reset to default"), this, [this, def = r.def] { resetRow(def); });
+                a->setEnabled(isSet(r.def));
+                menu.addSeparator();
+            }
         menu.addAction(tr("Collapse all"), this, [this] { setAllGroups(false); });
         menu.addAction(tr("Expand all"), this, [this] { setAllGroups(true); });
         menu.exec(m_tree->viewport()->mapToGlobal(pos));
@@ -281,6 +293,21 @@ void PropertyGrid::write(const PropDef &def, const std::optional<QString> &value
     if (set.size() > 1) doc->undo()->beginMacro(set.size() > 1 ? QObject::tr("Change %1 of %2 elements").arg(def.label).arg(set.size()) : text);
     for (Node *e : set) Edit::setAttr(doc, e, def.name, value, text);
     if (set.size() > 1) doc->undo()->endMacro();
+}
+
+void PropertyGrid::resetRow(const PropDef &def)
+{
+    if (isSet(def)) write(def, std::nullopt);
+}
+
+void PropertyGrid::removeAlsoInFile()
+{
+    Node *n = m_session->selected();
+    if (!n || m_alsoInFile.isEmpty()) return;
+    Document *doc = m_session->doc();
+    doc->undo()->beginMacro(tr("Remove %1 from the file").arg(m_alsoInFile.join(QStringLiteral(", "))));
+    for (const QString &a : std::as_const(m_alsoInFile)) Edit::setAttr(doc, n, a, std::nullopt, {});
+    doc->undo()->endMacro();
 }
 
 void PropertyGrid::showHelp(const PropDef *def)
@@ -611,7 +638,11 @@ void PropertyGrid::addRow(QTreeWidgetItem *category, const PropDef &def)
         sp.setRetainSizeWhenHidden(true);
         row.reset->setSizePolicy(sp);
         row.reset->hide();
-        connect(row.reset, &QToolButton::clicked, this, [this, def] { write(def, std::nullopt); });
+        connect(row.reset, &QToolButton::clicked, this, [this, def] { resetRow(def); });
+        // Ctrl+Backspace in the editor does the same, for the keyboard.
+        auto *sc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Backspace), row.editor);
+        sc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(sc, &QShortcut::activated, this, [this, def] { resetRow(def); });
         l->addWidget(row.reset);
     }
     // The row is as tall as its editor needs for the font and the style's padding. A fixed height cut the
@@ -853,13 +884,14 @@ void PropertyGrid::rebuild()
         }
         if (parent) parent->setExpanded(!m_collapsed.contains(cat));
     }
+    m_alsoInFile = alsoInFile;
     if (!alsoInFile.isEmpty()) {
         auto *note = new QTreeWidgetItem(m_tree, { tr("Also set in the file: %1").arg(alsoInFile.join(QStringLiteral(", "))) });
         note->setFirstColumnSpanned(true);
         note->setFlags(Qt::ItemIsEnabled);
         note->setForeground(0, Theme::colors().textDim);
         note->setData(0, kGroupName, QStringLiteral("#also"));
-        note->setToolTip(0, tr("The runtime doesn't use these for a %1, so the panel doesn't offer them. They stay in the file, and nothing here changes them.").arg(n->tag));
+        note->setToolTip(0, tr("The runtime doesn't use these for a %1, so the panel doesn't offer them. They stay in the file. Right-click this line to remove them.").arg(n->tag));
     }
     m_updating = false;
     // The Tab key goes down the panel in the order of the rows: the groups, then each row's editor.

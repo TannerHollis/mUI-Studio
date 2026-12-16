@@ -1,3 +1,4 @@
+#include <QShortcut>
 #include <QClipboard>
 // Drives the real main window, with its tab bar and its dialogs, through the
 // things that a person does with several screens open.
@@ -1198,6 +1199,34 @@ private slots:
         QVERIFY(l.contains("Left  (mixed)") || l.contains("Left"));
         QVERIFY(!l.contains("Wrapping") && !l.contains("On click"));  // a label has no click
         QVERIFY(l.contains("Opacity"));
+    }
+
+    // The line "Also set in the file" removes what it lists, and Ctrl+Backspace in an editor resets its value. Each is one undo step.
+    void hiddenValuesCanBeRemovedAndAValueCanBeResetByKey()
+    {
+        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff'>L</label></mgui>");
+        auto &s = m_win->m_session;
+        s.select(byId("l"));
+        auto *grid = m_win->findChild<PropertyGrid *>();
+        QVERIFY(grid);
+        const int steps = m_win->m_doc->undo()->index();
+        grid->removeAlsoInFile();
+        QVERIFY(!byId("l")->has("bg") && !byId("l")->has("radius"));
+        QVERIFY(byId("l")->has("color"));                                       // what the panel shows stays
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        m_win->m_doc->undo()->undo();
+        QVERIFY(byId("l")->has("bg") && byId("l")->has("radius"));
+        // Ctrl+Backspace in the editor of a set value.
+        // The shortcut belongs to the editor and is Ctrl+Backspace. A key press needs an active window, which the offscreen test
+        // doesn't have, so the test fires the shortcut itself.
+        auto *sc = propertyEditor("Text color")->findChild<QShortcut *>();
+        QVERIFY(sc);
+        QVERIFY(sc->key() == QKeySequence(Qt::CTRL | Qt::Key_Backspace));
+        QVERIFY(sc->context() == Qt::WidgetWithChildrenShortcut);
+        emit sc->activated();
+        QVERIFY(!byId("l")->has("color"));
+        m_win->m_doc->undo()->undo();
+        QVERIFY(byId("l")->has("color"));
     }
 
     void theParentToolsWriteNumbersAsOneUndoStep()

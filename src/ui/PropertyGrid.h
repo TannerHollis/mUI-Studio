@@ -16,6 +16,7 @@
 // Create it and use it from the GUI thread only. Every edit is an undo step on the document.
 class PropertyGrid : public QWidget {
     Q_OBJECT
+    friend class WindowTest;            // tests/window reads what the panel holds
 public:
     // Shows the properties of the element that `session` has selected, and follows its selection and its edits.
     explicit PropertyGrid(Session *session, QWidget *parent = nullptr);
@@ -69,6 +70,9 @@ private:
     QTreeWidget *m_tree;
     QList<Row> m_rows;
     bool m_updating = false;
+    QStringList m_alsoInFile;           // the attributes that the panel hides and the file still has
+    void removeAlsoInFile();            // takes them out of the file, as one undo step
+    void resetRow(const PropDef &def);
     QString m_shape;                    // the tag and the parent tag that the rows are for
     QSet<QString> m_collapsed;          // the names of the groups that are closed, kept in the settings
 };

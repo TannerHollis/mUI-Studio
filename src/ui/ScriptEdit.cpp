@@ -204,7 +204,14 @@ void ScriptEdit::refreshSelections()
         mark.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         mark.format.setUnderlineColor(p.exportOnly ? c.warning : c.error);
         mark.cursor = QTextCursor(block);
-        mark.cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        const int end = block.length() - 1;
+        const int from = p.column > 0 ? p.column - 1 : 0;
+        if (p.length > 0 && from < end) {       // mark the part that is wrong
+            mark.cursor.setPosition(block.position() + from);
+            mark.cursor.setPosition(block.position() + qMin(end, from + p.length), QTextCursor::KeepAnchor);
+        } else {                                // no part, or it is past the end: mark the line
+            mark.cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        }
         if (mark.cursor.hasSelection()) all << mark;
     }
     setExtraSelections(all);

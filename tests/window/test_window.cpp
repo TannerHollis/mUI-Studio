@@ -580,6 +580,20 @@ private slots:
         QVERIFY(edit.document()->firstBlock().layout()->formats()[0].format.foreground().color() != dark);
     }
 
+    void aProblemWithAColumnMarksOnlyThatPart()
+    {
+        ScriptEdit edit;
+        edit.setPlainText("int a = nothing;");
+        ScriptCheck::Problem p;
+        p.column = 9;
+        p.length = 7;
+        edit.setProblems({ p });
+        QStringList marked;
+        for (const QTextEdit::ExtraSelection &s : edit.extraSelections())
+            if (s.format.underlineStyle() == QTextCharFormat::WaveUnderline) marked << s.cursor.selectedText();
+        QCOMPARE(marked, QStringList{ "nothing" });
+    }
+
     void scriptProblemsAreMarkedAndSummarized()
     {
         select("a.xml");

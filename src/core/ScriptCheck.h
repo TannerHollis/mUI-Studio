@@ -19,7 +19,24 @@ struct Problem {
     int line = 1;               // counting from 1
     QString message;
     bool exportOnly = false;    // fine for the runtime, but the C export refuses it
+    int column = 0;             // counting characters from 1, or 0 to mark the whole line
+    int length = 0;             // in characters
+    int block = 0;              // the index of the <script> block, or kBoard
 };
+
+// The `block` of a problem that is in the board declarations.
+constexpr int kBoard = -1;
+
+// One <script> block in the typed script language.
+struct TypedBlock {
+    QString text;
+    int firstLine = 1;          // the number that a problem gives the first line of `text`
+};
+
+// Checks the typed script language (docs/SCRIPT_LANGUAGE_DESIGN.md) with its own compiler. The blocks are one
+// program. `board` holds the `board` declarations and can be empty. No screen uses this language yet: the
+// compiler doesn't know elements, so the editor still checks a screen's script with `check()`.
+QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {});
 
 // Checks a script. `ids` are the ids of the elements on the screen. `otherScreens` is what `idsOfOtherScreens()`
 // returned, and it lets the check tell an id on another screen from an id that no screen has. A problem comes with one

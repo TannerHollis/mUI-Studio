@@ -14,6 +14,7 @@
 
 #include "core/Project.h"
 #include "core/XmlIO.h"
+#include "mg_sc.h"
 
 namespace ScriptCheck {
 
@@ -106,6 +107,50 @@ QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString 
         for (const QString &id : e.ids)
             if (!out.contains(id)) out.insert(id, name);
     }
+    return out;
+}
+
+}  // namespace ScriptCheck
+
+namespace ScriptCheck {
+
+QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
+{
+    QList<QByteArray> utf8;
+    for (const TypedBlock &b : blocks) utf8 << b.text.toUtf8();
+    const QByteArray boardUtf8 = board.toUtf8();
+
+    QList<mg_sc_source_t> units;
+    for (int i = 0; i < blocks.size(); ++i)
+        units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine });
+    const mg_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1 };
+
+    mg_sc_input_t in{};
+    in.units = units.constData();
+    in.unit_count = size_t(units.size());
+    in.board = board.isEmpty() ? nullptr : &boardUnit;
+    in.check_only = true;
+    mg_sc_result_t result{};
+    mg_sc_compile(&in, &result);
+
+    QList<Problem> out;
+    for (size_t i = 0; i < result.diag_count; ++i) {
+        const mg_sc_diag_t &d = result.diags[i];
+        Problem p;
+        p.block = d.unit == MG_SC_UNIT_BOARD ? kBoard : d.unit;
+        p.line = d.line;
+        p.message = QString::fromUtf8(d.message);
+        // The compiler counts bytes, and the editor counts characters.
+        const bool inBoard = p.block == kBoard;
+        const QByteArray &source = inBoard ? boardUtf8 : utf8.value(p.block);
+        const QList<QByteArray> lines = source.split('\n');
+        const QByteArray line = lines.value(d.line - (inBoard ? 1 : blocks.value(p.block).firstLine));
+        const int before = QString::fromUtf8(line.left(d.column - 1)).size();
+        p.column = before + 1;
+        p.length = QString::fromUtf8(line.mid(d.column - 1, d.length)).size();
+        out.append(p);
+    }
+    mg_sc_result_free(&result);
     return out;
 }
 

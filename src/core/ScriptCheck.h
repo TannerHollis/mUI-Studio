@@ -22,6 +22,7 @@ struct Problem {
     int column = 0;             // counting characters from 1, or 0 to mark the whole line
     int length = 0;             // in characters
     int block = 0;              // the index of the <script> block, or kBoard
+    bool warning = false;       // the script still compiles
 };
 
 // The `block` of a problem that is in the board declarations.
@@ -31,10 +32,11 @@ constexpr int kBoard = -1;
 struct TypedBlock {
     QString text;
     int firstLine = 1;          // the number that a problem gives the first line of `text`
+    int screen = 0;             // 0 for the root script, or a number for the scripts of one screen
 };
 
 // Checks the typed script language (docs/SCRIPT_LANGUAGE_DESIGN.md) with its own compiler. The blocks are one
-// program. `board` holds the `board` declarations and can be empty. No screen uses this language yet: the
+// program, and the ones with one screen number share a scope. `board` holds the `board` declarations and can be empty. No screen uses this language yet: the
 // compiler doesn't know elements, so the editor still checks a screen's script with `check()`.
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {});
 

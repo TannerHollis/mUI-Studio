@@ -14,6 +14,8 @@
 #include "core/Session.h"
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptFindBar.h"
+#include <QFile>
+#include <functional>
 #include "ui/ThemeManager.h"
 
 namespace {
@@ -112,6 +114,7 @@ void ScriptPanel::retarget()
     }
     m_stack->setCurrentIndex(0);
     m_kind = shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"));
+    m_edit->setTyped(m_kind == QLatin1String("mgs"));
     updateTitle();
     if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
         m_uid = shown->uid;
@@ -178,6 +181,11 @@ void ScriptPanel::refreshIds()
 void ScriptPanel::checkNow()
 {
     m_checkTimer->stop();
+    if (script() && m_kind == QLatin1String("mgs")) {
+        checkTypedScript();
+        updateTitle();
+        return;
+    }
     QHash<QString, QString> others;
     if (script() && m_edit->toPlainText().contains(QStringLiteral("find")) && m_session->project() && m_session->doc())
         others = ScriptCheck::idsOfOtherScreens(*m_session->project(), m_session->doc()->path());
@@ -185,12 +193,39 @@ void ScriptPanel::checkNow()
     updateTitle();
 }
 
+// The typed scripts of a screen are one program, with the global script and the board declarations. Only the
+// problems of the script on show are marked.
+void ScriptPanel::checkTypedScript()
+{
+    const Project *project = m_session->project();
+    const auto read = [project](const QString &relative) {
+        QFile f(project->resolve(relative));
+        if (relative.isEmpty() || !f.open(QIODevice::ReadOnly)) return QString();
+        return QString::fromUtf8(f.readAll());
+    };
+    QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
+    int shown = -1;
+    std::function<void(Node *)> walk = [&](Node *n) {
+        if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("mgs")) {
+            if (n->uid == m_uid) shown = int(blocks.size());
+            blocks.append({ n->uid == m_uid ? m_edit->toPlainText() : n->text, 1, 1 });
+        }
+        for (Node *c : n->children) walk(c);
+    };
+    walk(m_session->doc()->root());
+    QList<ScriptCheck::Problem> mine;
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, read(project->boardFile)))
+        if (p.block == shown) mine.append(p);
+    m_edit->setProblems(mine);
+}
+
 void ScriptPanel::updateTitle()
 {
-    int errors = 0, warnings = 0;
-    for (const ScriptCheck::Problem &p : m_edit->problems()) (p.exportOnly ? warnings : errors)++;
+    int errors = 0, warnings = 0, typedWarnings = 0;
+    for (const ScriptCheck::Problem &p : m_edit->problems()) (p.exportOnly ? warnings : p.warning ? typedWarnings : errors)++;
     QString t = tr("Script  ·  %1").arg(m_kind);
     if (errors) t += tr("  ·  %n error(s)", nullptr, errors);
+    if (typedWarnings) t += tr("  ·  %n warning(s)", nullptr, typedWarnings);
     if (warnings) t += tr("  ·  %n for C export", nullptr, warnings);
     m_title->setText(t);
 }

@@ -122,8 +122,8 @@ QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
 
     QList<mg_sc_source_t> units;
     for (int i = 0; i < blocks.size(); ++i)
-        units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine });
-    const mg_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1 };
+        units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine, blocks[i].screen, nullptr });
+    const mg_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1, 0, nullptr };
 
     mg_sc_input_t in{};
     in.units = units.constData();
@@ -139,6 +139,7 @@ QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board)
         Problem p;
         p.block = d.unit == MG_SC_UNIT_BOARD ? kBoard : d.unit;
         p.line = d.line;
+        p.warning = d.warning;
         p.message = QString::fromUtf8(d.message);
         // The compiler counts bytes, and the editor counts characters.
         const bool inBoard = p.block == kBoard;

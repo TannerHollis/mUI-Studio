@@ -156,6 +156,14 @@ private:
     bool maybeSaveProject();
     void projectProperties(int page = 0);
     void sharedScripts();
+    // The scripts of a screen, counted from 0 in document order. Each one opens the screen first.
+    void openScript(const QString &screen, int ordinal);
+    void addScript(const QString &screen);
+    void renameScript(const QString &screen, int ordinal, const QString &name);
+    void removeScript(const QString &screen, int ordinal);
+    void moveScript(const QString &screen, int ordinal, int direction);
+    QList<Node *> scriptsOf(const QString &screen);
+    void scriptsChanged(const QString &screen, Node *show);
     void newScreen();
     void addExistingScreen();
 

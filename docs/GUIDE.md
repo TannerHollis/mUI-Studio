@@ -384,6 +384,21 @@ to the project file, and then save the project so that it remembers them.
 **Note:** No build or export uses these files yet, and a screen's own script is
 still TinyScript. The editor for these files has no completion or colors.
 
+## Organize the scripts of a project
+
+The **Project Explorer** lists the root script, and each screen with its
+scripts under it.
+
+- Double-click **Root script** to edit the global script.
+- Click a script of a screen to edit it in the **Script** pane.
+- Right-click a screen to **Add Script**. A screen can have several scripts in
+  the new language, and they share the screen's scope.
+- Right-click a script to rename, remove, or move it. F2 renames, and Delete
+  removes. Each change is one step that you can undo.
+
+**Note:** A script that you add here has the type `mgs`. The runtime and the C
+export don't run or export it yet, and the C export reports an error for it.
+
 ## Add fonts and images
 
 1. Choose **Project > Add Resource**.

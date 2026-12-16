@@ -17,8 +17,8 @@ public:
     explicit ScriptAssist(ScriptEdit *editor);
 
     void setScope(const ScriptIntel::Scope &scope) { m_scope = scope; }
-    // Shows no list and no hint from now on.
-    void disable() { m_disabled = true; hideAll(); }
+    // While disabled, it shows no list and no hint.
+    void setDisabled(bool disabled) { m_disabled = disabled; if (disabled) hideAll(); }
     const ScriptIntel::Scope &scope() const { return m_scope; }
 
     bool listVisible() const;

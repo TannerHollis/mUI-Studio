@@ -42,6 +42,7 @@ public:
 
 private:
     void showText(const QString &text);
+    void checkTypedScript();
     void typed();
     void addScript();
 

@@ -585,6 +585,17 @@ void MainWindow::createDocks()
     explorerDock->setWidget(m_explorer);
     addDockWidget(Qt::LeftDockWidgetArea, explorerDock);
     connect(m_explorer, &ProjectExplorer::screenActivated, this, &MainWindow::openScreen);
+    m_explorer->setDocumentLookup([this](const QString &s) { return m_docs.value(s); });
+    connect(&m_session, &Session::structureChanged, m_explorer, &ProjectExplorer::queueRebuild);
+    connect(&m_session, &Session::attrChanged, m_explorer, [this](Node *n, const QString &) {
+        if (n && n->tag == QLatin1String("script")) m_explorer->queueRebuild();
+    });
+    connect(m_explorer, &ProjectExplorer::rootScriptActivated, this, &MainWindow::sharedScripts);
+    connect(m_explorer, &ProjectExplorer::scriptActivated, this, &MainWindow::openScript);
+    connect(m_explorer, &ProjectExplorer::addScript, this, &MainWindow::addScript);
+    connect(m_explorer, &ProjectExplorer::renameScript, this, &MainWindow::renameScript);
+    connect(m_explorer, &ProjectExplorer::removeScript, this, &MainWindow::removeScript);
+    connect(m_explorer, &ProjectExplorer::moveScript, this, &MainWindow::moveScript);
     connect(m_explorer, &ProjectExplorer::resourceActivated, this, &MainWindow::editResource);
     connect(m_explorer, &ProjectExplorer::addScreen, this, &MainWindow::newScreen);
     connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
@@ -2128,4 +2139,81 @@ void MainWindow::sharedScripts()
 {
     if (!m_project.isOpen()) return;
     SharedScriptDialog(&m_project, this).exec();
+}
+
+// The script elements of a screen, after it is opened. Empty if it can't be.
+QList<Node *> MainWindow::scriptsOf(const QString &screen)
+{
+    if (screen != m_screen) openScreen(screen);
+    QList<Node *> out;
+    if (screen != m_screen || !m_doc) return out;
+    std::function<void(Node *)> walk = [&](Node *n) {
+        if (n->isElement() && n->tag == QLatin1String("script")) out << n;
+        for (Node *c : n->children) walk(c);
+    };
+    walk(m_doc->root());
+    return out;
+}
+
+// After a script edit: the screen's undo history takes Undo, though the Project Explorer has the focus.
+void MainWindow::scriptsChanged(const QString &screen, Node *show)
+{
+    m_undoGroup.setActiveStack(m_doc->undo());
+    m_explorer->rebuild();
+    if (!show) return;
+    m_session.select(show);
+    m_explorer->selectScript(screen, int(scriptsOf(screen).indexOf(show)));
+}
+
+void MainWindow::openScript(const QString &screen, int ordinal)
+{
+    Node *n = scriptsOf(screen).value(ordinal);
+    if (!n) return;
+    m_session.select(n);
+    m_explorer->selectScript(screen, ordinal);
+    m_scriptDock->show();
+    m_scriptDock->raise();
+}
+
+void MainWindow::addScript(const QString &screen)
+{
+    const QList<Node *> scripts = scriptsOf(screen);
+    if (screen != m_screen || !m_doc) return;
+    QStringList used;
+    for (const Node *n : scripts) used << n->attr(QStringLiteral("name"));
+    int number = 1;
+    while (used.contains(QStringLiteral("script%1").arg(number))) ++number;
+    auto *n = new Node(QStringLiteral("script"));
+    n->attrs.append({ "type", "mgs", false });
+    n->attrs.append({ "name", QStringLiteral("script%1").arg(number), false });
+    n->cdata = true;
+    m_doc->undo()->push(new InsertCommand(m_doc, m_doc->root(), int(m_doc->root()->children.size()), n, tr("Add script")));
+    scriptsChanged(screen, n);
+    m_scriptDock->show();
+    m_scriptDock->raise();
+}
+
+void MainWindow::renameScript(const QString &screen, int ordinal, const QString &name)
+{
+    Node *n = scriptsOf(screen).value(ordinal);
+    if (!n || n->attr(QStringLiteral("name")) == name) return;
+    Edit::setAttr(m_doc, n, QStringLiteral("name"), name, tr("Rename script"));
+    scriptsChanged(screen, n);
+}
+
+void MainWindow::removeScript(const QString &screen, int ordinal)
+{
+    Node *n = scriptsOf(screen).value(ordinal);
+    if (!n) return;
+    Edit::remove(m_doc, { n });
+    scriptsChanged(screen, nullptr);
+}
+
+void MainWindow::moveScript(const QString &screen, int ordinal, int direction)
+{
+    const QList<Node *> scripts = scriptsOf(screen);
+    Node *n = scripts.value(ordinal), *other = scripts.value(ordinal + direction);
+    if (!n || !other || other->parent != n->parent) return;
+    Edit::move(m_doc, n, n->parent, other->indexInParent());
+    scriptsChanged(screen, n);
 }

@@ -1,8 +1,13 @@
-// The project tree: screens and resources. Double-click a screen to open it,
-// or a resource to edit how it is baked.
+// The project tree: the root script, the screens with their scripts, and the
+// resources. Double-click a screen to open it, or a resource to edit how it is
+// baked. Click a script of a screen to edit it.
+//
+// The root script is the project's global.mgs. A screen's scripts are its
+// <script> elements, and the ones with type="mgs" share the scope of the screen.
 #pragma once
 
 #include <QTreeWidget>
+#include <functional>
 
 #include "core/Project.h"
 
@@ -12,6 +17,14 @@ public:
     explicit ProjectExplorer(Project *project, QWidget *parent = nullptr);
     void rebuild();
     void setCurrentScreen(const QString &relative);
+    // Returns the open document of a screen, or nullptr. A screen that isn't open is read from its file.
+    void setDocumentLookup(std::function<Document *(const QString &)> lookup) { m_document = std::move(lookup); }
+    // Builds the tree again a moment later, after the scripts of a screen change.
+    void queueRebuild();
+    // Marks the row of a script, counting a screen's scripts from 0 in document order.
+    void selectScript(const QString &screen, int ordinal);
+    // The row of a screen, or nullptr.
+    QTreeWidgetItem *screenItem(const QString &relative) const;
 
 signals:
     void screenActivated(const QString &relative);
@@ -21,11 +34,22 @@ signals:
     void addScreen();
     void addResource();
     void properties();
+    void rootScriptActivated();
+    void scriptActivated(const QString &screen, int ordinal);
+    void addScript(const QString &screen);
+    void renameScript(const QString &screen, int ordinal, const QString &name);
+    void removeScript(const QString &screen, int ordinal);
+    void moveScript(const QString &screen, int ordinal, int direction);     // -1 up, 1 down
 
 protected:
     void contextMenuEvent(QContextMenuEvent *) override;
+    bool event(QEvent *) override;
+    void keyPressEvent(QKeyEvent *) override;
 
 private:
     Project *m_project;
-    QString m_current;
+    QString m_current, m_scriptScreen;
+    int m_scriptOrdinal = -1;
+    bool m_building = false, m_queued = false;
+    std::function<Document *(const QString &)> m_document;
 };

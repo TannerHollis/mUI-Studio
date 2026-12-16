@@ -164,11 +164,11 @@ void ScriptEdit::applyTheme()
     m_gutter->update();
 }
 
-void ScriptEdit::setTyped()
+void ScriptEdit::setTyped(bool typed)
 {
-    m_assist->disable();
-    m_highlighter->setDocument(nullptr);
-    setUndoRedoEnabled(true);
+    m_assist->setDisabled(typed);
+    QTextDocument *wanted = typed ? nullptr : document();
+    if (m_highlighter->document() != wanted) m_highlighter->setDocument(wanted);
 }
 
 void ScriptEdit::setProblems(const QList<ScriptCheck::Problem> &problems)
@@ -209,7 +209,7 @@ void ScriptEdit::refreshSelections()
         if (!block.isValid()) continue;
         QTextEdit::ExtraSelection mark;
         mark.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-        mark.format.setUnderlineColor(p.exportOnly ? c.warning : c.error);
+        mark.format.setUnderlineColor(p.exportOnly || p.warning ? c.warning : c.error);
         mark.cursor = QTextCursor(block);
         const int end = block.length() - 1;
         const int from = p.column > 0 ? p.column - 1 : 0;

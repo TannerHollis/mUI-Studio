@@ -79,6 +79,7 @@
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
 #include "ui/SharedScriptDialog.h"
+#include "ui/ScriptPanel.h"
 
 
 namespace {
@@ -579,6 +580,52 @@ private slots:
         const QColor dark = edit.document()->firstBlock().layout()->formats()[0].format.foreground().color();
         ThemeManager::instance().setMode(Theme::Mode::Light, false);
         QVERIFY(edit.document()->firstBlock().layout()->formats()[0].format.foreground().color() != dark);
+    }
+
+    // The names of the scripts under the first screen in the Project Explorer.
+    QStringList scriptRows()
+    {
+        m_win->m_explorer->rebuild();
+        QTreeWidgetItem *screen = m_win->m_explorer->screenItem(m_win->m_screen);
+        QStringList out;
+        for (int i = 0; screen && i < screen->childCount(); ++i) out << screen->child(i)->text(0);
+        return out;
+    }
+
+    void theProjectExplorerAddsRenamesMovesAndRemovesScripts()
+    {
+        const QString screen = m_win->m_screen;
+        QVERIFY(!screen.isEmpty());
+        QCOMPARE(scriptRows(), QStringList());
+        emit m_win->m_explorer->addScript(screen);
+        emit m_win->m_explorer->addScript(screen);
+        QCOMPARE(scriptRows(), (QStringList{ "script1", "script2" }));
+        m_win->m_explorer->screenItem(screen)->child(1)->setText(0, "alarms");
+        QTRY_COMPARE(scriptRows(), (QStringList{ "script1", "alarms" }));
+        emit m_win->m_explorer->moveScript(screen, 1, -1);
+        QCOMPARE(scriptRows(), (QStringList{ "alarms", "script1" }));
+        emit m_win->m_explorer->moveScript(screen, 0, 1);
+        QCOMPARE(scriptRows(), (QStringList{ "script1", "alarms" }));
+        emit m_win->m_explorer->removeScript(screen, 0);
+        QCOMPARE(scriptRows(), (QStringList{ "alarms" }));
+        m_win->m_undoGroup.undo();                  // the screen's history, not the project's
+        QCOMPARE(scriptRows(), (QStringList{ "script1", "alarms" }));
+    }
+
+    void theScriptsOfAScreenShareItsScope()
+    {
+        ScriptPanel *panel = m_win->findChild<ScriptPanel *>();
+        const QString screen = m_win->m_screen;
+        emit m_win->m_explorer->addScript(screen);
+        panel->editor()->setPlainText("int helper() { return 1; }\n");
+        emit m_win->m_explorer->addScript(screen);
+        panel->editor()->setPlainText("int use() { return helper(); }\n");
+        panel->checkNow();
+        QVERIFY2(panel->editor()->problems().isEmpty(), qPrintable(panel->editor()->problemAt(1)));
+        panel->editor()->setPlainText("int use() { return nothing; }\n");
+        panel->checkNow();
+        QCOMPARE(panel->editor()->problems().size(), 1);
+        QVERIFY(!panel->editor()->problems().first().warning);
     }
 
     void theGlobalScriptIsKeptWithTheProject()

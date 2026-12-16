@@ -55,6 +55,14 @@ private slots:
         QCOMPARE(problems[0].block, ScriptCheck::kBoard);
     }
 
+    void staticInTheRootScriptIsAWarning()
+    {
+        const auto root = checkTyped({ { "static int n = 0;\n" } });
+        QCOMPARE(root.size(), 1);
+        QVERIFY(root[0].warning);
+        QVERIFY(checkTyped({ { "static int n = 0;\n", 1, 1 } }).isEmpty());
+    }
+
     void theVmRunsWhatTheCompilerMakes()
     {
         const QByteArray text = "int twice(int x) { return x * 2; }\n";

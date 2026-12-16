@@ -238,7 +238,9 @@ private:
                     if (!c->isElement()) continue;
                     if (c->tag == QLatin1String("script")) {
                         const QString type = c->attr(QStringLiteral("type"));
-                        if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
+                        if (type == QLatin1String("mgs"))
+                            m_r.errors << QObject::tr("%1: The C export doesn't handle scripts of type “mgs” yet.").arg(s->name);
+                        else if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
                             m_r.errors << QObject::tr("%1: A script has type “%2”. Only “tinyscript” is supported.").arg(s->name, type);
                         TsToC::ScriptSource src;
                         src.screen = s->name;

@@ -115,6 +115,8 @@ private:
     void paste();
     void deleteSelected();
     void duplicateSelected();
+    // Selects the siblings of the primary element (`wholeScreen` false), or every element of the screen. The primary stays the primary.
+    void selectAll(bool wholeScreen);
     // The selected elements that the clipboard commands use: not the root, and not one that is inside another selected element. They
     // are in the order of the document.
     QList<Node *> selectionRoots() const;
@@ -196,6 +198,7 @@ private:
     QToolBar *m_toolbar = nullptr;
     QMenu *m_viewMenu = nullptr;
 
+    QAction *aSelectAll = nullptr, *aSelectScreen = nullptr;
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
     QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;

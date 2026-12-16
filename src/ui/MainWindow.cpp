@@ -220,6 +220,12 @@ void MainWindow::createActions()
     aDelete = act(tr("&Delete"), QKeySequence::Delete);
     aFront = act(tr("Bring to &Front"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight));
     aBack = act(tr("Send to &Back"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft));
+    aSelectAll = act(tr("Select &All"), QKeySequence::SelectAll);
+    aSelectAll->setToolTip(tr("Select All (%1)\nSelect the element and every sibling that it has in its parent.").arg(aSelectAll->shortcut().toString(QKeySequence::NativeText)));
+    aSelectScreen = act(tr("Select All on the &Screen"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+    aSelectScreen->setToolTip(tr("Select All on the Screen (%1)\nSelect every element of the screen, inside containers too.").arg(aSelectScreen->shortcut().toString(QKeySequence::NativeText)));
+    connect(aSelectAll, &QAction::triggered, this, [this] { selectAll(false); });
+    connect(aSelectScreen, &QAction::triggered, this, [this] { selectAll(true); });
     connect(aCut, &QAction::triggered, this, [this] { copy(true); });
     connect(aCopy, &QAction::triggered, this, [this] { copy(false); });
     connect(aPaste, &QAction::triggered, this, &MainWindow::paste);
@@ -433,6 +439,8 @@ void MainWindow::createMenus()
     edit->addActions({ aUndo, aRedo });
     edit->addSeparator();
     edit->addActions({ aCut, aCopy, aPaste, aDuplicate, aDelete });
+    edit->addSeparator();
+    edit->addActions({ aSelectAll, aSelectScreen });
     edit->addSeparator();
     edit->addActions({ aFront, aBack });
 
@@ -704,7 +712,9 @@ void MainWindow::updateStatus()
     if (n) {
         const QRect r = m_canvas->rectOf(n);
         const QString id = n->attr("id");
-        m_selectionLabel->setText(tr("%1   %2, %3   %4 × %5")
+        const int count = int(m_session.selection().size());
+        m_selectionLabel->setText((count > 1 ? tr("%1 selected, the first is ").arg(count) : QString()) +
+                                  tr("%1   %2, %3   %4 × %5")
                                       .arg(id.isEmpty() ? n->tag : id)
                                       .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()));
     } else {
@@ -1428,6 +1438,26 @@ void MainWindow::deleteSelected()
     Node *next = set.first()->parent;
     Edit::remove(m_doc, set);
     m_session.select(next);
+}
+
+void MainWindow::selectAll(bool wholeScreen)
+{
+    Node *primary = m_session.selected();
+    QList<Node *> set;
+    if (wholeScreen || !primary || primary == m_doc->root()) {
+        std::function<void(Node *)> walk = [&](Node *n) {
+            for (Node *c : n->children)
+                if (c->isElement()) { set << c; walk(c); }
+        };
+        walk(m_doc->root());
+        // A selection of the whole screen keeps the primary where it was.
+    } else if (primary->parent) {
+        for (Node *c : primary->parent->children)
+            if (c->isElement()) set << c;
+    }
+    if (set.isEmpty()) return;
+    if (primary && set.removeAll(primary)) set.prepend(primary);
+    m_session.setSelection(set);
 }
 
 void MainWindow::duplicateSelected()

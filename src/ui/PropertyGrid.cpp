@@ -219,6 +219,8 @@ bool PropertyGrid::isSet(const PropDef &def) const
     if (!n) return false;
     if (def.name == kTextRow) return !n->text.isEmpty();
     if (def.type == PropType::Tabs) return false;
+    for (const Node *e : m_session->selection())
+        if (e->has(def.name)) return true;
     return n->has(def.name);
 }
 
@@ -272,8 +274,13 @@ void PropertyGrid::write(const PropDef &def, const std::optional<QString> &value
     Node *n = m_session->selected();
     if (!n || m_updating) return;
     Document *doc = m_session->doc();
-    if (def.name == kTextRow) doc->undo()->push(new SetTextCommand(doc, n, value.value_or(QString())));
-    else Edit::setAttr(doc, n, def.name, value, QObject::tr("Change %1").arg(def.label));
+    if (def.name == kTextRow) { doc->undo()->push(new SetTextCommand(doc, n, value.value_or(QString()))); return; }
+    // Every selected element gets the value, as one undo step. The rows are the ones that all of them have.
+    const QList<Node *> set = m_session->selection();
+    const QString text = QObject::tr("Change %1").arg(def.label);
+    if (set.size() > 1) doc->undo()->beginMacro(set.size() > 1 ? QObject::tr("Change %1 of %2 elements").arg(def.label).arg(set.size()) : text);
+    for (Node *e : set) Edit::setAttr(doc, e, def.name, value, text);
+    if (set.size() > 1) doc->undo()->endMacro();
 }
 
 void PropertyGrid::showHelp(const PropDef *def)
@@ -733,10 +740,35 @@ bool PropertyGrid::eventFilter(QObject *watched, QEvent *e)
 
 // Another element of the same kind has the same rows, so only the values change. The panel keeps its scroll position and
 // its focus.
+QString PropertyGrid::shapeOfSelection() const
+{
+    const QList<Node *> set = m_session->selection();
+    if (set.isEmpty()) return {};
+    QString shape = set[0]->tag + QLatin1Char('/') + (set[0]->parent ? set[0]->parent->tag : QString());
+    if (set.size() > 1) {
+        // The rows are the ones that every element has, so the set of tags decides them, and not the order.
+        QStringList kinds;
+        for (const Node *n : set) kinds << n->tag + QLatin1Char('/') + (n->parent ? n->parent->tag : QString());
+        kinds.removeDuplicates();
+        kinds.sort();
+        shape += QStringLiteral("+") + kinds.join(QLatin1Char(','));
+    }
+    return shape;
+}
+
+bool PropertyGrid::isMixed(const PropDef &def) const
+{
+    const QList<Node *> set = m_session->selection();
+    if (set.size() < 2 || def.name == kTextRow) return false;
+    for (const Node *n : set)
+        if (n->has(def.name) != set[0]->has(def.name) || n->attr(def.name) != set[0]->attr(def.name)) return true;
+    return false;
+}
+
 void PropertyGrid::selectionChanged()
 {
     Node *n = m_session->selected();
-    const QString shape = n ? n->tag + QLatin1Char('/') + (n->parent ? n->parent->tag : QString()) : QString();
+    const QString shape = shapeOfSelection();
     if (n && shape == m_shape && !m_rows.isEmpty()) {
         refreshValues();
         showHelp(nullptr);
@@ -748,10 +780,7 @@ void PropertyGrid::selectionChanged()
 void PropertyGrid::rebuild()
 {
     m_updating = true;
-    {
-        Node *sel = m_session->selected();
-        m_shape = sel ? sel->tag + QLatin1Char('/') + (sel->parent ? sel->parent->tag : QString()) : QString();
-    }
+    m_shape = shapeOfSelection();
     m_tree->clear();
     m_rows.clear();
     Node *n = m_session->selected();
@@ -784,7 +813,20 @@ void PropertyGrid::rebuild()
     // Rows for what the runtime doesn't use for this element are left out. A value that the file holds for one stays in the file, and
     // a quiet line at the end says so.
     QStringList alsoInFile;
-    {
+    const QList<Node *> set = m_session->selection();
+    if (set.size() > 1) {
+        // A set shows the rows that every element has, and nothing for what is only in the file or only one element's own.
+        props.removeIf([&](const PropDef &p) {
+            if (p.name == kTextRow || p.name == QLatin1String("id") || p.type == PropType::Tabs) return true;
+            for (const Node *o : set) {
+                if (Schema::notUsedBy(o->tag).contains(p.name)) return true;
+                bool found = false;
+                for (const PropDef &q : Schema::propertiesFor(o->tag, o->parent ? o->parent->tag : QString())) found = found || q.name == p.name;
+                if (!found) return true;
+            }
+            return false;
+        });
+    } else {
         const QStringList unused = Schema::notUsedBy(n->tag);
         props.removeIf([&](const PropDef &p) {
             if (!unused.contains(p.name)) return false;
@@ -838,6 +880,8 @@ QString PropertyGrid::headerText(const Node *n) const
 {
     const TagDef *tag = Schema::find(n->tag);
     const QString type = tag ? tag->title : n->tag, id = n->attr("id");
+    if (const int count = int(m_session->selection().size()); count > 1)
+        return QStringLiteral("<b>%1</b>  <span>%2</span>").arg(tr("%1 selected").arg(count), tr("the first is %1").arg((id.isEmpty() ? type : id).toHtmlEscaped()));
     if (id.isEmpty()) return QStringLiteral("<b>%1</b>").arg(type.toHtmlEscaped());
     return QStringLiteral("<b>%1</b>  <span>%2</span>").arg(id.toHtmlEscaped(), type.toHtmlEscaped());
 }
@@ -870,13 +914,17 @@ void PropertyGrid::refreshValues()
     m_updating = true;
     for (Row &r : m_rows) {
         if (r.refresh) r.refresh();
+        // A row whose value differs between the selected elements says so. The editor shows the value of the first.
+        const bool mixed = isMixed(r.def);
+        r.item->setText(0, mixed ? tr("%1  (mixed)").arg(r.def.label) : r.def.label);
         QFont f = r.item->font(0);
         f.setBold(isSet(r.def));
         r.item->setFont(0, f);
         // Bold means that the file sets the value. The tooltip on the label says so, because nothing else does.
         const QString hint = r.item->data(0, kHintRole).toString();
         const QString note = limitNote(r.def);
-        QString tip = isSet(r.def) ? QStringLiteral("<i>") + tr("Set in the file") + QStringLiteral("</i><br>") + hint : hint;
+        QString tip = mixed ? QStringLiteral("<i>") + tr("The selected elements have different values. A change here sets all of them.") + QStringLiteral("</i><br>") + hint : QString();
+        if (tip.isEmpty()) tip = isSet(r.def) ? QStringLiteral("<i>") + tr("Set in the file") + QStringLiteral("</i><br>") + hint : hint;
         if (!note.isEmpty()) tip = QStringLiteral("<b>") + note.toHtmlEscaped() + QStringLiteral("</b><br>") + tip;
         r.item->setToolTip(0, tip);
         // A value that the file doesn't set is dimmed, and a limited one has an amber border (see the theme).

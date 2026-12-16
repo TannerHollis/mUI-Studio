@@ -57,6 +57,10 @@ private:
     QString limitNote(const PropDef &def) const;
     QStringList classNames() const;
     QString current(const PropDef &def) const;
+    // For a set of elements: true when they don't all have the same value for this row.
+    bool isMixed(const PropDef &def) const;
+    // The tags that the selection is made of, which decide the rows. One for a single element.
+    QString shapeOfSelection() const;
 
     Session *m_session;
     QLabel *m_title;

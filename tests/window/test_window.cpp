@@ -1140,6 +1140,66 @@ private slots:
         QCOMPARE(int(m_win->m_doc->root()->children.size()), before);
     }
 
+    // Select All takes the siblings of the primary, Select All on the Screen takes every element, and the primary stays first.
+    void selectAllTakesTheSiblingsOrTheScreen()
+    {
+        loadThreeFreeElements();
+        auto &s = m_win->m_session;
+        s.select(byId("b"));
+        m_win->aSelectAll->trigger();
+        QCOMPARE(s.selection().size(), 4);                         // a, b, c, and the row
+        QCOMPARE(s.selected(), byId("b"));
+        QVERIFY(!s.isSelected(byId("r1")));
+        m_win->aSelectScreen->trigger();
+        QCOMPARE(s.selection().size(), 6);                         // and the two buttons in the row
+        QCOMPARE(s.selected(), byId("b"));
+        QVERIFY(!s.isSelected(m_win->m_doc->root()));
+        s.select(byId("r1"));
+        m_win->aSelectAll->trigger();
+        QCOMPARE(s.selection().size(), 2);                         // the siblings inside the row
+        QVERIFY(m_win->aSelectAll->shortcut() == QKeySequence(QKeySequence::SelectAll));
+        QVERIFY(m_win->aSelectScreen->shortcut() == QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+    }
+
+    // With several elements selected the panel says how many, shows the rows that all of them have, marks the rows whose values
+    // differ, and an edit sets all of them as one undo step.
+    void aSetOfElementsIsEditedTogether()
+    {
+        loadForProperties("<mgui><button id='a' x='10' radius='4' bg='#112233'>A</button><button id='b' x='20' radius='4'>B</button>"
+                          "<label id='l' x='30'>L</label></mgui>");
+        auto &s = m_win->m_session;
+        s.setSelection({ byId("a"), byId("b") });
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        auto labels = [&] {
+            QStringList l;
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *it) { l << it->text(0); for (int k = 0; k < it->childCount(); ++k) walk(it->child(k)); };
+            for (int k = 0; k < tree->topLevelItemCount(); ++k) walk(tree->topLevelItem(k));
+            return l;
+        };
+        QStringList l = labels();
+        QVERIFY(m_win->findChild<QLabel *>("propHelp")->text().contains("2 selected"));
+        QVERIFY(m_win->m_selectionLabel->text().contains("2 selected"));
+        QVERIFY(l.contains("Left  (mixed)"));                        // 10 and 20
+        QVERIFY(l.contains("Corner radius") && !l.contains("Corner radius  (mixed)"));   // both 4
+        QVERIFY(!l.contains("Name") && !l.contains("Text"));          // one element's own
+        auto *radius = qobject_cast<QSpinBox *>(propertyEditor("Corner radius"));
+        QVERIFY(radius);
+        const int steps = m_win->m_doc->undo()->index();
+        radius->setValue(9);
+        QCOMPARE(byId("a")->attr("radius"), QString("9"));
+        QCOMPARE(byId("b")->attr("radius"), QString("9"));
+        QCOMPARE(byId("l")->attr("radius"), QString());              // not selected
+        QCOMPARE(m_win->m_doc->undo()->index() - steps, 1);
+        m_win->m_doc->undo()->undo();
+        QCOMPARE(byId("b")->attr("radius"), QString("4"));
+        // A different kind of element: only the rows that both have.
+        s.setSelection({ byId("l"), byId("a") });             // the label first: its Wrapping is not one that the button has
+        l = labels();
+        QVERIFY(l.contains("Left  (mixed)") || l.contains("Left"));
+        QVERIFY(!l.contains("Wrapping") && !l.contains("On click"));  // a label has no click
+        QVERIFY(l.contains("Opacity"));
+    }
+
     void theParentToolsWriteNumbersAsOneUndoStep()
     {
         loadForProperties("<mgui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"

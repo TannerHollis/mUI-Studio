@@ -218,6 +218,16 @@ QString PropertyGrid::limitNote(const PropDef &def) const
 {
     Node *n = m_session->selected();
     if (!n || !n->has(def.name)) return {};
+    if (def.name == QLatin1String("id") && !n->attr(def.name).isEmpty()) {
+        // Scripts find an element by its name, and the exported code uses it as an identifier, so each name is for one element.
+        int same = 0;
+        std::function<void(const Node *)> walk = [&](const Node *k) {
+            if (k->isElement() && k->attr(QStringLiteral("id")) == n->attr(def.name)) ++same;
+            for (const Node *c : k->children) walk(c);
+        };
+        if (m_session->doc()) walk(m_session->doc()->root());
+        if (same > 1) return tr("Another element has this name. A script finds an element by its name, so give each one its own.");
+    }
     const bool numeric = def.type == PropType::Integer || def.type == PropType::Opacity || def.type == PropType::Dimension;
     if (!numeric) return {};
     const QString text = n->attr(def.name).trimmed();
@@ -306,6 +316,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         // Pixels are said so: a number in a box with no unit could be anything.
         static const QStringList pixels = { "radius", "border", "shadow", "gap", "padding", "margin" };
         if (pixels.contains(def.name)) s->setSuffix(QStringLiteral(" px"));
+        if (def.name == QLatin1String("capacity")) s->setSuffix(tr(" characters"));
         connect(s, &QSpinBox::valueChanged, this, [this, def](int v) { write(def, QString::number(v)); });
         row.refresh = [this, s, def] {
             QSignalBlocker b(s);
@@ -329,14 +340,16 @@ QWidget *PropertyGrid::makeEditor(Row &row)
     }
     case PropType::Choice: {
         auto *c = new QComboBox;
-        c->addItems(def.choices);
-        connect(c, &QComboBox::activated, this, [this, c, def](int) {
-            const QString v = c->currentText();
+        // A choice with no default has an empty choice that says what it means, such as "(from container)".
+        if (!def.noValue.isEmpty()) c->addItem(def.noValue, QString());
+        for (const QString &ch : def.choices) c->addItem(ch, ch);
+        connect(c, &QComboBox::activated, this, [this, c, def](int i) {
+            const QString v = c->itemData(i).toString();
             write(def, v == def.fallback ? std::nullopt : std::optional<QString>(v));
         });
         row.refresh = [this, c, def] {
             QSignalBlocker b(c);
-            c->setCurrentText(current(def));
+            c->setCurrentIndex(c->findData(current(def)));
         };
         host = c;
         break;
@@ -735,7 +748,7 @@ void PropertyGrid::rebuild()
         t.name = kTextRow;
         t.label = tag->textLabel;
         t.type = PropType::Text;
-        t.category = "Data";
+        t.category = "Text";
         t.help = tr("The text inside the element.");
         props.prepend(t);
     }

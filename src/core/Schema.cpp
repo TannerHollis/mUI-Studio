@@ -29,6 +29,12 @@ PropDef Choice(QString name, QString label, QString category, QStringList choice
     return p;
 }
 
+PropDef Empty(PropDef p, QString says)
+{
+    p.noValue = std::move(says);
+    return p;
+}
+
 PropDef Int(QString name, QString label, QString category, int fallback, int min, int max, QString help = {})
 {
     PropDef p = P(std::move(name), std::move(label), PropType::Integer, std::move(category), QString::number(fallback), std::move(help));
@@ -86,12 +92,12 @@ QList<TagDef> makeTags()
     t << button;
 
     TagDef checkbox{ "checkbox", "Check box", "Common", "A box that is on or off.", QSize(), false, false };
-    checkbox.props = { P("text", "Text", PropType::Text, "Appearance", "Check box"),
+    checkbox.props = { P("text", "Text", PropType::Text, "Text", "Check box"),
                        P("checked", "Checked", PropType::Boolean, data, "false") };
     t << checkbox;
 
     TagDef toggle{ "toggle", "Toggle", "Common", "A switch that is on or off.", QSize(), false, false };
-    toggle.props = { P("on", "On", PropType::Boolean, data, "false") };
+    toggle.props = { P("on", "Checked", PropType::Boolean, data, "false", "On when the screen opens.") };
     t << toggle;
 
     TagDef slider{ "slider", "Slider", "Common", "A value that the user drags.", QSize(120, 16), false, false };
@@ -104,8 +110,8 @@ QList<TagDef> makeTags()
     t << progress;
 
     TagDef field{ "textfield", "Text field", "Common", "A box where the user types.", QSize(140, 0), false, false };
-    field.props = { P("text", "Text", PropType::Text, data), Int("capacity", "Capacity", data, 64, 1, 4096,
-                                                                  "The most characters that fit.") };
+    field.props = { P("text", "Text", PropType::Text, "Text"), Int("capacity", "Max length", data, 64, 1, 4096,
+                                                                  "The most characters that the user can type.") };
     t << field;
 
     TagDef image{ "image", "Image", "Common", "A picture from your resources.", QSize(48, 48), false, false };
@@ -117,21 +123,21 @@ QList<TagDef> makeTags()
 
     TagDef tabview{ "tabview", "Tab view", "Containers", "Tabs above pages. Each tab holds the elements of its page.", QSize(200, 120), true };
     tabview.props = { P("@tabs", "Tabs", PropType::Tabs, data, {}, "The tabs, in order. Each is a page that holds elements. Add, remove, and move them here, and double-click a name to change it."),
-                      Int("selected", "Selected tab", data, 0, 0, 255, "The number of the tab that shows first, starting at 0.") };
+                      Int("selected", "First tab shown", data, 0, 0, 255, "The number of the tab that shows first, starting at 0.") };
     tabview.children = { "tab", "tab" };
     t << tabview;
 
     TagDef tab{ "tab", "Tab", {}, "A page of a tab view. Put its elements inside it.", QSize(), true };
-    tab.props = { P("title", "Title", PropType::Text, "Appearance", "Tab") };
+    tab.props = { P("title", "Title", PropType::Text, "Text", "Tab") };
     tab.defaults = { { "title", "Tab %1" } };
     t << tab;
 
     TagDef dialog{ "dialog", "Dialog", "Common", "A message box that opens in the middle of the screen.", QSize() };
     dialog.popup = true;
     dialog.props = {
-        P("title", "Title", PropType::Text, "Appearance", {}),
-        P("message", "Message", PropType::Text, "Appearance", {}),
-        P("buttons", "Buttons", PropType::Buttons, data, "OK", "Button names, separated by commas. Up to 6 fit."),
+        P("title", "Title", PropType::Text, "Text", {}),
+        P("message", "Message", PropType::Text, "Text", {}),
+        P("buttons", "Buttons", PropType::Buttons, "Text", "OK", "Button names, separated by commas. Up to 6 fit."),
         P("open", "Open", PropType::Boolean, behavior, "false", "A dialog is closed until it is open. Studio draws every dialog open."),
         P("onchoice", "On choice", PropType::Handler, "Events", {}, "Runs when the user answers. Read who.choice for the button number, or -1 for Esc."),
     };
@@ -139,7 +145,8 @@ QList<TagDef> makeTags()
     t << dialog;
 
     // The layout tags. A row and a column are the two flex containers.
-    const QString layoutCat = QStringLiteral("Layout");
+    // How a container places its children is a group of its own, apart from where the container is.
+    const QString layoutCat = QStringLiteral("Children");
     const QStringList justify = { "start", "center", "end", "between", "around" }, across = { "start", "center", "end", "stretch" };
     auto flex = [&](const char *tag, const char *title, const char *help, QSize size) {
         TagDef d{ tag, title, "Layout", help, size, true };
@@ -147,9 +154,9 @@ QList<TagDef> makeTags()
         d.props = {
             Int("gap", "Gap", layoutCat, 0, 0, 255, "Pixels between the children."),
             Int("padding", "Padding", layoutCat, 0, 0, 255, "Pixels inside the edge."),
-            Choice("justify", "Justify", layoutCat, justify, "start", "Where the children sit along the container."),
-            Choice("align", "Align", layoutCat, across, "start", "Where the children sit across the container."),
-            P("wrap", "Wrap", PropType::Boolean, layoutCat, "false", "Starts a new line when a child doesn't fit."),
+            Choice("justify", "Along", layoutCat, justify, "start", "Where the children sit along the container."),
+            Choice("align", "Across", layoutCat, across, "start", "Where the children sit across the container."),
+            P("wrap", "Wrap lines", PropType::Boolean, layoutCat, "false", "Starts a new line when a child doesn't fit."),
             P("autosize", "Fit content", PropType::Boolean, layoutCat, {}, "Sizes the container to fit its children."),
         };
         d.defaults = { { "gap", "8" } };
@@ -160,8 +167,8 @@ QList<TagDef> makeTags()
     TagDef grid{ "grid", "Grid", "Layout", "Places its children in rows and columns.", QSize(220, 70), true };
     grid.layout = true;
     grid.props = {
-        P("rows", "Rows", PropType::Tracks, layoutCat, {}, "The height of each row, such as 28,28 or 40,1fr. 2fr is two shares of the space that is left."),
-        P("cols", "Columns", PropType::Tracks, layoutCat, {}, "The width of each column, such as 100,1fr."),
+        P("rows", "Row heights", PropType::Tracks, layoutCat, {}, "The height of each row, such as 28,28 or 40,1fr. 2fr is two shares of the space that is left."),
+        P("cols", "Column widths", PropType::Tracks, layoutCat, {}, "The width of each column, such as 100,1fr."),
         Int("gap", "Gap", layoutCat, 0, 0, 255, "Pixels between the cells."),
     };
     grid.defaults = { { "rows", "28,28" }, { "cols", "1fr,1fr" }, { "gap", "8" } };
@@ -257,7 +264,7 @@ const QList<PropDef> &childProperties()
         return QList<PropDef>{
             in(Int("grow", "Grow", cat, 0, 0, 255, "A share of the space that is left."), flex),
             in(Int("margin", "Margin", cat, 0, 0, 255, "Pixels on every side."), flex),
-            in(Choice("self", "Align self", cat, { "start", "center", "end", "stretch" }, {}, "Overrides the container's align for this child."), flex),
+            in(Empty(Choice("self", "Align self", cat, { "start", "center", "end", "stretch" }, {}, "Overrides the container's Across for this child."), QStringLiteral("(from container)")), flex),
             in(Int("row", "Row", cat, 0, 0, 255, "The row of the grid, starting at 0."), grid),
             in(Int("col", "Column", cat, 0, 0, 255, "The column of the grid, starting at 0."), grid),
             in(Int("row-span", "Row span", cat, 1, 1, 255), grid),
@@ -317,13 +324,15 @@ QStringList notUsedBy(const QString &tag)
             sends = r->kind == MG_RT_SCHEMA_SENDS && tag == QLatin1String(r->tag) && h.second == QLatin1String(r->name);
         }
         if (!sends) out << h.first;
+        // goto and back are the click handler of the element (mg_rt.c binds them where onclick goes), so they need a tag that sends click.
+        if (!sends && h.second == QLatin1String("click")) out << QStringLiteral("goto") << QStringLiteral("back");
     }
     return out;
 }
 
 QStringList categories()
 {
-    return { "Design", "Layout", "Appearance", "Data", "Behavior", "Events" };
+    return { "Design", "Layout", "Children", "Appearance", "Text", "Data", "Behavior", "Events" };
 }
 
 }  // namespace Schema

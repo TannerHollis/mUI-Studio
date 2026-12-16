@@ -1599,7 +1599,7 @@ private slots:
         QVERIFY(inRow.contains("Grow") && inRow.contains("Margin") && inRow.contains("Align self"));
         QVERIFY(!inRow.contains("Left") && !inRow.contains("Top") && inRow.contains("Width"));
         const QStringList row = labels(byId("row"));
-        QVERIFY(row.contains("Gap") && row.contains("Justify") && row.contains("Fit content"));
+        QVERIFY(row.contains("Gap") && row.contains("Along") && row.contains("Fit content"));
         const QStringList free = labels(byId("f"));
         QVERIFY(free.contains("Left") && !free.contains("Grow"));
     }
@@ -1843,13 +1843,13 @@ private slots:
     {
         loadForProperties("<mgui><grid id='g' rows='28,1fr' cols='100'><label id='x' row='0' col='0'/></grid></mgui>");
         m_win->m_session.select(byId("g"));
-        auto *e = qobject_cast<ListEditor *>(propertyEditor("Rows"));
+        auto *e = qobject_cast<ListEditor *>(propertyEditor("Row heights"));
         QVERIFY(e);
         QCOMPARE(e->entries(), QStringList({ "28", "1fr" }));
         e->list()->setCurrentRow(1);
         e->addButton()->click();                                          // after the selected row
         QCOMPARE(byId("g")->attr("rows"), QString("28,1fr,1fr"));
-        e = qobject_cast<ListEditor *>(propertyEditor("Rows"));
+        e = qobject_cast<ListEditor *>(propertyEditor("Row heights"));
         e->list()->item(1)->setText("40");
         QCOMPARE(byId("g")->attr("rows"), QString("28,40,1fr"));
         // Not a size: the box says why, and the file keeps the last good text.
@@ -1968,7 +1968,7 @@ private slots:
     // The panel offers what the runtime uses for the element. What the file holds for the rest stays, and a quiet line says so.
     void theGridLeavesOutWhatTheRuntimeDoesNotUse()
     {
-        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff'>L</label><button id='b' bg='#112233'>B</button><row id='r' radius='3'/></mgui>");
+        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff' goto='b'>L</label><button id='b' bg='#112233'>B</button><row id='r' radius='3'/></mgui>");
         auto labels = [this] {
             QStringList l;
             QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
@@ -1981,9 +1981,10 @@ private slots:
         QVERIFY(l.contains("Text color") && l.contains("Font"));              // a label draws its color and its font
         QVERIFY(!l.contains("Background") && !l.contains("Corner radius") && !l.contains("Border width"));
         QVERIFY(!l.contains("On change"));                                     // a label sends no event
+        QVERIFY(!l.contains("Go to screen") && !l.contains("Go back"));          // and so a click that shows a screen does nothing on it
         QStringList also = l.filter("Also set in the file");
         QCOMPARE(also.size(), 1);
-        QVERIFY(also[0].contains("bg") && also[0].contains("radius") && !also[0].contains("color,"));
+        QVERIFY(also[0].contains("bg") && also[0].contains("radius") && also[0].contains("goto") && !also[0].contains("color,"));
         QCOMPARE(byId("l")->attr("bg"), QString("#112233"));                   // nothing was taken out of the file
         QCOMPARE(byId("l")->attr("radius"), QString("4"));
         m_win->m_session.select(byId("b"));
@@ -1994,6 +1995,77 @@ private slots:
         m_win->m_session.select(byId("r"));
         l = labels();
         QVERIFY(!l.contains("Corner radius") && l.filter("Also set in the file").size() == 1);
+    }
+
+    // Every text that the user reads is in the Text group, the way a container places its children is in Children, and the labels
+    // say what a value is.
+    void textAndChildrenHaveGroupsAndPlainNames()
+    {
+        loadForProperties("<mgui><checkbox id='c'/><dialog id='d' open='true'/><tabview id='tv'><tab id='t'/></tabview><toggle id='g'/>"
+                          "<textfield id='f'/><row id='r'><button id='b'>B</button></row><grid id='gr'><label id='x' row='0' col='0'/></grid>"
+                          "<label id='l'>L</label><label id='l2'/></mgui>");
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        auto group = [&](const QString &label) -> QString {
+            for (int g = 0; g < tree->topLevelItemCount(); ++g)
+                for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k)
+                    if (tree->topLevelItem(g)->child(k)->text(0) == label) return tree->topLevelItem(g)->data(0, Qt::UserRole).toString();
+            return {};
+        };
+        m_win->m_session.select(byId("c"));
+        QCOMPARE(group("Text"), QString("Text"));
+        QCOMPARE(group("Checked"), QString("Data"));
+        m_win->m_session.select(byId("d"));
+        QCOMPARE(group("Title"), QString("Text"));
+        QCOMPARE(group("Message"), QString("Text"));
+        QCOMPARE(group("Buttons"), QString("Text"));
+        m_win->m_session.select(byId("t"));
+        QCOMPARE(group("Title"), QString("Text"));
+        m_win->m_session.select(byId("l"));
+        QCOMPARE(group("Text"), QString("Text"));
+        m_win->m_session.select(byId("tv"));
+        QCOMPARE(group("First tab shown"), QString("Data"));
+        m_win->m_session.select(byId("g"));
+        QCOMPARE(group("Checked"), QString("Data"));
+        m_win->m_session.select(byId("f"));
+        QCOMPARE(group("Max length"), QString("Data"));
+        QVERIFY(qobject_cast<QSpinBox *>(propertyEditor("Max length"))->suffix().contains("characters"));
+        m_win->m_session.select(byId("r"));
+        for (const char *name : { "Gap", "Padding", "Along", "Across", "Wrap lines", "Fit content" }) QCOMPARE(group(name), QString("Children"));
+        QCOMPARE(group("Left"), QString("Layout"));                               // where the row is, and not how it places its children
+        m_win->m_session.select(byId("gr"));
+        QCOMPARE(group("Row heights"), QString("Children"));
+        QCOMPARE(group("Column widths"), QString("Children"));
+        // A child of a row says what the empty choice means.
+        m_win->m_session.select(byId("b"));
+        auto *self = qobject_cast<QComboBox *>(propertyEditor("Align self"));
+        QVERIFY(self);
+        QCOMPARE(self->itemText(0), QString("(from container)"));
+        QCOMPARE(self->currentIndex(), 0);
+        self->setCurrentIndex(2);
+        emit self->activated(2);
+        QCOMPARE(byId("b")->attr("self"), QString("center"));
+        emit self->activated(0);
+        QVERIFY(!byId("b")->has("self"));
+    }
+
+    // Two elements with one name: both rows say so, and nothing is changed in the file.
+    void aNameThatAnotherElementHasIsMarked()
+    {
+        loadForProperties("<mgui><button id='a'>A</button><button id='b'>B</button></mgui>");
+        m_win->m_session.select(byId("a"));
+        QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
+        auto nameTip = [&] {
+            for (int g = 0; g < tree->topLevelItemCount(); ++g)
+                for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k)
+                    if (tree->topLevelItem(g)->child(k)->text(0) == "Name") return tree->topLevelItem(g)->child(k)->toolTip(0);
+            return QString();
+        };
+        QVERIFY(!nameTip().contains("Another element"));
+        Node *second = byId("b");                 // by pointer, because the name that finds it is about to change
+        Edit::setAttr(m_win->m_doc, second, "id", QString("a"), "Rename");
+        m_win->m_session.select(second);
+        QVERIFY(nameTip().contains("Another element has this name"));
+        QVERIFY(propertyEditor("Name")->property("warn").toBool());
     }
 
     // The text of an element has room for lines.

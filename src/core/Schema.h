@@ -35,6 +35,7 @@ struct PropDef {
     QString category;
     QString fallback;           // the value when the attribute is absent
     QStringList choices;
+    QString noValue;            // for a choice with no default: what the empty choice says, such as "(from container)"
     int min = 0, max = 100000;
     QStringList parents;        // if set, it applies only to a child of one of these tags, such as "row,column"
     QString help;

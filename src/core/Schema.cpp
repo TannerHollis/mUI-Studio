@@ -68,7 +68,7 @@ QList<PropDef> commonProps()
         P("disabled", "Disabled", PropType::Boolean, behavior, "false"),
         P("goto", "Go to screen", PropType::Screen, behavior, {}, "A click shows this screen, and needs no script. Empty stays on this one."),
         P("back", "Go back", PropType::Boolean, behavior, "false", "A click returns to the screen that came before."),
-        Empty(Choice("touch", "Touch", behavior, { "block", "pass" }, {}, "Block takes touches. Pass lets them reach what is under this element. Auto passes for elements that only show something."), QStringLiteral("(auto)")),
+        Choice("touch", "Touch", behavior, { "auto", "block", "pass" }, "auto", "Block takes touches. Pass lets them reach what is under this element. Auto passes for elements that only show something."),
         P("onclick", "On click", PropType::Handler, events),
         P("onchange", "On change", PropType::Handler, events),
         P("onsubmit", "On submit", PropType::Handler, events),

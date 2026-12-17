@@ -48,6 +48,12 @@ private slots:
     }
 
     // Files from before the rename keep their display, and are written with the new names.
+    void windowsLineEndingsBecomeLineFeeds()
+    {
+        const XmlResult r = XmlIO::parse(QStringLiteral("<mui>\r\n<script><![CDATA[a\r\nb]]></script>\r\n</mui>"));
+        QVERIFY(r.ok());
+        QCOMPARE(r.root->children.last()->text.contains(QLatin1Char('\r')), false);
+    }
     void readsTheOldDeviceLine()
     {
         XmlResult r = XmlIO::parse("<?mgui-studio width=\"240\" height=\"160\" format=\"gray8\"?>\n<mgui/>\n");

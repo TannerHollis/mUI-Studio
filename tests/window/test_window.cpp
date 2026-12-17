@@ -110,6 +110,7 @@ private slots:
     {
         QApplication::setOrganizationName("mui-studio-test");
         QApplication::setApplicationName("window-test");
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));     // the tests read numbers such as 1,048,576
         connect(&m_poll, &QTimer::timeout, this, [this] { pollDialogs(); });
         m_poll.start(5);
     }
@@ -134,6 +135,7 @@ private slots:
         m_win->openScreen("c.xml");
         m_answers.clear();
         m_asked = m_unexpected = 0;
+        m_poll.start(5);                // a test that stopped it may have failed before it started it again
     }
 
     // Opening a project shows its first screen in one tab, so that anything that needs the shown screen has one.
@@ -3277,6 +3279,9 @@ private slots:
 
     void theTitleBarHoldsTheMenusAndSaysWhatIsWhere()
     {
+#ifndef Q_OS_WIN
+        QSKIP("Studio draws its own title bar on Windows only.");
+#endif
         auto *bar = qobject_cast<chrome::TitleBar *>(m_win->menuWidget());
         QVERIFY(bar);
         QCOMPARE(bar->menus(), m_win->menus());
@@ -3343,6 +3348,9 @@ private slots:
 
     void everyDialogGetsTheTitleBar()
     {
+#ifndef Q_OS_WIN
+        QSKIP("Studio draws its own title bar on Windows only.");
+#endif
         m_poll.stop();                  // it cancels a message box as soon as it opens
         chrome::useOwnTitleBars();
         QMessageBox box(QMessageBox::Question, "Title", "Text", QMessageBox::Ok, m_win.get());

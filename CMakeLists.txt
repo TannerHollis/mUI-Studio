@@ -185,7 +185,7 @@ endif()
 # Exports tests/export as C, compiles that code with a copy of the library that
 # uses the generated config.h, and runs it. The next test compares its frame
 # with what the canvas draws.
-set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_test)
+set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_argb8888)    # not export_test: that is the name of the program on Linux
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
 foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml nav_a.xml nav_b.xml)

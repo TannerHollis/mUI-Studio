@@ -21,9 +21,14 @@ module. Studio is developed and tested with these:
 
 - **Windows:** Visual Studio 2022 or later with the C++ workload, and Qt 6.9 for
   MSVC 64-bit.
-- **Linux:** untested. The steps for Linux below haven't been run yet. The Qt
-  that Ubuntu 24.04 packages is 6.4, which is older than Studio needs, so
-  install a newer one.
+- **Linux:** Studio builds and passes its tests on Ubuntu 24.04 with GCC 13 and
+  Qt 6.9. Its window hasn't been tried on a desktop yet. The Qt that Ubuntu
+  24.04 packages is 6.4, which is older than Studio needs, so install a newer
+  one, such as with the Qt online installer. You also need these packages:
+
+  ```sh
+  sudo apt install build-essential cmake ninja-build libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libxcb-cursor0
+  ```
 
 ## Build and start Studio
 
@@ -47,22 +52,21 @@ Run the commands from the repository root.
 3. Start `out\studio\mui-studio.exe`. The build copies the Qt libraries next to
    it, so it starts with a double-click.
 
-### Linux (untested)
+### Linux
 
-1. Set `QT_DIR` to your Qt kit:
-
-   ```sh
-   export QT_DIR="$HOME/Qt/6.9.0/gcc_64"
-   ```
-
-2. Configure, build, and test:
+1. If Qt isn't in `~/Qt/6.9.0/gcc_64`, set `QT_DIR` to your Qt kit:
 
    ```sh
-   cmake -S studio -B out/studio -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DIR"
-   cmake --build out/studio
-   QT_QPA_PLATFORM=offscreen ctest --test-dir out/studio --output-on-failure
+   export QT_DIR="$HOME/Qt/6.8.0/gcc_64"
    ```
 
+2. Run the build. It configures, builds, and runs the tests:
+
+   ```sh
+   sh studio/build.sh
+   ```
+
+   The build ends with the line `STUDIO_OK`.
 3. Start `out/studio/mui-studio`.
 
 ### Open the example

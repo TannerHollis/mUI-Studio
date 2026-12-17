@@ -264,7 +264,14 @@ void writeNode(QString &out, const Node *n, int level)
 
 namespace XmlIO {
 
-XmlResult parse(const QString &xml) { return Reader(xml).run(); }
+XmlResult parse(const QString &xml)
+{
+    // A line ends with one line feed, as XML asks. A file that was saved on Windows has a carriage return too, which the
+    // editors would drop, and the screen would look changed as soon as it opened.
+    QString text = xml;
+    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    return Reader(text).run();
+}
 
 QString writeFragment(const Node *node, int indent)
 {

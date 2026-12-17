@@ -203,7 +203,7 @@ void ScriptPanel::checkTypedScript()
     const auto read = [project](const QString &relative) {
         QFile f(project->resolve(relative));
         if (relative.isEmpty() || !f.open(QIODevice::ReadOnly)) return QString();
-        return QString::fromUtf8(f.readAll());
+        return QString::fromUtf8(f.readAll()).replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     };
     QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
     int shown = -1;

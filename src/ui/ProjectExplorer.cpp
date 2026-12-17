@@ -15,7 +15,7 @@
 
 namespace {
 enum Role { RoleType = Qt::UserRole, RoleKey, RoleOrdinal };
-enum Type { TProject = 1, TScreens, TResources, TScreen, TResource, TAsset, TRootScript, TScript };
+enum Type { TProject = 1, TScreens, TResources, TScreen, TResource, TAsset, TRootScript, TScript, TTemplates, TTemplate };
 
 // The script elements of a tree, in document order.
 void findScripts(const Node *node, QList<const Node *> &out)
@@ -42,7 +42,7 @@ ProjectExplorer::ProjectExplorer(Project *project, QWidget *parent) : QTreeWidge
     connect(m_assetsChanged, &QTimer::timeout, this, &ProjectExplorer::queueRebuild);
     connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
         const int t = it->data(0, RoleType).toInt();
-        if (t == TScreen) emit screenActivated(it->data(0, RoleKey).toString());
+        if (t == TScreen || t == TTemplate) emit screenActivated(it->data(0, RoleKey).toString());
         else if (t == TResource) emit resourceActivated(it->data(0, RoleKey).toString());
         else if (t == TAsset) emit configureAsset(it->data(0, RoleKey).toString());
         else if (t == TProject) emit properties();
@@ -110,7 +110,7 @@ void ProjectExplorer::selectScript(const QString &screen, int ordinal)
 QTreeWidgetItem *ProjectExplorer::screenItem(const QString &relative) const
 {
     for (QTreeWidgetItemIterator it(const_cast<ProjectExplorer *>(this)); *it; ++it)
-        if ((*it)->data(0, RoleType).toInt() == TScreen && (*it)->data(0, RoleKey).toString() == relative) return *it;
+        if (((*it)->data(0, RoleType).toInt() == TScreen || (*it)->data(0, RoleType).toInt() == TTemplate) && (*it)->data(0, RoleKey).toString() == relative) return *it;
     return nullptr;
 }
 
@@ -136,10 +136,12 @@ void ProjectExplorer::rebuild()
     global->setData(0, RoleType, TRootScript);
     global->setToolTip(0, tr("global.muis: variables and functions for every screen. Double-click to edit."));
     auto *screens = folder(root, tr("Screens"), TScreens);
-    for (const QString &s : m_project->screens) {
-        auto *it = new QTreeWidgetItem(screens, { s });
+    auto *templates = folder(root, tr("Templates"), TTemplates);
+    for (const QString &s : m_project->screens + m_project->templates) {
+        const bool isTemplate = Project::isTemplate(s);
+        auto *it = new QTreeWidgetItem(isTemplate ? templates : screens, { isTemplate ? Project::templateName(s) : s });
         it->setIcon(0, Icons::get("panel"));
-        it->setData(0, RoleType, TScreen);
+        it->setData(0, RoleType, isTemplate ? TTemplate : TScreen);
         it->setData(0, RoleKey, s);
         if (s == m_current) {
             QFont f = it->font(0);
@@ -242,6 +244,13 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *e)
         m.addAction(tr("Add Script"), this, [=] { emit addScript(key); });
         m.addAction(tr("Remove from Project"), this, [=] { emit removeScreen(key); });
         m.addSeparator();
+    } else if (t == TTemplate) {
+        m.addAction(tr("Open"), this, [=] { emit screenActivated(key); });
+        m.addAction(tr("Rename…"), this, [=] { emit askRenameScreen(key); });
+        m.addAction(tr("Duplicate"), this, [=] { emit duplicateScreen(key); });
+        m.addAction(tr("Add Script"), this, [=] { emit addScript(key); });
+        m.addAction(tr("Delete"), this, [=] { emit removeScreen(key); });
+        m.addSeparator();
     } else if (t == TAsset) {
         m.addAction(tr("Set Up…"), this, [=] { emit configureAsset(key); });
         m.addSeparator();
@@ -251,6 +260,7 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *e)
         m.addSeparator();
     }
     m.addAction(tr("Add New Screen…"), this, [this] { emit addScreen(); });
+    m.addAction(tr("Add New Template…"), this, [this] { emit addTemplate(); });
     m.addAction(tr("Add Resource…"), this, [this] { emit addResource(); });
     m.addSeparator();
     m.addAction(tr("Project Properties…"), this, [this] { emit properties(); });

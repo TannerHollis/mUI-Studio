@@ -104,7 +104,7 @@ public:
         DisplayConfig display;
         QList<MemoryRegion> memories;
         QList<Resource> resources;
-        QStringList screens;
+        QStringList screens, templates;
         QHash<QString, QString> screenText;
         QString outputDir;
         QMap<QString, QList<ScreenGuide>> guides;
@@ -127,6 +127,17 @@ public:
     // The names of the screens, in order, and the `mui` element of each one. The project file holds them both.
     QStringList screens;
     QHash<QString, QString> screenText;
+    // The templates, in order. Each is listed by its key, "#Name", and `screenText` holds its `mui` element under that
+    // key, so that a template is edited like a screen. No screen name starts with "#".
+    QStringList templates;
+    static bool isTemplate(const QString &key) { return key.startsWith(QLatin1Char('#')); }
+    static QString templateKey(const QString &name) { return QLatin1Char('#') + name; }
+    static QString templateName(const QString &key) { return key.mid(1); }
+    bool has(const QString &key) const { return screens.contains(key) || templates.contains(key); }
+    // Why `name` can't be the name of a new template, or an empty string.
+    QString templateNameProblem(const QString &name) const;
+    // The `mui` element of a new template: one panel, which is the root of what a script adds.
+    static QString blankTemplate();
     QMap<QString, QList<ScreenGuide>> guides;   // the guides of each screen, by name
     QString outputDir = QStringLiteral("build");
 

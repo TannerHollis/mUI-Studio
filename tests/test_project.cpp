@@ -333,6 +333,42 @@ private slots:
         QCOMPARE(q.undo()->count(), 0);
     }
 
+    // A template is kept in the project file beside the screens, and undo works on it as on a screen.
+    void templatesAreKeptInTheProjectFile()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("t.muiproj"), "t");
+        p.screens = { "main" };
+        p.screenText.insert("main", Project::blankScreen());
+        const QString row = Project::templateKey("Row");
+        p.edit("Add template", [&](Project &q) {
+            q.templates << row;
+            q.screenText.insert(row, Project::blankTemplate());
+        });
+        QVERIFY(p.templateNameProblem("Row").size());
+        QVERIFY(p.templateNameProblem("2nd row").size());
+        QVERIFY(p.templateNameProblem("Card").isEmpty());
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+
+        Project q;
+        QVERIFY2(q.load(p.path(), &err), qPrintable(err));
+        QCOMPARE(q.templates, QStringList{ row });
+        QCOMPARE(q.screens, QStringList{ "main" });
+        QCOMPARE(q.screenText.value(row), p.screenText.value(row));
+        QVERIFY(!q.isModified());
+
+        q.renameScreen(row, Project::templateKey("Item"));
+        QCOMPARE(q.templates, QStringList{ "#Item" });
+        q.undo()->undo();
+        QCOMPARE(q.templates, QStringList{ row });
+        QCOMPARE(q.screenText.value(row), p.screenText.value(row));
+
+        q.screenText.insert(row, "<mui><label>a</label><label>b</label></mui>");
+        QVERIFY2(q.validate().join(' ').contains("exactly one top element"), qPrintable(q.validate().join(' ')));
+    }
+
     void validationCatchesMistakes()
     {
         QTemporaryDir dir;

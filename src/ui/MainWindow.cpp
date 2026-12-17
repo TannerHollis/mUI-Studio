@@ -613,8 +613,14 @@ void MainWindow::createDocks()
     connect(m_explorer, &ProjectExplorer::configureAsset, this, &MainWindow::configureAsset);
     connect(m_explorer, &ProjectExplorer::addScreen, this, &MainWindow::newScreen);
     connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
+    connect(m_explorer, &ProjectExplorer::addTemplate, this, &MainWindow::newTemplate);
     connect(m_explorer, &ProjectExplorer::properties, this, [this] { projectProperties(0); });
     connect(m_explorer, &ProjectExplorer::removeScreen, this, [this](const QString &s) {
+        if (Project::isTemplate(s)) {
+            m_project.edit(tr("Delete template"), [&](Project &p) { p.templates.removeAll(s); p.guides.remove(s); });
+            m_undoGroup.setActiveStack(m_project.undo());
+            return;
+        }
         if (m_project.screens.size() <= 1) {
             statusBar()->showMessage(tr("A project has at least one screen."), 8000);
             return;
@@ -623,6 +629,11 @@ void MainWindow::createDocks()
     });
     connect(m_explorer, &ProjectExplorer::askRenameScreen, this, [this](const QString &s) {
         bool ok = false;
+        if (Project::isTemplate(s)) {
+            const QString name = QInputDialog::getText(this, tr("Rename Template"), tr("Template name"), QLineEdit::Normal, Project::templateName(s), &ok).trimmed();
+            if (ok) renameScreen(s, Project::templateKey(name));
+            return;
+        }
         const QString name = QInputDialog::getText(this, tr("Rename Screen"), tr("Screen name"), QLineEdit::Normal, s, &ok).trimmed();
         if (ok) renameScreen(s, name);
     });
@@ -1265,7 +1276,7 @@ void MainWindow::collectScreens()
 {
     if (m_replacing) return;                     // the documents belong to the project that is closing
     for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it)
-        if (m_project.screens.contains(it.key())) m_project.screenText.insert(it.key(), XmlIO::writeFragment(it.value()->root(), 0));
+        if (m_project.has(it.key())) m_project.screenText.insert(it.key(), XmlIO::writeFragment(it.value()->root(), 0));
 }
 
 // Closes every document and shows the first screen of the project.
@@ -1307,7 +1318,7 @@ void MainWindow::reconcileScreens()
     QList<Document *> gone;
     m_switching = true;
     for (const QString &key : m_docs.keys()) {
-        if (m_project.screens.contains(key)) continue;
+        if (m_project.has(key)) continue;
         const int tab = tabFor(key);
         if (tab >= 0) m_tabs->removeTab(tab);
         gone << m_docs.take(key);
@@ -1402,6 +1413,7 @@ bool MainWindow::checkScreenName(const QString &name, const QString &title)
     static const QRegularExpression bad(QStringLiteral("[\\\\/:*?\"<>|.]"));
     QString problem;
     if (name.isEmpty()) problem = tr("Give the screen a name.");
+    else if (name.startsWith(QLatin1Char('#'))) problem = tr("A screen name can't start with #.");
     else if (name.contains(bad)) problem = tr("A screen name can't contain \\ / : * ? \" < > | or a period.");
     else if (m_project.screens.contains(name, Qt::CaseInsensitive)) problem = tr("A screen with this name already exists.");
     if (!problem.isEmpty()) QMessageBox::warning(this, title, problem);
@@ -1410,7 +1422,14 @@ bool MainWindow::checkScreenName(const QString &name, const QString &title)
 
 bool MainWindow::renameScreen(const QString &from, const QString &to)
 {
-    if (from == to || !m_project.screens.contains(from)) return false;
+    if (from == to || !m_project.has(from)) return false;
+    if (Project::isTemplate(from)) {
+        const QString problem = m_project.templateNameProblem(Project::templateName(to));
+        if (!problem.isEmpty()) {
+            QMessageBox::warning(this, tr("Rename Template"), problem);
+            return false;
+        }
+    } else
     // A change of case only is not another screen.
     if (from.compare(to, Qt::CaseInsensitive) != 0 && !checkScreenName(to, tr("Rename Screen"))) return false;
     m_project.renameScreen(from, to);
@@ -1420,10 +1439,13 @@ bool MainWindow::renameScreen(const QString &from, const QString &to)
 
 QString MainWindow::duplicateScreen(const QString &name)
 {
-    if (!m_project.screens.contains(name)) return QString();
-    const QString copy = m_project.freeScreenName(name);
-    m_project.edit(tr("Duplicate screen"), [&](Project &p) {
-        p.screens.insert(p.screens.indexOf(name) + 1, copy);
+    if (!m_project.has(name)) return QString();
+    const bool isTemplate = Project::isTemplate(name);
+    QString copy = isTemplate ? name : m_project.freeScreenName(name);
+    for (int n = 2; isTemplate && m_project.templates.contains(copy); ++n) copy = name + QString::number(n);
+    m_project.edit(isTemplate ? tr("Duplicate template") : tr("Duplicate screen"), [&](Project &p) {
+        QStringList &list = isTemplate ? p.templates : p.screens;
+        list.insert(list.indexOf(name) + 1, copy);
         p.screenText.insert(copy, p.screenText.value(name));
     });
     openScreen(copy);
@@ -2011,7 +2033,7 @@ void MainWindow::openScreen(const QString &relative)
         m_tabs->setCurrentIndex(existing);           // switchTo() does the rest
         return;
     }
-    if (!m_project.screens.contains(relative)) return;
+    if (!m_project.has(relative)) return;
     Document *d = m_docs.value(relative);          // a closed tab keeps its document
     if (!d) {
         d = loadDocument(relative);
@@ -2042,6 +2064,24 @@ void MainWindow::newScreen()
         p.screenText.insert(name, Project::blankScreen());
     });
     openScreen(name);
+}
+
+void MainWindow::newTemplate()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Add New Template"), tr("Template name"), QLineEdit::Normal, tr("Row"), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    const QString problem = m_project.templateNameProblem(name);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("Add New Template"), problem);
+        return;
+    }
+    const QString key = Project::templateKey(name);
+    m_project.edit(tr("Add template"), [&](Project &p) {
+        p.templates << key;
+        p.screenText.insert(key, Project::blankTemplate());
+    });
+    openScreen(key);
 }
 
 void MainWindow::addResource()

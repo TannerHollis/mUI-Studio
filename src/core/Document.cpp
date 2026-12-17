@@ -82,7 +82,7 @@ void Document::setPath(const QString &path)
 
 QString Document::title() const
 {
-    return m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).fileName();
+    return m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).fileName().remove(QLatin1Char('#'));
 }
 
 void Document::setDevice(const DeviceSettings &device)

@@ -114,7 +114,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, screenText, outputDir, guides, globalScript, boardFile, bundle }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, templates, screenText, outputDir, guides, globalScript, boardFile, bundle }; }
 
 void Project::restore(const State &s)
 {
@@ -123,9 +123,10 @@ void Project::restore(const State &s)
     memories = s.memories;
     resources = s.resources;
     QHash<QString, QString> text;
-    for (const QString &name : s.screens)
-        text.insert(name, screens.contains(name) && screenText.contains(name) ? screenText.value(name) : s.screenText.value(name, blankScreen()));
+    for (const QString &name : s.screens + s.templates)
+        text.insert(name, has(name) && screenText.contains(name) ? screenText.value(name) : s.screenText.value(name, blankScreen()));
     screens = s.screens;
+    templates = s.templates;
     screenText = text;
     outputDir = s.outputDir;
     bundle = s.bundle;
@@ -152,6 +153,7 @@ void Project::create(const QString &path, const QString &name)
     memories = { MemoryRegion{ QStringLiteral("qspi"), MemoryRegion::Kind::External, 0x90000000u, 8u * 1024 * 1024, 4096 } };
     resources.clear();
     screens.clear();
+    templates.clear();
     screenText.clear();
     m_savedText.clear();
     guides.clear();
@@ -174,6 +176,7 @@ void Project::close()
     memories.clear();
     resources.clear();
     screens.clear();
+    templates.clear();
     screenText.clear();
     m_savedText.clear();
     guides.clear();
@@ -200,12 +203,25 @@ QString DisplayConfig::styleFunction() const
 bool Project::isModified() const
 {
     if (m_modified) return true;
-    for (const QString &s : screens)
+    for (const QString &s : screens + templates)
         if (screenText.value(s) != m_savedText.value(s)) return true;
     return false;
 }
 
 QString Project::blankScreen() { return XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 0); }
+
+QString Project::blankTemplate()
+{
+    const XmlResult r = XmlIO::parse(QStringLiteral("<mui><panel x=\"0\" y=\"0\" w=\"200\" h=\"40\"/></mui>"));
+    return r.ok() ? XmlIO::writeFragment(r.root.get(), 0) : blankScreen();
+}
+
+QString Project::templateNameProblem(const QString &name) const
+{
+    if (!isIdentifier(name)) return QObject::tr("A template name is one word of letters, digits, and underscores, and doesn't start with a digit.");
+    if (templates.contains(templateKey(name))) return QObject::tr("A template with this name already exists.");
+    return QString();
+}
 
 QString Project::screenXml(const QString &name) const
 {
@@ -237,9 +253,10 @@ bool Project::retarget(Node *root, const QString &from, const QString &to)
 void Project::applyRename(const QString &from, const QString &to)
 {
     collect();
-    const int at = screens.indexOf(from);
+    QStringList &list = isTemplate(from) ? templates : screens;
+    const int at = list.indexOf(from);
     if (at < 0) return;
-    screens[at] = to;
+    list[at] = to;
     screenText.insert(to, screenText.take(from));
     if (guides.contains(from)) guides.insert(to, guides.take(from));
     for (QString &text : screenText) {
@@ -254,7 +271,7 @@ class RenameScreenCommand : public QUndoCommand {
 public:
     RenameScreenCommand(Project *p, const QString &from, const QString &to) : m_p(p), m_from(from), m_to(to)
     {
-        setText(QObject::tr("Rename screen"));
+        setText(Project::isTemplate(from) ? QObject::tr("Rename template") : QObject::tr("Rename screen"));
     }
     void redo() override { m_p->applyRename(m_from, m_to); }
     void undo() override { m_p->applyRename(m_to, m_from); }
@@ -295,6 +312,7 @@ bool Project::inlineScreenFiles(QString *error)
         names << name;
         if (guides.contains(entry)) lines.insert(name, guides.value(entry));
     }
+    for (const QString &t : std::as_const(templates)) text.insert(t, screenText.value(t));
     screens = names;
     screenText = text;
     guides = lines;
@@ -319,6 +337,13 @@ QString Project::toXml(const Project &p)
         const XmlResult r = XmlIO::parse(p.screenText.value(s, blankScreen()));
         o += r.ok() ? XmlIO::writeFragment(r.root.get(), 2) : XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 2);
         o += QStringLiteral("  </screen>\n");
+    }
+    for (const QString &t : p.templates) {
+        o += QStringLiteral("  <template name=\"%1\">\n").arg(esc(templateName(t)));
+        for (const ScreenGuide &sg : p.guides.value(t)) o += QStringLiteral("    <guide %1=\"%2\"/>\n").arg(sg.vertical ? "x" : "y").arg(sg.pos);
+        const XmlResult r = XmlIO::parse(p.screenText.value(t, blankTemplate()));
+        o += r.ok() ? XmlIO::writeFragment(r.root.get(), 2) : XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 2);
+        o += QStringLiteral("  </template>\n");
     }
     QString bundle;
     if (p.bundle.split) bundle += QStringLiteral(" split=\"true\"");
@@ -394,6 +419,7 @@ bool Project::load(const QString &path, QString *error)
     memories.clear();
     resources.clear();
     screens.clear();
+    templates.clear();
     screenText.clear();
     m_savedText.clear();
     guides.clear();
@@ -422,9 +448,10 @@ bool Project::load(const QString &path, QString *error)
             m.size = parseNumber(n->attr("size"), 0);
             m.align = qMax<quint32>(1, parseNumber(n->attr("align"), 4));
             memories.append(m);
-        } else if (n->tag == "screen") {
-            const QString key = n->has("src") ? n->attr("src") : n->attr("name");
-            screens << key;
+        } else if (n->tag == "screen" || n->tag == "template") {
+            const bool isScreen = n->tag == "screen";
+            const QString key = !isScreen ? templateKey(n->attr("name")) : n->has("src") ? n->attr("src") : n->attr("name");
+            (isScreen ? screens : templates) << key;
             for (const Node *g : n->children) {
                 if (!g->isElement() || g->tag != "guide") continue;
                 bool ok = false;
@@ -552,6 +579,14 @@ QStringList Project::validate() const
 {
     QStringList p;
     if (display.width < 8 || display.height < 8) p << QObject::tr("The display size is too small.");
+    for (const QString &t : templates) {
+        const XmlResult r = XmlIO::parse(screenText.value(t));
+        if (!r.ok()) continue;
+        int roots = 0;
+        for (const Node *c : r.root->children)
+            if (c->isElement() && c->tag != QLatin1String("script") && c->tag != QLatin1String("style")) ++roots;
+        if (roots != 1) p << QObject::tr("The template “%1” needs exactly one top element, such as a panel that holds the others.").arg(templateName(t));
+    }
     QSet<QString> names;
     for (const MemoryRegion &m : memories) {
         if (!isIdentifier(m.name)) p << QObject::tr("The memory name “%1” isn't a valid C identifier.").arg(m.name);

@@ -2504,6 +2504,32 @@ private slots:
         QCOMPARE(p.resources[0].memory, QString("qspi0"));             // the resource follows its memory
     }
 
+    // A template is made in the tree, designed on the canvas like a screen, and deleted and brought back.
+    void aTemplateIsDesignedOnTheCanvas()
+    {
+        const QString row = Project::templateKey("Row");
+        m_win->m_project.edit("Add template", [&](Project &p) {
+            p.templates << row;
+            p.screenText.insert(row, Project::blankTemplate());
+        });
+        QTreeWidgetItem *item = m_win->m_explorer->screenItem(row);
+        QVERIFY(item);
+        QCOMPARE(item->text(0), QString("Row"));
+        m_win->openScreen(row);
+        QCOMPARE(m_win->m_doc->path(), row);
+        QCOMPARE(m_win->m_tabs->tabText(m_win->m_tabs->currentIndex()), QString("Row"));
+        QVERIFY(m_win->renameScreen(row, Project::templateKey("Item")));
+        QCOMPARE(m_win->m_doc->path(), QString("#Item"));
+        const QString copy = m_win->duplicateScreen("#Item");
+        QCOMPARE(copy, QString("#Item2"));
+        emit m_win->m_explorer->removeScreen(copy);
+        QCOMPARE(m_win->m_project.templates, QStringList{ "#Item" });
+        QVERIFY(!m_win->m_docs.contains(copy));
+        m_win->m_project.undo()->undo();
+        QCOMPARE(m_win->m_project.templates, (QStringList{ "#Item", "#Item2" }));
+        for (Document *d : m_win->m_docs) d->markSaved();
+    }
+
     // goto is a list of the screens of the project (their names), with (none), and a name that isn't a screen stays, marked.
     void goToScreenIsAListOfTheProjectsScreens()
     {

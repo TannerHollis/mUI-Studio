@@ -41,6 +41,7 @@ signals:
     void removeResource(const QString &name);
     void configureAsset(const QString &relative);      // a file of `assets` that isn't a resource yet
     void addScreen();
+    void addTemplate();
     void addResource();
     void properties();
     void rootScriptActivated();

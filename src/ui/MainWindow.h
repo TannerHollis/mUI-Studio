@@ -177,6 +177,7 @@ private:
     QList<Node *> scriptsOf(const QString &screen);
     void scriptsChanged(const QString &screen, Node *show);
     void newScreen();
+    void newTemplate();
 
     void addResource();
     void editResource(const QString &name);

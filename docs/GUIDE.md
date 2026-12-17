@@ -452,6 +452,22 @@ A script that you add here has the type `muis`. **Build Bundle** and **Export C
 Code** include it. The C export refuses `append()` and `add()`, which need the
 runtime.
 
+## Design a template
+
+A template is a piece of a screen that you design once, such as a row of a list.
+It has a top element, usually a panel, and the elements that it holds.
+
+1. Right-click in the Project Explorer, choose **Add New Template**, and type a
+   name of one word, such as `Row`.
+2. Design it on the canvas with the same tools as a screen. Keep exactly one top
+   element. Names that you give to elements belong to the template, so two
+   templates can each have an element called `title`.
+
+To rename, duplicate, or delete a template, right-click it under **Templates**.
+Undo brings a deleted template back. Studio saves templates in the project file.
+
+A build doesn't include templates yet, and a script can't add one yet.
+
 ## Add fonts and images
 
 A project keeps its fonts and images in the `assets` folder next to the

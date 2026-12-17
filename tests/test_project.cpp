@@ -185,7 +185,8 @@ private slots:
         QVERIFY(errors("<mui>" + typed + "<script>print(1)</script></mui>").contains("one script language"));
         QVERIFY(errors("<mui><script type=\"muis\">void f() { gone(); }</script></mui>").contains("a, script"));
         QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("XML runtime"));
-        QVERIFY(errors("<mui><textarea/></mui>").contains("needs a font"));
+        QVERIFY(errors("<mui><tooltip for=\"b\"/><button id=\"b\"/></mui>").contains("element before it"));
+        QVERIFY(errors("<mui><button id=\"b\"/><scrollbar for=\"b\"/></mui>").contains("scroll view before it"));
     }
 
     void theScreenStyleIsSavedDrawnAndExported()

@@ -347,10 +347,17 @@ tags, so add `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to your list for
   does. A combo box starts with none selected, and a roller with the first.
 - **`radio`.** Buttons in the same container with the same `group` number
   exclude each other. A script can set `checked`, but can't clear it.
-- **`textarea`.** It has no script member and no `onsubmit`. The project needs
-  a font resource.
+- **`textarea`.** It has no script member and no `onsubmit`.
 - **`arc`.** A dial with `min`, `max`, and `value`.
 - **`spinner`.** `period` is the time of one turn in milliseconds.
+
+- **`scrollbar`.** Name a scroll view in `for` to link them. The view must
+  come before the bar, in the same container.
+- **`tooltip`.** `for` names the element that it explains, which must come
+  before it. The canvas doesn't draw tooltips.
+- **`chart`.** `values` holds up to three series, such as `1,5,3|2,2,4`.
+
+Every element has **Touch**: **(auto)**, **block**, or **pass**.
 
 With a bundle, register `mui_rt_tag_` and the tag's name for each one that you
 use, as for a list box.

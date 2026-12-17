@@ -60,6 +60,8 @@ struct TagDef {
     bool layout = false;        // it places its children (row, column, grid), so they have no x and y of their own
 };
 
+class Node;
+
 namespace Schema {
 
 // Every tag that Studio knows, in the order of the toolbox.
@@ -81,6 +83,8 @@ const QList<PropDef> &childProperties();
 // The attributes that the runtime does not use for this tag, so the property panel doesn't offer them: the style attributes that the
 // widget doesn't draw (see "What a tag draws" in docs/RUNTIME_TAGS.md), and the handlers for events that the tag never sends. An
 // unknown tag has none. A value that the file already holds for one of them is not removed. The panel lists it as set in the file.
+// The `for` of a tooltip or a scroll bar that the runtime would refuse to load, one message for each.
+QStringList linkProblems(const Node *root, const QString &screen);
 QStringList notUsedBy(const QString &tag);
 // The style attributes that a tag draws: a subset of bg, color, radius, border, border-color, shadow, and font.
 QStringList drawnStyle(const QString &tag);

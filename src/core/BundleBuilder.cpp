@@ -1,3 +1,4 @@
+#include "core/Schema.h"
 #include "core/BundleBuilder.h"
 
 #include <QDir>
@@ -168,6 +169,8 @@ BundleReport run(const Project &project)
             rep.errors << QObject::tr("%1, line %2: %3").arg(screen).arg(xml.errorLine).arg(xml.error);
             continue;
         }
+        const QStringList links = Schema::linkProblems(xml.root.get(), screen);
+        if (!links.isEmpty()) { rep.errors << links; continue; }
         const auto scripts = typedScriptsOf(xml.root.get());
         tinyScript = tinyScript || (doc.contains("<script") && scripts.isEmpty());
         QString why;

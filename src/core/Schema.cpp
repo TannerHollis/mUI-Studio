@@ -1,4 +1,5 @@
 #include "core/Schema.h"
+#include "core/Document.h"
 
 #include <QHash>
 
@@ -67,6 +68,7 @@ QList<PropDef> commonProps()
         P("disabled", "Disabled", PropType::Boolean, behavior, "false"),
         P("goto", "Go to screen", PropType::Screen, behavior, {}, "A click shows this screen, and needs no script. Empty stays on this one."),
         P("back", "Go back", PropType::Boolean, behavior, "false", "A click returns to the screen that came before."),
+        Empty(Choice("touch", "Touch", behavior, { "block", "pass" }, {}, "Block takes touches. Pass lets them reach what is under this element. Auto passes for elements that only show something."), QStringLiteral("(auto)")),
         P("onclick", "On click", PropType::Handler, events),
         P("onchange", "On change", PropType::Handler, events),
         P("onsubmit", "On submit", PropType::Handler, events),
@@ -155,6 +157,30 @@ QList<TagDef> makeTags()
     TagDef spinner{ "spinner", "Spinner", "Common", "A turning arc that says the device is busy.", QSize(32, 32), false, false };
     spinner.props = { Int("period", "Turn time", data, 1000, 1, 65535, "Milliseconds for one turn.") };
     t << spinner;
+
+    TagDef scrollbar{ "scrollbar", "Scroll bar", "Common", "Shows and moves a position. It can follow a scroll view.", QSize(12, 80), false, false };
+    scrollbar.props = { P("for", "Scroll view", PropType::Text, data, {}, "The name of a scroll view that comes before the bar, in the same container. Empty for a bar of its own."),
+                        Int("total", "Total", data, 100, 0, 32767), Int("page", "Page", data, 10, 0, 32767, "How much of the total is in view."),
+                        Int("value", "Value", data, 0, 0, 32767) };
+    t << scrollbar;
+
+    TagDef tooltip{ "tooltip", "Tooltip", "Common", "A hint that shows while the user holds another element.", QSize(), false, false };
+    tooltip.popup = true;
+    tooltip.props = { P("for", "For element", PropType::Text, data, {}, "The name of an element that comes before the tooltip, in the same container."),
+                      P("text", "Text", PropType::Text, "Text", "Hint"),
+                      Int("delay", "Delay", data, 500, 0, 65535, "Milliseconds of holding before it shows.") };
+    tooltip.defaults = { { "text", "Hint" } };
+    t << tooltip;
+
+    TagDef chart{ "chart", "Chart", "Common", "A line or bar chart of up to three series of numbers.", QSize(160, 80), false, false };
+    chart.props = { P("values", "Values", PropType::Text, data, {}, "Numbers with commas between them, such as 1,5,3. A | starts another series."),
+                    P("colors", "Colors", PropType::Text, "Appearance", {}, "One color for each series, such as red|#00f."),
+                    Choice("type", "Type", "Appearance", { "line", "bar" }, "line"),
+                    Int("points", "Points", data, 20, 2, 1024, "How many points a series has. When you don't set it, the chart uses the number of values."),
+                    Int("min", "Minimum", data, 0, -32768, 32767), Int("max", "Maximum", data, 100, -32768, 32767),
+                    Int("grid", "Grid lines", "Appearance", 0, 0, 255) };
+    chart.defaults = { { "values", "20,45,30,70,55" } };
+    t << chart;
 
     TagDef scrollview{ "scrollview", "Scroll view", "Containers", "An area that the user drags to see the elements that don't fit.", QSize(160, 100), true };
     t << scrollview;
@@ -354,10 +380,35 @@ QStringList drawnStyle(const QString &tag)
         { "textarea", { "bg", "color", "font" } },
         { "arc", { "bg" } },
         { "spinner", { "bg" } },
+        { "scrollbar", { "bg", "color", "radius" } },
+        { "tooltip", { "color" } },
+        { "chart", { "bg", "color" } },
         { "scrollview", {} },
     };
     auto it = table.constFind(tag);
     return it == table.constEnd() ? QStringList{ "bg", "color", "radius", "border", "border-color", "shadow", "font" } : it.value();
+}
+
+QStringList linkProblems(const Node *root, const QString &screen)
+{
+    QStringList out;
+    std::function<void(const Node *)> walk = [&](const Node *parent) {
+        QHash<QString, QString> earlier;      // the ids before this child, with their tags
+        for (const Node *n : parent->children) {
+            if (!n->isElement()) continue;
+            const bool bar = n->tag == QLatin1String("scrollbar"), tip = n->tag == QLatin1String("tooltip");
+            const QString target = n->attr(QStringLiteral("for"));
+            if (tip && !earlier.contains(target))
+                out << QObject::tr("%1: A tooltip needs “for” to name an element before it, in the same container.").arg(screen);
+            else if (bar && !target.isEmpty() && earlier.value(target) != QLatin1String("scrollview"))
+                out << QObject::tr("%1: The scroll bar’s “for” must name a scroll view before it, in the same container.").arg(screen);
+            const QString id = n->attr(QStringLiteral("id"));
+            if (!id.isEmpty()) earlier.insert(id, n->tag);
+            walk(n);
+        }
+    };
+    if (root) walk(root);
+    return out;
 }
 
 QStringList notUsedBy(const QString &tag)

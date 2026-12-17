@@ -89,6 +89,7 @@ const mui_rt_tag_t *const g_tags[] = {
     &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
     &mui_rt_tag_listbox, &mui_rt_tag_scrollview,
     &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio, &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner,
+    &mui_rt_tag_scrollbar, &mui_rt_tag_chart,
 };
 
 void flushNothing(void *, const mui_rect_t *, const uint8_t *, uint32_t) {}
@@ -98,10 +99,12 @@ void flushNothing(void *, const mui_rect_t *, const uint8_t *, uint32_t) {}
 void serialize(QString &out, const Node *n)
 {
     if (!n->isElement()) return;
+    // The canvas never links: an unfinished `for` would stop the whole screen from loading.
+    if (n->tag == QLatin1String("tooltip")) return;
     out += QLatin1Char('<') + n->tag;
     out += QStringLiteral(" id=\"u%1\"").arg(n->uid);
     for (const Attr &a : n->attrs) {
-        if (a.name == QLatin1String("id")) continue;
+        if (a.name == QLatin1String("id") || (a.name == QLatin1String("for") && n->tag == QLatin1String("scrollbar"))) continue;
         QString v = a.value;
         v.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
         out += QLatin1Char(' ') + a.name + QLatin1String("=\"") + v + QLatin1Char('"');

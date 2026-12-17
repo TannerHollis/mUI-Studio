@@ -71,9 +71,10 @@ int main(void)
                                                 &mui_rt_tag_progress,
                                                 &mui_rt_tag_panel,
                                                 &mui_rt_tag_listbox, &mui_rt_tag_scrollview,
-                                                &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio, 
+                                                &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio, &mui_rt_tag_textarea,
+                                                &mui_rt_tag_scrollbar, &mui_rt_tag_tooltip, &mui_rt_tag_chart,
                                                 &mui_rt_tag_arc, &mui_rt_tag_spinner };
-    mui_rt_register(tags, 13);
+    mui_rt_register(tags, 17);
 
     static uint32_t memory[512];
     mui_rt_sc_config_t config;
@@ -130,7 +131,7 @@ int main(void)
     click(element("inner"));
     CHECK(g_count == 8 && g_reports[7] == 400);
     click(element("all"));
-    CHECK(g_count == 9 && g_reports[8] == 1217);
+    CHECK(g_count == 9 && g_reports[8] == 601217);
     g_count = 5;
 
     /* The same as in the C export: bind, find(), remove(), animate(), a timer, and back(). */

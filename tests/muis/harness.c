@@ -104,7 +104,7 @@ int main(void)
     click(ui_second_inner);
     CHECK(g_count == 8 && g_reports[7] == 400);
     click(ui_second_all);                         /* the second radio button cleared the first */
-    CHECK(g_count == 9 && g_reports[8] == 1217);
+    CHECK(g_count == 9 && g_reports[8] == 601217);
     g_count = 5;
 
     /* A bind statement, find(), remove(), animate(), a timer, and back(). */

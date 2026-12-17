@@ -1,3 +1,4 @@
+#include "core/Schema.h"
 #include "core/StaticExporter.h"
 
 #include <QCoreApplication>
@@ -97,6 +98,9 @@ bool muis_element_get(const char *id, const char *n, int32_t *number, const char
 #if MUI_USE_ARC
     else if (!strcmp(n, "value") && mui_is_arc(o)) *number = mui_arc_value(o);
 #endif
+#if MUI_USE_SCROLLBAR
+    else if (!strcmp(n, "value") && mui_is_scrollbar(o)) *number = mui_scrollbar_value(o);
+#endif
     else return false;
     return true;
 }
@@ -159,6 +163,9 @@ bool muis_element_set(const char *id, const char *n, int32_t v, const char *text
 #endif
 #if MUI_USE_ARC
     else if (!strcmp(n, "value") && mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
+#endif
+#if MUI_USE_SCROLLBAR
+    else if (!strcmp(n, "value") && mui_is_scrollbar(o)) mui_scrollbar_set(o, (int16_t)v);
 #endif
     else return false;
     return true;
@@ -362,6 +369,9 @@ static void ui_set_value(void *target, int32_t v)
 #endif
 #if MUI_USE_ARC
     if (mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
+#endif
+#if MUI_USE_SCROLLBAR
+    if (mui_is_scrollbar(o)) mui_scrollbar_set(o, (int16_t)v);
 #endif
 }
 #endif
@@ -697,6 +707,8 @@ private:
             m_r.errors << QObject::tr("%1: The root element must be <mui>.").arg(s.name);
             return;
         }
+        const QStringList links = Schema::linkProblems(root, s.name);
+        if (!links.isEmpty()) { m_r.errors << links; return; }
         buildTree(s, sc, { root }, QStringLiteral("mui_screen()"), nullptr);
         buildTemplates(s, sc);
         m_codes.append(sc);
@@ -708,11 +720,18 @@ private:
     {
         QSet<QString> seen;
         int counter = 0;
+        QHash<const Node *, QString> variables;      // of the elements so far, for `for`
+        auto targetOf = [&](const Node *n) {
+            for (const Node *o : n->parent->children)
+                if (o != n && variables.contains(o) && o->attr(QStringLiteral("id")) == n->attr(QStringLiteral("for"))) return variables.value(o);
+            return QString();
+        };
 
         std::function<void(const Node *, const QString &)> visit = [&](const Node *n, const QString &parent) {
             const QString v = QStringLiteral("o%1").arg(++counter);
             const int serial = counter;
             const QString tag = n->tag;
+            variables.insert(n, v);
             m_usage.tags.insert(tag);
             if (tag == QLatin1String("tabview")) m_usage.tags.insert(QStringLiteral("panel"));
             QString &c = sc.body;
@@ -789,8 +808,6 @@ private:
                 L(QStringLiteral("if (!%1) return false;").arg(v));
                 if (parseBool(n, QStringLiteral("checked"), false)) L(QStringLiteral("mui_radio_select(%1);").arg(v));
             } else if (tag == QLatin1String("textarea")) {
-                // The library's line breaking never ends without a font.
-                if (std::none_of(m_p.resources.begin(), m_p.resources.end(), [](const Resource &r) { return r.kind == Resource::Kind::Font; })) { m_r.errors << QObject::tr("%1: A text area needs a font. Add a font resource to the project.").arg(s.name); return; }
                 L(QStringLiteral("%1 = mui_textarea_create(%2, %3);").arg(v, parent).arg(attrRange(n, QStringLiteral("capacity"), 128, 1, 4095)));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
                 if (n->has(QStringLiteral("text"))) L(QStringLiteral("mui_textarea_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
@@ -807,6 +824,46 @@ private:
                 if (n->has(QStringLiteral("period"))) {
                     L(QStringLiteral("if (!%1) return false;").arg(v));
                     L(QStringLiteral("mui_spinner_set_period(%1, %2);").arg(v).arg(attrRange(n, QStringLiteral("period"), 1000, 1, 65535)));
+                }
+            } else if (tag == QLatin1String("scrollbar")) {
+                L(QStringLiteral("%1 = mui_scrollbar_create(%2);").arg(v, parent));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mui_scrollbar_set_range(%1, %2, %3);").arg(v).arg(attrRange(n, QStringLiteral("total"), 100, 0, 32767)).arg(attrRange(n, QStringLiteral("page"), 10, 0, 32767)));
+                L(QStringLiteral("mui_scrollbar_set(%1, %2);").arg(v).arg(attrRange(n, QStringLiteral("value"), 0, 0, 32767)));
+                if (!n->attr(QStringLiteral("for")).isEmpty()) L(QStringLiteral("mui_scrollview_set_bar(%1, %2);").arg(targetOf(n), v));
+            } else if (tag == QLatin1String("tooltip")) {
+                if (sc.fragment) { m_r.errors << QObject::tr("%1: A template can't add a tooltip. Put it in the screen.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mui_tooltip_create(%2, %3, %4);").arg(v, targetOf(n), cString(n->attr(QStringLiteral("text")))).arg(attrRange(n, QStringLiteral("delay"), 500, 0, 65535)));
+                const QString pop = QStringLiteral("pop_%1_%2").arg(sc.sid).arg(serial);
+                sc.globals << QStringLiteral("static mui_obj_t *%1;").arg(pop);
+                sc.popups << pop;
+                L(QStringLiteral("%1 = %2;").arg(pop, v));
+            } else if (tag == QLatin1String("chart")) {
+                QList<QList<int>> series;
+                int longest = 0;
+                for (const QString &one : n->attr(QStringLiteral("values")).split(QLatin1Char('|'))) {
+                    QList<int> values;
+                    for (const QString &text : one.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                        int value;
+                        if (parseInt(text.trimmed(), &value)) values << qBound(-32767, value, 32767);
+                    }
+                    longest = qMax(longest, int(values.size()));
+                    series << values;
+                }
+                const int count = qMin(3, int(series.size()));                       // MUI_CFG_CHART_SERIES_MAX
+                const int points = attrRange(n, QStringLiteral("points"), longest > 1 ? longest : 20, 2, 1024);
+                L(QStringLiteral("%1 = mui_chart_create(%2, %3, %4);").arg(v, parent).arg(points).arg(count));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (n->attr(QStringLiteral("type")) == QLatin1String("bar")) L(QStringLiteral("mui_chart_set_type(%1, MUI_CHART_BAR);").arg(v));
+                L(QStringLiteral("mui_chart_set_range(%1, %2, %3);").arg(v).arg(attrRange(n, QStringLiteral("min"), 0, -32768, 32767)).arg(attrRange(n, QStringLiteral("max"), 100, -32768, 32767)));
+                L(QStringLiteral("mui_chart_set_grid(%1, %2);").arg(v).arg(attrU8(n, QStringLiteral("grid"), 0)));
+                for (int i = 0; i < count; ++i)
+                    for (int k = 0; k < series[i].size() && k < points; ++k)
+                        L(QStringLiteral("mui_chart_set(%1, %2, %3, %4);").arg(v).arg(i).arg(k).arg(series[i][k]));
+                const QStringList colors = n->attr(QStringLiteral("colors")).split(QLatin1Char('|'));
+                for (int i = 0; i < colors.size() && i < count; ++i) {
+                    quint32 color;
+                    if (parseColor(colors[i], &color)) L(QStringLiteral("mui_chart_set_color(%1, %2, %3);").arg(v).arg(i).arg(hex(color)));
                 }
             } else if (tag == QLatin1String("scrollview")) {
                 L(QStringLiteral("%1 = mui_scrollview_create(%2);").arg(v, parent));
@@ -885,12 +942,18 @@ private:
             const QString y = dim(n->attr(QStringLiteral("y")), ph, QStringLiteral("%1->rect.y").arg(v));
             const QString w = dim(n->attr(QStringLiteral("w")), pw, QStringLiteral("mui_obj_screen_rect(%1).w").arg(v));
             const QString h = dim(n->attr(QStringLiteral("h")), ph, QStringLiteral("mui_obj_screen_rect(%1).h").arg(v));
-            if (tag != QLatin1String("dialog")) {      // the runtime centers a dialog
+            if (tag != QLatin1String("dialog") && tag != QLatin1String("tooltip")) {      // the library places these
                 L(QStringLiteral("mui_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
                 L(QStringLiteral("mui_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
             }
             if (parseBool(n, QStringLiteral("hidden"), false)) L(QStringLiteral("mui_obj_set_hidden(%1, true);").arg(v));
             if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mui_obj_set_enabled(%1, false);").arg(v));
+            const QString touch = n->attr(QStringLiteral("touch"));
+            if (touch == QLatin1String("block") || touch == QLatin1String("pass")) {
+                L(QStringLiteral("#if MUI_CFG_TOUCH_THROUGH"));
+                L(QStringLiteral("mui_obj_set_touch(%1, %2);").arg(v, touch == QLatin1String("pass") ? "MUI_TOUCH_PASS" : "MUI_TOUCH_BLOCK"));
+                L(QStringLiteral("#endif"));
+            }
             if (n->has(QStringLiteral("opacity"))) {
                 int o = 0;
                 const QString a = n->attr(QStringLiteral("opacity"));
@@ -1074,7 +1137,7 @@ private:
             static const QSet<QString> known = { "id", "x", "y", "w", "h", "hidden", "disabled", "opacity", "font", "bg", "color", "radius",
                 "border", "border-color", "shadow", "onclick", "onchange", "onsubmit", "text", "align", "wrap", "checked", "on", "min",
                 "max", "value", "capacity", "src", "selected", "title", "message", "buttons", "open", "onchoice", "goto", "back",
-                "items", "group", "width", "readonly", "period", "gap", "padding", "justify", "autosize", "rows", "cols", "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
+                "touch", "for", "delay", "total", "page", "values", "colors", "type", "points", "grid", "items", "group", "width", "readonly", "period", "gap", "padding", "justify", "autosize", "rows", "cols", "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
             for (const Attr &a : n->attrs)
                 if (!known.contains(a.name)) m_r.warnings << QObject::tr("%1: <%2> has an attribute “%3” that the exported code ignores.").arg(s.name, tag, a.name);
 
@@ -1245,8 +1308,7 @@ private:
     QString configH() const
     {
         static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard", "grid", "flex", "listbox", "scrollview",
-                                             "radio", "combobox", "textarea", "arc", "spinner", "roller" };
-        static const QStringList unused = { "SCROLLBAR", "TOOLTIP", "CHART" };
+                                             "radio", "combobox", "textarea", "arc", "spinner", "roller", "scrollbar", "tooltip", "chart" };
         QString c;
         c += QStringLiteral("/* Generated by mUI Studio from the project's settings and from what its screens use.\n"
                             " * Studio writes this file again on every export, so change the project and not this file. */\n"
@@ -1258,8 +1320,6 @@ private:
 
         c += QStringLiteral("\n/* The widgets that the screens use. */\n");
         for (const QString &w : widgets) c += QStringLiteral("#define MUI_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
-        c += QStringLiteral("\n/* The widgets that Studio doesn't place yet. */\n");
-        for (const QString &w : unused) c += QStringLiteral("#define MUI_USE_%1 0\n").arg(w);
 
         c += QStringLiteral("\n/* Drawing features. */\n");
         c += QStringLiteral("#define MUI_CFG_OBJ_STYLE %1\n#define MUI_CFG_BORDER %2\n#define MUI_CFG_SHADOW %3\n#define MUI_CFG_OPACITY %4\n#define MUI_CFG_GRADIENT 0\n")

@@ -605,7 +605,7 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "strcmp", "const char a[], const char b[]", "int", false },
         { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
         { "remove", "", "", true },                    { "clear", "", "", true },
-        { "append", "\"xml\"", "bool", true },         { "add", "\"xml format\", values...", "bool", true },
+        { "append", "\"markup\"", "bool", true },         { "add", "\"markup format\", values...", "bool", true },
         { "animate", "\"member\", int to, int ms", "bool", true },
     };
     auto split = [](const QString &p) {

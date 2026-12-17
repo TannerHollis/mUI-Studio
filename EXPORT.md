@@ -189,7 +189,7 @@ box.clear()
 ```
 
 `element.add(markup)` and `append("id", markup)` add the elements under a parent, and
-`append("", xml)` adds them to the screen's root. Both give 1 when they work and
+`append("", markup)` adds them to the screen's root. Both give 1 when they work and
 0 when they don't. `remove(element)` and `element.remove()` delete one element
 with everything in it, and `element.clear()` deletes its children.
 

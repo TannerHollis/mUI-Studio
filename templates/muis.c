@@ -683,12 +683,12 @@ muis_val muis_append(muis_val id, muis_template_t build)
 {
     const char *name = str_of(id);
     mui_obj_t *parent = NULL;
-    if (!name) return soft("append: needs an id and XML text");
+    if (!name) return soft("append: needs an id and markup");
     if (*name) {
         parent = obj_for(muis_find(id));
-        if (!parent) return soft("append: the XML or the parent is wrong");
+        if (!parent) return soft("append: the text or the parent is wrong");
     }
-    return build(parent) ? 1 : soft("append: the XML or the parent is wrong");
+    return build(parent) ? 1 : soft("append: the text or the parent is wrong");
 }
 
 muis_val muis_remove(muis_val element)

@@ -78,8 +78,8 @@ muis_val muis_method(muis_val element, const char *method, int count, const muis
 /* add() and append() call a function that Studio generated for the template. It returns false, and leaves no
  * element behind, when it can't build the elements. A NULL parent means the screen's root. */
 typedef bool (*muis_template_t)(mui_obj_t *parent);
-muis_val muis_add(muis_val element, muis_template_t build);          /* `element.add("<xml>")` */
-muis_val muis_append(muis_val id, muis_template_t build);            /* `append("id", "<xml>")` */
+muis_val muis_add(muis_val element, muis_template_t build);          /* `element.add("<markup>")` */
+muis_val muis_append(muis_val id, muis_template_t build);            /* `append("id", "<markup>")` */
 muis_val muis_remove(muis_val element);                              /* `remove(element)` and `element.remove()` */
 muis_val muis_clear(muis_val element);                               /* `element.clear()` */
 /* bind: `bind el.member = expression` keeps the expression in a function, and calls it again when something it

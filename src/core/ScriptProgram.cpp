@@ -40,14 +40,40 @@ int ScriptProgram::addScreen(const QString &name, const QList<QPair<QString, QBy
     return number;
 }
 
+ScriptProgram::~ScriptProgram()
+{
+    mui_sc_elements_free(&m_elements);
+    for (Template *t : std::as_const(m_templates)) mui_sc_elements_free(&t->parts);
+    qDeleteAll(m_templates);
+}
+
+bool ScriptProgram::addTemplate(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error)
+{
+    auto *t = new Template;
+    t->name = name.toUtf8();
+    m_templates.append(t);
+    if (!mui_sc_template_from_xml(xml.constData(), size_t(xml.size()), t->tag, &t->parts)) {
+        *error = QObject::tr("The template %1: %2").arg(name, QString::fromUtf8(t->parts.error));
+        return false;
+    }
+    for (const auto &s : scripts)
+        m_units.append({ QObject::tr("template %1, script “%2”").arg(name, s.first).toUtf8(), s.second, t->name, 0, true });
+    return true;
+}
+
 mui_sc_input_t ScriptProgram::input()
 {
     m_sources.clear();
     for (const Unit &u : m_units)
         m_sources.append({ u.name.constData(), u.text.constData(), size_t(u.text.size()), 1, u.screen,
-                           u.screen ? u.screenName.constData() : nullptr });
-    m_boardSource = { "board", m_board.constData(), size_t(m_board.size()), 1, 0, nullptr };
+                           u.screen ? u.screenName.constData() : nullptr, u.isTemplate ? u.screenName.constData() : nullptr });
+    m_boardSource = { "board", m_board.constData(), size_t(m_board.size()), 1, 0, nullptr, nullptr };
+    m_templateList.clear();
+    for (const Template *t : std::as_const(m_templates))
+        m_templateList.append({ t->name.constData(), t->tag, t->parts.list, t->parts.count });
     mui_sc_input_t in{};
+    in.templates = m_templateList.constData();
+    in.template_count = size_t(m_templateList.size());
     in.units = m_sources.constData();
     in.unit_count = size_t(m_sources.size());
     in.board = m_board.isEmpty() ? nullptr : &m_boardSource;

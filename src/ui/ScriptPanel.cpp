@@ -191,7 +191,15 @@ void ScriptPanel::checkNow()
     QHash<QString, QString> others;
     if (script() && m_edit->toPlainText().contains(QStringLiteral("find")) && m_session->project() && m_session->doc())
         others = ScriptCheck::idsOfOtherScreens(*m_session->project(), m_session->doc()->path());
-    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids, others) : QList<ScriptCheck::Problem>());
+    QStringList templates;
+    if (m_session->project())
+        for (const QString &key : m_session->project()->templates) templates << Project::templateName(key);
+    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids, others, templates) : QList<ScriptCheck::Problem>());
+    if (script() && m_session->project()) {
+        ScriptIntel::Scope scope = m_scope;
+        scope.templates = ScriptCheck::templateParts(*m_session->project());
+        m_edit->setScope(scope);
+    }
     updateTitle();
 }
 
@@ -205,25 +213,37 @@ void ScriptPanel::checkTypedScript()
         if (relative.isEmpty() || !f.open(QIODevice::ReadOnly)) return QString();
         return QString::fromUtf8(f.readAll()).replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     };
+    // Every template is known to the script. The one on show has its own functions too.
     QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
+    ScriptCheck::TemplateText templates;
+    QByteArray shownTemplate;
+    for (const QString &key : project->templates) {
+        const bool onShow = key == m_session->doc()->path();
+        const QString name = Project::templateName(key);
+        if (onShow) shownTemplate = name.toUtf8();
+        templates.append({ name.toUtf8(), onShow ? XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8()
+                                                 : project->screenXml(key).toUtf8() });
+    }
     int shown = -1;
     std::function<void(Node *)> walk = [&](Node *n) {
         if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("muis")) {
             if (n->uid == m_uid) shown = int(blocks.size());
-            blocks.append({ n->uid == m_uid ? m_edit->toPlainText() : n->text, 1, 1 });
+            blocks.append({ n->uid == m_uid ? m_edit->toPlainText() : n->text, 1, shownTemplate.isEmpty() ? 1 : 0, shownTemplate });
         }
         for (Node *c : n->children) walk(c);
     };
     walk(m_session->doc()->root());
     QList<ScriptCheck::Problem> mine;
     const QString board = read(project->boardFile);
-    const QHash<int, QByteArray> xml{ { 1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8() } };
+    QHash<int, QByteArray> xml;
+    if (shownTemplate.isEmpty()) xml.insert(1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8());
     ScriptIntel::Scope scope = m_scope;
-    scope.names = ScriptCheck::typedNames(blocks, board, xml);
+    scope.templates = ScriptCheck::templateParts(*project);
+    scope.names = ScriptCheck::typedNames(blocks, board, xml, templates);
     const QList<QByteArray> assets = project->dataNames();
     for (const QByteArray &a : assets) scope.assets << QString::fromUtf8(a);
     m_edit->setScope(scope);
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, board, xml, &assets))
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, board, xml, &assets, templates))
         if (p.block == shown) mine.append(p);
     m_edit->setProblems(mine);
 }

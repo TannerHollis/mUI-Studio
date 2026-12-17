@@ -131,21 +131,25 @@ static int events_allocation_test(void)
         live = g_live;
         g_fail_at = 0;
         g_requests = 0;
-        ui_events_p1 = ui_events_p2 = ui_events_p3 = NULL;
         g_fail_at = at;
         g_seen[0] = 0;
         muis_dispatch("try_add", 0, 0);
         g_fail_at = 0;
         if (!strcmp(g_seen, "0,")) {
             failed++;
-            if (children_of(ui_events_box) != children || g_live != live || ui_events_p1 || ui_events_p2 || ui_events_p3) {
+            if (children_of(ui_events_box) != children || g_live != live) {
                 fprintf(stderr, "a failed add (request %d) left something behind: %d children (was %d), %d live (was %d)\n", at, children_of(ui_events_box), children, g_live, live);
                 return 0;
             }
         } else if (!strcmp(g_seen, "1,")) {
             worked++;
-            if (children_of(ui_events_box) != children + 1 || !ui_events_p1 || !ui_events_p2 || !ui_events_p3) { fprintf(stderr, "an add that worked has no panel or ids\n"); return 0; }
-            mui_obj_delete(ui_events_p1);
+            mui_obj_t *last = ui_events_box->child;
+            while (last->next) last = last->next;
+            if (children_of(ui_events_box) != children + 1 || !ui_part(last, "p2") || !ui_part(last, "p3") || ui_copy_of(ui_part(last, "p3")) != last) {
+                fprintf(stderr, "an add that worked has no panel or parts\n");
+                return 0;
+            }
+            mui_obj_delete(last);
         } else {
             fprintf(stderr, "try_add reported [%s]\n", g_seen);
             return 0;
@@ -267,9 +271,10 @@ int main(int argc, char **argv)
     mui_emit(ui_events_e, MUI_EV_CLICKED);
     mui_emit(ui_events_f, MUI_EV_CLICKED);
     mui_emit(ui_events_g, MUI_EV_CLICKED);
-    mui_emit(ui_events_nb, MUI_EV_CLICKED);
+    /* the first copy in the box is the button */
+    mui_emit(ui_events_box->child, MUI_EV_CLICKED);
     mui_emit(ui_events_h, MUI_EV_CLICKED);
-    mui_emit(ui_events_nb, MUI_EV_CLICKED);
+    mui_emit(ui_events_box->child, MUI_EV_CLICKED);
     ui_tick(1);
     ui_tick(1);
     muis_dispatch("late", 0, 0);

@@ -65,6 +65,22 @@ static mui_obj_t *bd_slider(void) { return mui_rt_find(g_doc, "sl"); }
 
 #include "binds_run.h"
 
+/* The templates of fixture.muiproj.in */
+static const struct { const char *name, *text; } k_text[] = {
+    { "Old", "<mui><label text='old'/></mui>" },
+    { "New", "<mui><label text='new'/></mui>" },
+};
+static mui_rt_template_t g_templates[sizeof k_text / sizeof k_text[0]];
+
+static void set_templates(void)
+{
+    for (size_t i = 0; i < sizeof k_text / sizeof k_text[0]; i++) {
+        g_templates[i].name = k_text[i].name;
+        g_templates[i].data = compile_screen(k_text[i].text, strlen(k_text[i].text), &g_templates[i].size);
+    }
+    mui_rt_set_templates(g_templates, sizeof k_text / sizeof k_text[0]);
+}
+
 int main(void)
 {
     static char memory[8 * 1024];
@@ -89,6 +105,7 @@ int main(void)
     mui_rt_set_log(on_log);
     if (!mui_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mui_rt_ts_init failed\n"); return 1; }
     mui_rt_ts_set_store(&k_store);
+    set_templates();
     g_doc = load_screen(xml, n, &err);
     if (!g_doc) { fprintf(stderr, "load failed: %s (%s)\n", mui_rt_error_text(&err), g_log); return 1; }
     bd_run();

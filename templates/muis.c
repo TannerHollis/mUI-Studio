@@ -1,5 +1,8 @@
 /* muis: the support layer for scripts that mUI Studio turned into C. */
 #include "muis.h"
+#if MUI_SCRIPT_COPIES
+#include "ui.h"             /* ui_add() and the rest */
+#endif
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -297,8 +300,14 @@ muis_val muis_mget(muis_val h, const char *member)
         NOTE_READ(o);
         snprintf(g_read, sizeof g_read, "%s", str);
         return (muis_val)g_read;
-    default: return hard("script: no such element or member");
+    default: break;
     }
+#if MUI_SCRIPT_COPIES
+    /* `who.copy` is the copy of a template that `who` is in, and `copy.title` a part of it */
+    mui_obj_t *other = strcmp(member, "copy") ? ui_part(o, member) : ui_copy_of(o);
+    if (other) return (muis_val)other;
+#endif
+    return hard("script: no such element or member");
 }
 
 muis_val muis_mset(muis_val h, const char *member, muis_val v)
@@ -654,6 +663,9 @@ static void bind_forget(mui_obj_t *o);
 
 static void forget(mui_obj_t *o)
 {
+#if MUI_SCRIPT_COPIES
+    ui_copy_forget(o, false);
+#endif
     for (mui_obj_t *c = o->child; c; c = c->next) forget(c);
     if (g_script && g_script->ids)
         for (const muis_id_t *e = g_script->ids; e->id; e++)
@@ -672,23 +684,17 @@ static bool removable(const mui_obj_t *o)
     return o && o->parent && o->parent != mui_screen();     /* a screen's root goes when the screen does */
 }
 
-muis_val muis_add(muis_val element, muis_template_t build)
+muis_val muis_add(muis_val element, muis_val name)
 {
     mui_obj_t *o = obj_for(element);
     if (!o) return hard("script: no such element or member");
-    return build(o) ? 1 : 0;
-}
-
-muis_val muis_append(muis_val id, muis_template_t build)
-{
-    const char *name = str_of(id);
-    mui_obj_t *parent = NULL;
-    if (!name) return soft("append: needs an id and markup");
-    if (*name) {
-        parent = obj_for(muis_find(id));
-        if (!parent) return soft("append: the text or the parent is wrong");
-    }
-    return build(parent) ? 1 : soft("append: the text or the parent is wrong");
+#if MUI_SCRIPT_COPIES
+    mui_obj_t *copy = ui_add(o, str_of(name));
+    if (copy) return (muis_val)copy;
+#else
+    (void)name;
+#endif
+    return soft("add: no such template");
 }
 
 muis_val muis_remove(muis_val element)
@@ -714,8 +720,7 @@ muis_val muis_clear(muis_val element)
     return 0;
 }
 #else
-muis_val muis_add(muis_val element, muis_template_t build) { (void)element; (void)build; return soft("add: adding elements is turned off in config.h"); }
-muis_val muis_append(muis_val id, muis_template_t build) { (void)id; (void)build; return soft("append: adding elements is turned off in config.h"); }
+muis_val muis_add(muis_val element, muis_val name) { (void)element; (void)name; return soft("add: adding elements is turned off in config.h"); }
 muis_val muis_remove(muis_val element) { (void)element; return soft("remove: removing elements is turned off in config.h"); }
 muis_val muis_clear(muis_val element) { (void)element; return soft("clear: removing elements is turned off in config.h"); }
 #endif

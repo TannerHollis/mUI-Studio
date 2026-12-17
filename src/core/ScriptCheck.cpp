@@ -1,3 +1,5 @@
+#include <array>
+#include <vector>
 #include "core/ScriptCheck.h"
 
 #include <QRegularExpression>
@@ -19,7 +21,25 @@
 
 namespace ScriptCheck {
 
-QList<Problem> check(const QString &script, const QStringList &ids, const QHash<QString, QString> &otherScreens)
+QHash<QString, QHash<QString, QString>> templateParts(const Project &project)
+{
+    QHash<QString, QHash<QString, QString>> out;
+    for (const QString &key : project.templates) {
+        QHash<QString, QString> &parts = out[Project::templateName(key)];
+        const XmlResult xml = XmlIO::parse(project.screenXml(key));
+        if (!xml.ok()) continue;
+        std::function<void(const Node *)> walk = [&](const Node *n) {
+            const QString id = n->attr(QStringLiteral("id"));
+            if (!id.isEmpty()) parts.insert(id, n->tag);
+            for (const Node *c : n->children) walk(c);
+        };
+        walk(xml.root.get());
+    }
+    return out;
+}
+
+QList<Problem> check(const QString &script, const QStringList &ids, const QHash<QString, QString> &otherScreens,
+                     const QStringList &templates)
 {
     QList<Problem> out;
     if (script.trimmed().isEmpty()) return out;
@@ -29,7 +49,7 @@ QList<Problem> check(const QString &script, const QStringList &ids, const QHash<
     src.text = script;
     QList<TsToC::ElementId> elements;
     for (const QString &id : ids) elements.append({ id, TsToC::cIdent(id) });
-    const TsToC::Result r = TsToC::generate({ src }, { src.screen }, { { src.screen, elements } });
+    const TsToC::Result r = TsToC::generate({ src }, { src.screen }, { { src.screen, elements } }, templates);
 
     // "file:line: message", where the file is empty.
     static const QRegularExpression format(QStringLiteral("^[^:]*:(\\d+): (.*)$"), QRegularExpression::DotMatchesEverythingOption);
@@ -63,7 +83,7 @@ QList<Problem> check(const QString &script, const QStringList &ids, const QHash<
             if (otherScreens.contains(id)) {
                 p.message = QObject::tr("The id “%1” is on the screen “%2”. A script finds only the elements of its own screen, so find gives nothing here.").arg(id, otherScreens.value(id));
             } else {
-                p.message = QObject::tr("No element in the project has the id “%1”. A script can find an element that it added while it runs, but the exported C code can't add elements.").arg(id);
+                p.message = QObject::tr("No element in the project has the id “%1”. A copy of a template has no id of its own; keep what add() returns instead.").arg(id);
                 p.exportOnly = true;
             }
             out.append(p);
@@ -111,7 +131,8 @@ namespace ScriptCheck {
 namespace {
 // Gives `use` the compiler's input for these blocks.
 template <class Use>
-void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml, const Use &use)
+void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
+               const TemplateText &templates, const Use &use)
 {
     QList<QByteArray> utf8;
     for (const TypedBlock &b : blocks) utf8 << b.text.toUtf8();
@@ -119,8 +140,19 @@ void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHas
 
     QList<mui_sc_source_t> units;
     for (int i = 0; i < blocks.size(); ++i)
-        units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine, blocks[i].screen, nullptr });
-    const mui_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1, 0, nullptr };
+        units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine, blocks[i].screen, nullptr,
+                       blocks[i].templateName.isEmpty() ? nullptr : blocks[i].templateName.constData() });
+    const mui_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1, 0, nullptr, nullptr };
+
+    // A template whose markup is wrong has no parts here. Its own check reports it.
+    std::vector<std::array<char, 32>> tags(size_t(templates.size()));
+    std::vector<mui_sc_elements_t> parts(size_t(templates.size()), mui_sc_elements_t{});
+    QList<mui_sc_template_t> list;
+    for (int i = 0; i < templates.size(); ++i) {
+        const QByteArray &text = templates[i].second;
+        mui_sc_template_from_xml(text.constData(), size_t(text.size()), tags[size_t(i)].data(), &parts[size_t(i)]);
+        list.append({ templates[i].first.constData(), tags[size_t(i)].data(), parts[size_t(i)].list, parts[size_t(i)].count });
+    }
 
     mui_sc_input_t in{};
     in.units = units.constData();
@@ -132,15 +164,19 @@ void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHas
         mui_sc_elements_from_xml(it.value().constData(), size_t(it.value().size()), it.key(), &elements);
     in.elements = elements.list;
     in.element_count = elements.count;
+    in.templates = list.constData();
+    in.template_count = size_t(list.size());
     use(in, utf8, boardUtf8);
     mui_sc_elements_free(&elements);
+    for (mui_sc_elements_t &p : parts) mui_sc_elements_free(&p);
 }
 }  // namespace
 
-QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml)
+QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
+                                           const TemplateText &templates)
 {
     QList<ScriptIntel::Scope::Name> out;
-    withInput(blocks, board, screenXml, [&](const mui_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
+    withInput(blocks, board, screenXml, templates, [&](const mui_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
         mui_sc_symbols_t symbols{};
         mui_sc_symbols(&in, &symbols);
         for (size_t i = 0; i < symbols.count; ++i) {
@@ -155,10 +191,10 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
 }
 
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
-                          const QList<QByteArray> *assets)
+                          const QList<QByteArray> *assets, const TemplateText &templates)
 {
     QList<Problem> out;
-    withInput(blocks, board, screenXml, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
+    withInput(blocks, board, screenXml, templates, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
     mui_sc_input_t in = input;
     in.check_only = true;
     QList<const char *> names;

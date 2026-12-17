@@ -193,8 +193,14 @@ BundleReport run(const Project &project)
     for (const QString &key : project.templates) {
         const QString name = Project::templateName(key);
         const QByteArray doc = project.screenXml(key).toUtf8();
-        if (doc.contains("<script")) {
-            rep.errors << QObject::tr("The template “%1” has a script, which a build doesn't support yet.").arg(name);
+        const XmlResult xml = XmlIO::parse(QString::fromUtf8(doc));
+        if (!xml.ok()) {
+            rep.errors << QObject::tr("The template %1, line %2: %3").arg(name).arg(xml.errorLine).arg(xml.error);
+            continue;
+        }
+        QString why;
+        if (!program.addTemplate(name, typedScriptsOf(xml.root.get()), doc, &why)) {
+            rep.errors << why;
             continue;
         }
         uint8_t *compiled = nullptr;

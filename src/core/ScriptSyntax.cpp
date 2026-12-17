@@ -105,7 +105,7 @@ QList<Span> highlightTypedLine(const QString &s, const QSet<QString> &ids, bool 
                                       "cancel", "navigate", "back", "find", "event_source", "event_stop",
                                       "asset", "asset_size", "asset_read", "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16",
                                       "asset_i32" };
-    static const QSet<QString> methods{ "remove", "clear", "append", "add", "animate" };
+    static const QSet<QString> methods{ "remove", "clear", "add", "animate" };
     QList<Span> out;
     const int n = int(s.size());
     int i = 0;

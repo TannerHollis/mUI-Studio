@@ -51,11 +51,9 @@ private slots:
     void refusesWhatNeedsTheRuntime()
     {
         const struct { const char *script, *word; } cases[] = {
-            { "var t = \"<label/>\"\nappend(\"box\", t)", "supported" },
-            // A template that the script builds at run time has no fixed XML to turn into C.
-            { "var t = \"<label/>\"\nappend(\"box\", t)", "string that the script writes out" },
-            { "var t = \"<label/>\"\nbar.add(t)", "string that the script writes out" },
-            { "bar.add(\"<label text='$1'/>\")", "slot" },
+            { "bar.dance()", "supported" },
+            { "bar.add(Row)", "no template" },
+            { "bar.add(\"<label/>\")", "no template" },
         };
         for (const auto &k : cases) {
             const Result r = compile(QString::fromLatin1(k.script));

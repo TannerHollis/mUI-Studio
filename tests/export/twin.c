@@ -43,6 +43,23 @@ extern const uint8_t studio_font[];
 static const mui_font_t k_font = MUI_FONT_MEM(studio_font);
 static const mui_rt_tag_t *const k_tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_dialog };
 
+/* The templates of fixture.muiproj.in */
+static const struct { const char *name, *text; } k_text[] = {
+    { "Nb", "<mui><button x='10' y='10' w='60' h='20' onclick='attr_added'/></mui>" },
+    { "Tag", "<mui><panel x='80' y='10' w='40' h='16'><label id='title' text='hi'/></panel></mui>" },
+    { "Box", "<mui><panel x='0' y='40' w='50' h='20'><button id='p2' x='0' y='0' w='10' h='10'/><label id='p3' text='x'/></panel></mui>" },
+};
+static mui_rt_template_t g_templates[sizeof k_text / sizeof k_text[0]];
+
+static void set_templates(void)
+{
+    for (size_t i = 0; i < sizeof k_text / sizeof k_text[0]; i++) {
+        g_templates[i].name = k_text[i].name;
+        g_templates[i].data = compile_screen(k_text[i].text, strlen(k_text[i].text), &g_templates[i].size);
+    }
+    mui_rt_set_templates(g_templates, sizeof k_text / sizeof k_text[0]);
+}
+
 int main(void)
 {
     static char memory[8 * 1024];
@@ -70,6 +87,7 @@ int main(void)
     mui_rt_set_log(on_log);
     if (!mui_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mui_rt_ts_init failed\n"); return 1; }
     mui_rt_ts_set_store(&k_store);
+    set_templates();
     doc = load_screen(xml, n, &err);
     if (!doc) { fprintf(stderr, "load failed: %s (%s)\n", mui_rt_error_text(&err), g_log); return 1; }
 
@@ -86,9 +104,10 @@ int main(void)
     mui_emit(mui_rt_find(doc, "e"), MUI_EV_CLICKED);
     mui_emit(mui_rt_find(doc, "f"), MUI_EV_CLICKED);
     mui_emit(mui_rt_find(doc, "g"), MUI_EV_CLICKED);
-    mui_emit(mui_rt_find(doc, "nb"), MUI_EV_CLICKED);
+    /* the first copy in the box is the button */
+    mui_emit(mui_rt_find(doc, "box")->child, MUI_EV_CLICKED);
     mui_emit(mui_rt_find(doc, "h"), MUI_EV_CLICKED);
-    mui_emit(mui_rt_find(doc, "nb"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "box")->child, MUI_EV_CLICKED);
     mui_tick(10);
     mui_tick(10);
     if (!mui_rt_ts_exec("late(0, 0)")) { fprintf(stderr, "late failed: %s\n", mui_rt_ts_last_error()); return 1; }

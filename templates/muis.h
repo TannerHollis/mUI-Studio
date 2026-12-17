@@ -37,7 +37,10 @@
 #define MUI_SCRIPT_WATCH 0      /* The number of elements that bindings watch for changes from the user. */
 #endif
 #ifndef MUI_SCRIPT_DYN
-#define MUI_SCRIPT_DYN 0        /* 1 when scripts use add(), append(), remove(), or clear(). 0 leaves them out. */
+#define MUI_SCRIPT_DYN 0        /* 1 when scripts use add(), remove(), or clear(). 0 leaves them out. */
+#endif
+#ifndef MUI_SCRIPT_COPIES
+#define MUI_SCRIPT_COPIES 0     /* 1 when the project has templates. ui.c keeps the copies. */
 #endif
 #ifndef MUI_SCRIPT_ON
 #define MUI_SCRIPT_ON 0         /* The number of elements that scripts attach handlers to with `on`. 0 leaves `on` out. */
@@ -75,11 +78,8 @@ muis_val muis_elem(const char *id);
 muis_val muis_mget(muis_val element, const char *member);
 muis_val muis_mset(muis_val element, const char *member, muis_val value);
 muis_val muis_method(muis_val element, const char *method, int count, const muis_val *args);
-/* add() and append() call a function that Studio generated for the template. It returns false, and leaves no
- * element behind, when it can't build the elements. A NULL parent means the screen's root. */
-typedef bool (*muis_template_t)(mui_obj_t *parent);
-muis_val muis_add(muis_val element, muis_template_t build);          /* `element.add("<markup>")` */
-muis_val muis_append(muis_val id, muis_template_t build);            /* `append("id", "<markup>")` */
+/* `element.add(Name)`: a copy of the template, or 0 */
+muis_val muis_add(muis_val element, muis_val name);
 muis_val muis_remove(muis_val element);                              /* `remove(element)` and `element.remove()` */
 muis_val muis_clear(muis_val element);                               /* `element.clear()` */
 /* bind: `bind el.member = expression` keeps the expression in a function, and calls it again when something it

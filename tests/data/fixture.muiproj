@@ -3,6 +3,20 @@
   <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
   <memory name="qspi" kind="external" base="0x90000000" size="65536" align="16"/>
   <screen src="main.screen"/>
+  <template name="Row">
+    <mui>
+      <panel x="0" y="0" w="180" h="24">
+        <label id="title" x="0" y="0">new</label>
+        <button id="del" x="100" y="0" w="60" h="20" text="x" onclick="row_del"/>
+      </panel>
+      <script type="muis"><![CDATA[
+void row_del(button *self) {
+    report(self.w);
+    Row.remove();
+}
+]]></script>
+    </mui>
+  </template>
   <scripts board="board.muis"/>
   <resource name="inside" kind="data" src="table.bin" memory="flash"/>
   <resource name="outside" kind="data" src="table.bin" memory="qspi"/>

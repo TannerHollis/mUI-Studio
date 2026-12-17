@@ -791,7 +791,7 @@ private slots:
 
     void checkMarksWhatTheCExportRefuses()
     {
-        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nappend(\"bar\", 5)\n", { "bar" });
+        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nbar.dance()\n", { "bar" });
         QVERIFY(!p.isEmpty());
         for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
         QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
@@ -800,7 +800,7 @@ private slots:
     void checkGoesOnAfterBind()
     {
         // The statements after one that the export refuses are still checked.
-        const auto a = ScriptCheck::check("var n = 1\nappend(\"bar\", 5)\nnothing()\nother()", { "bar" });
+        const auto a = ScriptCheck::check("var n = 1\nbar.dance()\nnothing()\nother()", { "bar" });
         QCOMPARE(a.size(), 3);
         QCOMPARE(a[0].line, 2);
         QVERIFY(a[0].exportOnly);
@@ -809,15 +809,15 @@ private slots:
         QCOMPARE(a[2].line, 4);
         // `bind` is part of the language, and the export supports it.
         QVERIFY(ScriptCheck::check("var n = 1\nbind bar.value = n\n", { "bar" }).isEmpty());
-        // `append` is checked in the code, and so it also goes on.
-        const auto s = ScriptCheck::check("append(\"bar\", 5)\nnothing()", { "bar" });
+        // A method that the export lacks is checked in the code, and so it also goes on.
+        const auto s = ScriptCheck::check("bar.dance()\nnothing()", { "bar" });
         QCOMPARE(s.size(), 2);
         QVERIFY(s[0].exportOnly);
         QVERIFY(!s[1].exportOnly);
         // The export still refuses them.
         TsToC::ScriptSource src;
         src.screen = "s";
-        src.text = "append(\"bar\", 5)";
+        src.text = "bar.dance()";
         QVERIFY(!TsToC::generate({ src }, { "s" }, { { "s", { { "bar", "bar" } } } }).ok);
         // Two syntax errors in one script are both reported, and the check stops there.
         const auto two = ScriptCheck::check("var a = (\nvar b = 1\nvar c = (", {});

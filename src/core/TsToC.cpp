@@ -43,7 +43,7 @@ struct Fn {
 
 struct Builtin { const char *name; int args; };
 const Builtin kBuiltins[] = {
-    { "get", 2 }, { "set", 3 }, { "find", 1 }, { "begin", 0 }, { "text", 0 }, { "append", 2 }, { "remove", 1 }, { "call", 2 },
+    { "get", 2 }, { "set", 3 }, { "find", 1 }, { "begin", 0 }, { "text", 0 }, { "remove", 1 }, { "call", 2 },
     { "log", 1 }, { "navigate", 1 }, { "back", 0 }, { "animate", 4 }, { "after", 2 }, { "every", 2 }, { "cancel", 1 } };
 
 const Builtin *builtin(const QString &n)
@@ -55,9 +55,10 @@ const Builtin *builtin(const QString &n)
 
 class Screen {
 public:
-    Screen(const QString &name, const QList<ElementId> &ids, Result &r, QSet<QString> &natives)
+    Screen(const QString &name, const QList<ElementId> &ids, const QStringList &templates, Result &r, QSet<QString> &natives)
         : m_name(name), m_sid(cIdent(name)), m_r(r), m_natives(natives)
     {
+        m_templates = templates;
         for (const ElementId &e : ids) {
             m_ids.insert(e.id);
             m_tags.insert(e.id, e.tag);
@@ -165,8 +166,7 @@ public:
 
     int onCount() const { return int(m_ons.size()); }
     int bindCount() const { return int(m_bindFns.size()); }
-    const QList<Template> &templates() const { return m_templates; }
-    const QList<ElementId> &templateIds() const { return m_templateIds; }
+
 
 private:
     static QString prototype(int n)
@@ -234,10 +234,6 @@ private:
             m_fns.insert(fn, f);
             m_fnOrder << fn;
         }
-        scanTemplates(st.target.get());
-        scanTemplates(st.index.get());
-        scanTemplates(st.cond.get());
-        for (const auto &v : st.values) scanTemplates(v.get());
         for (const auto &c : st.body) findOns(*c, source);
         for (const auto &c : st.other) findOns(*c, source);
     }
@@ -304,80 +300,6 @@ private:
         QStringList n;
         for (int i = 0; i < m_temps; ++i) n << QStringLiteral("t%1").arg(i);
         return QStringLiteral("    muis_val %1;\n").arg(n.join(QStringLiteral(", ")));
-    }
-
-    // The XML of a template, for add() (isAdd) or append(), or an empty string after an error.
-    // Studio turns the text into a C function, so the script has to write it out as a string.
-    bool templateText(const Ts::Expr *x, bool isAdd, const QString &what, QString *out)
-    {
-        if (!x || x->kind != Ts::Expr::Kind::String) {
-            error(m_curLine, QObject::tr("The template of %1 isn't supported in exported C code unless it is a string that the script writes out, because Studio turns the markup into C. To change a part of it, put the part in a variable, and set it after you add the element.").arg(what));
-            return false;
-        }
-        QString xml = x->text;
-        if (isAdd) {
-            static const QRegularExpression slot(QStringLiteral("\\$[1-9]"));
-            if (xml.contains(slot)) {
-                error(m_curLine, QObject::tr("A $1 to $9 slot in the template of add() isn't supported in exported C code, because it can't fill a slot at run time. Put the part in a variable, and set it after you add the element."));
-                return false;
-            }
-            xml.replace(QStringLiteral("$$"), QStringLiteral("$"));
-        }
-        *out = xml;
-        return true;
-    }
-
-    QString templateFor(const Ts::Expr *x, bool isAdd, const QString &what)
-    {
-        QString xml;
-        if (!templateText(x, isAdd, what, &xml)) return {};
-        for (const Template &t : m_templates)
-            if (t.xml == xml) return t.symbol;
-        Template t;
-        t.screen = m_name;
-        t.symbol = QStringLiteral("ui_tpl_%1_%2").arg(m_sid).arg(m_templates.size() + 1);
-        t.xml = xml;
-        t.line = x->line;
-        m_templates.append(t);
-        m_r.features << QStringLiteral("dyn");
-        return t.symbol;
-    }
-
-    // Finds the add() and append() calls of an expression, so that the ids that their templates
-    // create are known before any code that uses them.
-    void scanTemplates(const Ts::Expr *e)
-    {
-        if (!e) return;
-        using K = Ts::Expr::Kind;
-        const Ts::Expr *tpl = nullptr;
-        bool isAdd = false;
-        if (e->kind == K::Call && e->text == QLatin1String("append") && e->args.size() == 2) tpl = e->args[1].get();
-        if (e->kind == K::Method && e->text == QLatin1String("add") && e->args.size() == 1) { tpl = e->args[0].get(); isAdd = true; }
-        if (tpl && tpl->kind == K::String) {
-            QString xml = tpl->text;
-            if (isAdd) xml.replace(QStringLiteral("$$"), QStringLiteral("$"));
-            XmlResult r = XmlIO::parse(QStringLiteral("<mui>") + xml + QStringLiteral("</mui>"));
-            if (r.ok()) {
-                std::function<void(const Node *)> walk = [&](const Node *n) {
-                    for (const Node *c : n->children) {
-                        if (!c->isElement()) continue;
-                        const QString id = c->attr(QStringLiteral("id"));
-                        if (!id.isEmpty() && !m_ids.contains(id)) {
-                            m_ids.insert(id);
-                            m_tags.insert(id, c->tag);
-                            ElementId eid{ id, QStringLiteral("ui_%1_%2").arg(m_sid, cIdent(id)), c->tag };
-                            m_idList.append(eid);
-                            m_templateIds.append(eid);
-                        }
-                        walk(c);
-                    }
-                };
-                walk(r.root.get());
-            }
-        }
-        scanTemplates(e->a.get());
-        scanTemplates(e->b.get());
-        for (const auto &a : e->args) scanTemplates(a.get());
     }
 
     // True for the name `store`, when no variable, element, or function of the script has that name.
@@ -559,9 +481,17 @@ private:
                 error(e->line, QObject::tr("add() takes one argument, the template."));
                 return QStringLiteral("0");
             }
-            const QString sym = templateFor(e->args[0].get(), true, QStringLiteral("add()"));
-            if (sym.isEmpty()) return QStringLiteral("0");
-            return QStringLiteral("muis_add(%1, %2)").arg(expr(e->a.get()), sym);
+            // A template's name needs no quotes, unless a variable or an element has it.
+            const Ts::Expr *x = e->args[0].get();
+            using K = Ts::Expr::Kind;
+            const bool bare = x->kind == K::Name && !local(x->text) && !m_globals.contains(x->text) && !m_ids.contains(x->text);
+            if ((bare || x->kind == K::String) && !m_templates.contains(x->text)) {
+                error(e->line, QObject::tr("The project has no template named “%1”.").arg(x->text));
+                return QStringLiteral("0");
+            }
+            const QString which = bare ? poolRef(x->text) : expr(x);
+            m_r.features << QStringLiteral("dyn");
+            return QStringLiteral("muis_add(%1, %2)").arg(expr(e->a.get()), which);
         }
         if (e->text == QLatin1String("remove") || e->text == QLatin1String("clear")) {
             if (!e->args.empty()) { error(e->line, QObject::tr("%1() takes no arguments.").arg(e->text)); return QStringLiteral("0"); }
@@ -587,11 +517,6 @@ private:
             if (int(e->args.size()) != b->args) {
                 error(e->line, QObject::tr("%1() takes %2 arguments.").arg(n).arg(b->args));
                 return QStringLiteral("0");
-            }
-            if (n == QLatin1String("append")) {
-                const QString sym = templateFor(e->args[1].get(), false, QStringLiteral("append()"));
-                if (sym.isEmpty()) return QStringLiteral("0");
-                return QStringLiteral("muis_append(%1, %2)").arg(expr(e->args[0].get()), sym);
             }
             if (n == QLatin1String("remove")) {
                 m_r.features << QStringLiteral("dyn");
@@ -907,8 +832,7 @@ private:
 
     QHash<QString, Fn> m_fns;
     QStringList m_fnOrder;
-    QList<Template> m_templates;
-    QList<ElementId> m_templateIds;
+    QStringList m_templates;    // the names that add() takes
     QStringList m_bindFns;                  // the names of the binding functions
     QString m_bindCode;                     // their code
     bool m_inBind = false, m_bindVars = false;
@@ -946,14 +870,15 @@ QString cIdent(const QString &name)
 QString scriptSymbol(const QString &screen) { return QStringLiteral("ui_script_%1").arg(cIdent(screen)); }
 QString nativeName(const QString &name) { return QStringLiteral("ui_native_%1").arg(cIdent(name)); }
 
-Result generate(const QList<ScriptSource> &sources, const QStringList &screens, const QHash<QString, QList<ElementId>> &ids)
+Result generate(const QList<ScriptSource> &sources, const QStringList &screens, const QHash<QString, QList<ElementId>> &ids,
+                const QStringList &templates)
 {
     Result r;
     QSet<QString> natives;
     std::vector<std::unique_ptr<Screen>> list;
     QHash<QString, Screen *> byName;
     for (const QString &s : screens) {
-        list.push_back(std::make_unique<Screen>(s, ids.value(s), r, natives));
+        list.push_back(std::make_unique<Screen>(s, ids.value(s), templates, r, natives));
         byName.insert(s, list.back().get());
     }
     for (const ScriptSource &src : sources) {
@@ -969,11 +894,6 @@ Result generate(const QList<ScriptSource> &sources, const QStringList &screens, 
     QString bodies;
     for (auto &s : list) {
         r.header += QStringLiteral("extern const muis_script_t %1;\n").arg(scriptSymbol(s->name()));
-        for (const Template &t : s->templates()) {
-            r.header += QStringLiteral("bool %1(mui_obj_t *parent);\n").arg(t.symbol);
-            r.templates.append(t);
-        }
-        r.templateIds.insert(s->name(), s->templateIds());
         bodies += s->code();
     }
     QStringList sorted(natives.begin(), natives.end());

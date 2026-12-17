@@ -412,7 +412,7 @@ on another screen of the project is reported too, because a script finds only
 the elements of its own screen.
 
 A script can attach a handler with `on`, keep numbers with `store`, add or
-remove elements with `add`, `append`, `remove`, and `clear`, and keep a member in
+remove elements with `add`, `remove`, and `clear`, and keep a member in
 step with an expression with `bind`. The C export supports all of them. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on),
 [Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store),
 [Add and remove elements](../EXPORT.md#add-and-remove-elements), and
@@ -449,8 +449,7 @@ scripts under it.
   removes. Each change is one step that you can undo.
 
 A script that you add here has the type `muis`. **Build Bundle** and **Export C
-Code** include it. The C export refuses `append()` and `add()`, which need the
-runtime.
+Code** include it.
 
 ## Design a template
 
@@ -466,9 +465,22 @@ It has a top element, usually a panel, and the elements that it holds.
 To rename, duplicate, or delete a template, right-click it under **Templates**.
 Undo brings a deleted template back. Studio saves templates in the project file.
 
-**Build Bundle** includes each template, and your C code adds a copy with
-`mui_rt_add()`. A script can't add one yet, a template can't have a script in a
-build, and the C export doesn't include templates.
+### Add a copy of a template from a script
+
+```c
+Row *r = list.add(Row);
+r.title.text = "Kitchen";
+r.remove();
+```
+
+`list.add(Row)` adds a copy of the template `Row` as the last element of `list`.
+A name after the copy, such as `r.title`, is the element of that name in that
+copy. A template can have a script of its own. It holds functions only, and
+`title` there means the part of the copy where the event started. From your C
+code, add a copy with `mui_rt_add()`.
+
+**Test Events** shows the copies that a script adds. **Export C Code** writes a
+function that builds each template.
 
 ## Add fonts and images
 

@@ -28,6 +28,7 @@ struct Scope {
     };
     QList<Name> names;                      // of a script in the typed language: what it declares
     QStringList assets;                     // the names of the data assets
+    QHash<QString, QHash<QString, QString>> templates;    // name -> the id and tag of each part
 };
 
 // What an entry in the completion list is, which decides its icon and its order.

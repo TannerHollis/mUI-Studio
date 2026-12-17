@@ -310,12 +310,36 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
     if (ctx.kind == Context::AssetName) {
         for (const QString &name : scope.assets) add(name, QObject::tr("data"), ItemKind::Constant);
     } else if (ctx.kind == Context::Member) {
+        // The base can be a copy of a template: `Row *r`, or `r = list.add(Row)`.
+        QString copyOf;
+        if (!ctx.base.isEmpty() && !scope.elements.contains(ctx.base)) {
+            const QString base = QRegularExpression::escape(ctx.base);
+            const QRegularExpression declared(QStringLiteral("\\b(\\w+)\\s*\\*\\s*%1\\b|\\b%1\\s*=\\s*[\\w.]*add\\s*\\(\\s*(\\w+)\\s*\\)").arg(base));
+            for (auto it = declared.globalMatch(text); it.hasNext();) {
+                const QRegularExpressionMatch found = it.next();
+                const QString name = found.captured(1).isEmpty() ? found.captured(2) : found.captured(1);
+                if (scope.templates.contains(name)) copyOf = name;
+            }
+        }
+        if (!copyOf.isEmpty()) {
+            const QHash<QString, QString> parts = scope.templates.value(copyOf);
+            for (auto it = parts.cbegin(); it != parts.cend(); ++it) add(it.key(), it.value(), ItemKind::Element);
+            add(QStringLiteral("remove"), QString(), ItemKind::Method, true);
+            return out;
+        }
+        // A part of a copy, as in `r.title.`
+        if (!ctx.base.isEmpty() && !scope.elements.contains(ctx.base))
+            for (const auto &parts : scope.templates)
+                if (parts.contains(ctx.base)) {
+                    for (const QString &m : membersOf(parts.value(ctx.base))) add(m, QString(), ItemKind::Member);
+                    return out;
+                }
         if (scope.elements.contains(ctx.base))
             for (const QString &m : membersOf(scope.elements.value(ctx.base))) add(m, QString(), ItemKind::Member);
         if (scope.elements.contains(ctx.base)) {
             add(QStringLiteral("remove"), QString(), ItemKind::Method, true);
             add(QStringLiteral("clear"), QString(), ItemKind::Method, true);
-            for (const char *m : { "append", "add", "animate" }) add(QLatin1String(m), QString(), ItemKind::Method, true, true);
+            for (const char *m : { "add", "animate" }) add(QLatin1String(m), QString(), ItemKind::Method, true, true);
         }
     } else {
         QString function;
@@ -328,6 +352,7 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
             add(n.name, n.type, n.isFunction ? ItemKind::Function : ItemKind::Variable, n.isFunction, n.isFunction && !n.type.endsWith(QLatin1String("()")));
         }
         for (auto it = scope.elements.cbegin(); it != scope.elements.cend(); ++it) add(it.key(), it.value(), ItemKind::Element);
+        for (auto it = scope.templates.cbegin(); it != scope.templates.cend(); ++it) add(it.key(), QObject::tr("template"), ItemKind::Constant);
         static const char *const words[] = { "int", "float", "bool", "char", "void", "const", "static", "persist", "if", "else", "while",
                                              "for", "do", "break", "continue", "return", "true", "false",
                                              "switch", "case", "default", "struct", "bind", "NULL" };
@@ -605,7 +630,7 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "strcmp", "const char a[], const char b[]", "int", false },
         { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
         { "remove", "", "", true },                    { "clear", "", "", true },
-        { "append", "\"markup\"", "bool", true },         { "add", "\"markup format\", values...", "bool", true },
+        { "add", "Template", "element", true },
         { "animate", "\"member\", int to, int ms", "bool", true },
     };
     auto split = [](const QString &p) {
@@ -618,7 +643,6 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         call.valid = true;
         call.parameters = split(QString::fromUtf8(s.parameters));
         call.result = QString::fromLatin1(s.result);
-        call.runtimeOnly = name == QLatin1String("append") || name == QLatin1String("add");
     }
     if (!call.valid && !dot) {
         for (const Scope::Name &n : scope.names) {

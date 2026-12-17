@@ -149,7 +149,7 @@ private slots:
         QVERIFY(errors("<mui><button onclick=\"two\"/>" + typed + "</mui>").contains("nothing, or the element"));
         QVERIFY(errors("<mui>" + typed + "<script>print(1)</script></mui>").contains("one script language"));
         QVERIFY(errors("<mui><script type=\"muis\">void f() { gone(); }</script></mui>").contains("a, script"));
-        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("the runtime"));
+        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(Missing); }</script></mui>").contains("Missing"));
         QVERIFY(errors("<mui><tooltip for=\"b\"/><button id=\"b\"/></mui>").contains("element before it"));
         QVERIFY(errors("<mui><button id=\"b\"/><scrollbar for=\"b\"/></mui>").contains("scroll view before it"));
     }

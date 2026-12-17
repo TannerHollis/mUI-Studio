@@ -13,7 +13,8 @@
   <script type="tinyscript"><![CDATA[
 # Eight bindings, which is as many as the runtime keeps. binds_run.h drives them and reports what they wrote.
 var n = 5
-append("box", "<label id='tt' text='old'/>")
+var tt = box.add(Old)
+var alive = 1
 bind lab.text = sl.value * 2 + n
 bind bar.w = sl.value + 1
 bind hid.text = box.hidden * 10 + box.enabled
@@ -32,8 +33,7 @@ func rep(who, event) {
     call("seen", an.text)
     call("seen", pa.w)
     call("seen", pb.w)
-    var q = find("tt")
-    if q <> 0 { call("seen", q.text) } else { call("seen", "-") }
+    if alive { call("seen", tt.text) } else { call("seen", "-") }
     call("seen", "|")
 }
 func h_write(who, event) { sl.value = 30 }
@@ -49,8 +49,14 @@ func h_show(who, event) {
 func h_var(who, event) { n = 100 }
 func h_store(who, event) { store.vol = 7 }
 func h_anim(who, event) { animate(mover, "x", 50, 100) }
-func h_rm(who, event) { remove(find("tt")) }
-func h_add(who, event) { append("box", "<label id='tt' text='new'/>") }
+func h_rm(who, event) {
+    tt.remove()
+    alive = 0
+}
+func h_add(who, event) {
+    tt = box.add(New)
+    alive = 1
+}
 func h_rebind(who, event) { bind lab.text = sl.value * 3 }
 func h_many(who, event) { bind lab.text = sl.value + bar.w + hid.w + st.w }
 ]]></script>

@@ -28,15 +28,6 @@ struct ElementId {
     QString tag;                // the element's tag, when the caller knows it
 };
 
-// A fragment of XML that a script adds to the screen with append() or add(). The exporter writes a C function
-// named `symbol` that builds it.
-struct Template {
-    QString screen;
-    QString symbol;             // ui_tpl_<screen>_<n>
-    QString xml;
-    int line = 0;
-};
-
 // What `generate()` made. If `errors` isn't empty, `code` and `header` aren't complete.
 struct Result {
     bool ok = false;
@@ -47,16 +38,15 @@ struct Result {
     QHash<QString, QHash<QString, int>> functions;   // by screen: function name -> number of parameters
     QStringList natives;                    // the C functions that the application defines, from call("name")
     QSet<QString> features;                 // "timers", "anim", "nav", "natives", "on"
-    QList<Template> templates;
-    QHash<QString, QList<ElementId>> templateIds;   // the ids that templates add, by screen
     int bindings = 0;                       // the most `bind` statements in one screen
     int onHandlers = 0;                     // the most `on` statements in one screen
 };
 
 // `screens` lists every screen in order, so that each gets a script, even an
-// empty one. `ids` lists the elements of each screen.
+// empty one. `ids` lists the elements of each screen, and `templates` the names that `add()` takes.
 // Turns the scripts into C. It has no state, so it may run on any thread, and the editor runs it on every change.
-Result generate(const QList<ScriptSource> &sources, const QStringList &screens, const QHash<QString, QList<ElementId>> &ids);
+Result generate(const QList<ScriptSource> &sources, const QStringList &screens, const QHash<QString, QList<ElementId>> &ids,
+                const QStringList &templates = {});
 
 // Turns a name into one that is safe in C.
 QString cIdent(const QString &name);

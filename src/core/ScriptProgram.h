@@ -1,5 +1,5 @@
 // The scripts of a project in the typed script language, put together for its compiler: the global script, the board
-// declarations, and the scripts and element ids of each screen. The screen bundle and the C export both use it, so
+// declarations, the scripts and element ids of each screen, and the templates. The screen bundle and the C export both use it, so
 // that they number the screens alike.
 #pragma once
 
@@ -21,7 +21,7 @@ QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root);
 class ScriptProgram {
 public:
     ScriptProgram() = default;
-    ~ScriptProgram() { mui_sc_elements_free(&m_elements); }
+    ~ScriptProgram();
     ScriptProgram(const ScriptProgram &) = delete;
     ScriptProgram &operator=(const ScriptProgram &) = delete;
 
@@ -31,6 +31,9 @@ public:
     // Adds the scripts of a screen, and the ids of its elements. Returns the screen's number, or 0 if it has no
     // script. Returns -1, and says why in `error`, if there are too many screens or the XML is wrong.
     int addScreen(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error);
+    // Adds a template, which `add(Name)` copies, with the names of its parts and its scripts. Returns false, and says
+    // why in `error`, if the markup is wrong or it doesn't hold exactly one element.
+    bool addTemplate(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error);
     // The names of the data assets, so that `asset()` with another name is a mistake.
     void setAssets(const QList<QByteArray> &names) { m_assets = names; }
     bool isEmpty() const { return m_units.isEmpty(); }
@@ -44,7 +47,15 @@ private:
     struct Unit {
         QByteArray name, text, screenName;
         int screen = 0;
+        bool isTemplate = false;        // `screenName` is the template's name
     };
+    struct Template {
+        QByteArray name;
+        char tag[32] = {};
+        mui_sc_elements_t parts{};
+    };
+    QList<Template *> m_templates;
+    QList<mui_sc_template_t> m_templateList;
     QList<Unit> m_units;
     QByteArray m_board;
     QList<QByteArray> m_assets;

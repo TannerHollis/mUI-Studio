@@ -3443,6 +3443,37 @@ private slots:
 
     // ---- board events
 
+    void aBoardEventAddsCopiesOfATemplate()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("t.muiproj"), "t");
+        p.screens = QStringList{ "a.screen" };
+        p.resources.clear();
+        p.edit("board", [](Project &q) { q.boardFile = "board.muis"; });
+        auto write = [&](const char *name, const QByteArray &text) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        write("board.muis", "event void reading(int value);\n");
+        write("a.screen", "<mui><panel id=\"list\"/><script type=\"muis\">void reading(int value) { Row *r = list.add(Row); r.title.text = \"hot\"; }</script></mui>");
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        const QString row = Project::templateKey("Row");
+        p.edit("template", [&](Project &q) {
+            q.templates << row;
+            q.screenText.insert(row, "<mui><panel><label id=\"title\">-</label></panel></mui>");
+        });
+        EventTester t;
+        QString error;
+        QVERIFY2(t.load(p, "a", &error), qPrintable(error));
+        QVERIFY2(t.fire("reading", { "1" }, &error), qPrintable(error));
+        const Node *list = t.screen().root()->children.at(0);
+        QCOMPARE(list->children.size(), 1);
+        QCOMPARE(list->children.at(0)->attr("id"), QString("#1"));
+        QCOMPARE(list->children.at(0)->children.at(0)->attr("text"), QString("hot"));
+    }
+
     void aBoardEventRunsTheScreensScripts()
     {
         QTemporaryDir dir;

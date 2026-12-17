@@ -134,6 +134,16 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
         if (f.open(QIODevice::ReadOnly)) m_assets.append({ r.name.toUtf8(), f.readAll() });
     }
 
+    m_templates.clear();
+    m_copies = 0;
+    for (const QString &key : project.templates) {
+        XmlResult parsed = XmlIO::parse(project.screenXml(key));
+        if (!parsed.ok()) continue;
+        const QString name = Project::templateName(key);
+        if (!program.addTemplate(name, typedScriptsOf(parsed.root.get()), project.screenXml(key).toUtf8(), error)) return false;
+        m_templates.emplace(name, std::move(parsed.root));
+    }
+
     int number = 0;
     for (const QString &rel : project.screens) {
         const QString &name = rel;
@@ -302,6 +312,32 @@ Node *EventTester::element(const QString &id) const
     return nullptr;
 }
 
+int EventTester::addCopy(Node *parent, const QString &name)
+{
+    const auto it = m_templates.find(name);
+    if (it == m_templates.end() || m_copies >= 4095) return 0;
+    const Node *element = nullptr;
+    for (const Node *c : it->second->children)
+        if (c->isElement() && c->tag != QLatin1String("script") && c->tag != QLatin1String("style")) element = c;
+    if (!element) return 0;
+    const int number = ++m_copies;
+    const QString prefix = QStringLiteral("#%1").arg(number);
+    std::function<Node *(const Node *, Node *)> copy = [&](const Node *from, Node *to) {
+        auto *n = new Node(from->tag);
+        n->attrs = from->attrs;
+        n->text = from->text;
+        n->cdata = from->cdata;
+        n->parent = to;
+        if (n->has(QStringLiteral("id"))) setAttribute(n, QStringLiteral("id"), prefix + QLatin1Char('.') + n->attr(QStringLiteral("id")));
+        for (const Node *c : from->children) n->children.append(copy(c, n));
+        return n;
+    };
+    Node *root = copy(element, parent);
+    setAttribute(root, QStringLiteral("id"), prefix);
+    parent->children.append(root);
+    return number;
+}
+
 bool EventTester::get(const char *id, const char *property, int32_t *number, const char **text, void *user)
 {
     auto *t = static_cast<EventTester *>(user);
@@ -369,6 +405,9 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         said(QObject::tr("asked to show the screen %1").arg(QString::fromUtf8(texts[0])));
         *result = 1;
         return true;
+    case MUI_SC_SYS_COPY:                                   // a test raises board events, which start on no element
+        *result = 0;
+        return true;
     case MUI_SC_SYS_BACK:
         said(QObject::tr("asked to go back"));
         *result = 1;
@@ -393,15 +432,9 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         n->children.clear();
         *result = 1;
         return true;
-    case MUI_SC_SYS_APPEND: {
-        XmlResult r = XmlIO::parse(QStringLiteral("<mui>") + QString::fromUtf8(texts[1]) + QStringLiteral("</mui>"));
-        if (!r.root || r.errorLine) return true;            // the result stays 0, as on the device
-        for (Node *c : std::as_const(r.root->children)) {
-            c->parent = n;
-            n->children.append(c);
-        }
-        r.root->children.clear();
-        *result = 1;
+    case MUI_SC_SYS_ADD: {
+        const int number = t->addCopy(n, QString::fromUtf8(texts[1]));
+        *result = number;                                   // 0 if it isn't added, as on the device
         return true;
     }
     case MUI_SC_SYS_ANIMATE:                                // a test shows where the animation ends

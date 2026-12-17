@@ -9,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 #include <array>
+#include <map>
 #include <memory>
 #include <utility>
 
@@ -60,6 +61,10 @@ private:
         QByteArray utfName, signature;
     };
     Node *element(const QString &id) const;
+    // Adds a copy of the template `name` under `parent`, as the runtime does, and returns its number, or 0.
+    int addCopy(Node *parent, const QString &name);
+    std::map<QString, std::unique_ptr<Node>> m_templates;     // the `mui` element of each template
+    int m_copies = 0;
     void runBindings();
 
     static bool get(const char *id, const char *property, int32_t *number, const char **text, void *user);

@@ -43,31 +43,31 @@ while i < 2 {
 var target = find("d")
 on target.click { call("seen", 50 + event) }
 
-# add and append build elements from XML that the script writes out, and remove and clear take them away.
-# Both find the new ids, a failed append reports 0, and an `on` goes with its element: the button that comes
-# after the clear has only the attribute's handler. A label that comes right after a remove takes the memory of the
-# one that left, and find() must not give it the old id.
+# add() copies a template of the project, and remove and clear take elements away. A copy's parts are reached
+# through the copy, and `copy` finds the copy that an element is in. An `on` goes with its element: the button that
+# comes after the clear has only the attribute's handler.
 func attr_added(who, event) { call("seen", 120 + event) }
 func late(who, event) {
-    box.add("<label id='tmp' text='t'/>")
-    remove(find("tmp"))
-    box.add("<label text='again'/>")
+    var t = box.add(Tag)
+    t.remove()
+    box.add(Tag)
     call("seen", find("tmp") <> 0)
 }
-func try_add(who, event) { call("seen", box.add("<panel id='p1' x='0' y='40' w='50' h='20'><button id='p2' x='0' y='0' w='10' h='10'/><label id='p3' text='x'/></panel>")) }
-box.add("<button id='nb' x='10' y='10' w='60' h='20' onclick='attr_added'/>")
-append("box", "<label id='nl' x='80' y='10' text='hi'/>")
-call("seen", find("nb") <> 0)
-call("seen", find("nl") <> 0)
-call("seen", append("nobody", "<label/>"))
-call("seen", box.add("<label/>"))
+func try_add(who, event) { call("seen", box.add(Box) <> 0) }
+var nb = box.add(Nb)
+var nl = box.add(Tag)
+call("seen", nb <> 0)
+call("seen", nl <> 0)
+call("seen", nl.title.text)
+call("seen", nl.title.copy <> 0)
 on nb.click { call("seen", 130 + event) }
 on h.click {
-    remove(find("nl"))
+    nl.remove()
     call("seen", find("nl") <> 0)
     box.clear()
     call("seen", find("nb") <> 0)
-    call("seen", box.add("<button id='nb' x='10' y='10' w='60' h='20' onclick='attr_added'/>"))
+    nb = box.add(Nb)
+    call("seen", nb <> 0)
 }
 
 # A store holds numbers. This stops the script, and the store keeps 35.

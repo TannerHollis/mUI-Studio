@@ -84,6 +84,22 @@ int main(void)
     CHECK(muis_asset_find("nothing") == 0);
     CHECK(crc_follows("inside"));
     CHECK(crc_follows("outside"));
+    /* The script adds two copies of the template "Row". The button of the second one removes it. */
+    g_count = 0;
+    mui_emit(ui_main_make, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_count == 0);
+    mui_obj_t *first = ui_main_list->child;
+    CHECK(first && first->next && !first->next->next);
+    mui_obj_t *del = first->next->child->next;
+    CHECK(del && mui_is_button(del));
+    CHECK(!strcmp(mui_label_text(first->child), "one"));
+    CHECK(!strcmp(mui_label_text(first->next->child), "two"));
+    g_count = 0;
+    mui_emit(del, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_count == 1 && g_reports[0] == 60);
+    CHECK(ui_main_list->child == first && !first->next);
     printf("OK\n");
     return 0;
 }

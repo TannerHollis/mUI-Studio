@@ -66,11 +66,14 @@ void SharedScriptDialog::checkNow()
     m_timer->stop();
     QList<ScriptCheck::Problem> global, board;
     ScriptIntel::Scope scope;
-    scope.names = ScriptCheck::typedNames({ { m_global->toPlainText() } }, m_board->toPlainText());
+    ScriptCheck::TemplateText templates;
+    for (const QString &key : m_project->templates) templates.append({ Project::templateName(key).toUtf8(), m_project->screenXml(key).toUtf8() });
+    scope.names = ScriptCheck::typedNames({ { m_global->toPlainText() } }, m_board->toPlainText(), {}, templates);
     const QList<QByteArray> assets = m_project->dataNames();
     for (const QByteArray &a : assets) scope.assets << QString::fromUtf8(a);
+    scope.templates = ScriptCheck::templateParts(*m_project);
     m_global->setScope(scope);
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped({ { m_global->toPlainText() } }, m_board->toPlainText(), {}, &assets))
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped({ { m_global->toPlainText() } }, m_board->toPlainText(), {}, &assets, templates))
         (p.block == ScriptCheck::kBoard ? board : global).append(p);
     m_global->setProblems(global);
     m_board->setProblems(board);

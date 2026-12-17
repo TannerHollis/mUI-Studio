@@ -1,5 +1,7 @@
 <mui>
   <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
+  <button id="make" x="100" y="10" w="80" h="30" text="Make" onclick="make"/>
+  <panel id="list" x="10" y="60" w="200" h="150"/>
   <script type="muis"><![CDATA[
 struct Item { char kind; bool on; int value; };
 void read(int h) {
@@ -22,6 +24,12 @@ void pressed() {
     report(asset_size(0));
     report(asset_size(99));
     report(asset_read(0, 0, v));
+}
+void make() {
+    Row *first = list.add(Row);
+    first.title.text = "one";
+    Row *second = list.add(Row);
+    second.title.text = "two";
 }
 ]]></script>
 </mui>

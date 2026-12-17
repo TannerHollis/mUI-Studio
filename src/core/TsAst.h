@@ -1,4 +1,4 @@
-// The syntax tree of mgui's script language, a fork of TinyScript.
+// The syntax tree of mUI's script language, a fork of TinyScript.
 //
 // The runtime reads a script as it runs it, one statement at a time. Studio
 // reads the whole script first, so it can turn it into C. The tree keeps the

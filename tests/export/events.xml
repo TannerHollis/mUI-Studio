@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <button id="b" x="10" y="10" w="80" h="28" onclick="attr_click" onsubmit="attr_submit"/>
   <button id="c" x="100" y="10" w="80" h="28"/>
   <button id="d" x="190" y="10" w="80" h="28"/>
@@ -73,4 +73,4 @@ on h.click {
 # A store holds numbers. This stops the script, and the store keeps 35.
 store.vol = "text"
 ]]></script>
-</mgui>
+</mui>

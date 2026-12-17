@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "mgui/mgui.h"
+#include "mui/mui.h"
 #include "config.h"
 
 /* Defaults for what config.h leaves out. */

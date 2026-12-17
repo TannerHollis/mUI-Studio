@@ -3,7 +3,7 @@
 #include <QHash>
 
 extern "C" {
-#include "mgui/mg_rt_lang.h"
+#include "mui/mg_rt_lang.h"
 }
 
 namespace ScriptSyntax {

@@ -354,7 +354,7 @@ private:
         if (tpl && tpl->kind == K::String) {
             QString xml = tpl->text;
             if (isAdd) xml.replace(QStringLiteral("$$"), QStringLiteral("$"));
-            XmlResult r = XmlIO::parse(QStringLiteral("<mgui>") + xml + QStringLiteral("</mgui>"));
+            XmlResult r = XmlIO::parse(QStringLiteral("<mui>") + xml + QStringLiteral("</mui>"));
             if (r.ok()) {
                 std::function<void(const Node *)> walk = [&](const Node *n) {
                     for (const Node *c : n->children) {

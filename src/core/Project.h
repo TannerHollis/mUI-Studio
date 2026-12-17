@@ -1,6 +1,6 @@
 // A project: the hardware description, the screens, and the resources.
 //
-// It lives in a `.mguiproj` file next to the screens. The display and the
+// It lives in a `.muiproj` file next to the screens. The display and the
 // memories tell the exporter how to bake assets and where to place them.
 #pragma once
 
@@ -83,7 +83,7 @@ public:
 
     // True once `create()` or `load()` has given the project a file.
     bool isOpen() const { return !m_path.isEmpty(); }
-    // The `.mguiproj` file, or an empty string if no project is open.
+    // The `.muiproj` file, or an empty string if no project is open.
     const QString &path() const { return m_path; }
     // The folder of the project file. Relative paths in the project start here.
     QString dir() const;

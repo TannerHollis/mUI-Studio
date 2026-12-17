@@ -66,7 +66,7 @@ bool Node::contains(const Node *other) const
 
 // -------------------------------------------------------------------- Document
 
-Document::Document(QObject *parent) : QObject(parent), m_root(new Node(QStringLiteral("mgui")))
+Document::Document(QObject *parent) : QObject(parent), m_root(new Node(QStringLiteral("mui")))
 {
     index(m_root.get());
     connect(&m_undo, &QUndoStack::cleanChanged, this, &Document::titleChanged);

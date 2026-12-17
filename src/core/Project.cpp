@@ -187,7 +187,7 @@ QString DisplayConfig::styleFunction() const
 QString Project::toXml(const Project &p)
 {
     QString o;
-    o += QStringLiteral("<mguiproj name=\"%1\" output=\"%2\">\n").arg(esc(p.m_name), esc(p.outputDir));
+    o += QStringLiteral("<muiproj name=\"%1\" output=\"%2\">\n").arg(esc(p.m_name), esc(p.outputDir));
     o += QStringLiteral("  <display width=\"%1\" height=\"%2\" format=\"%3\"%4/>\n")
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
@@ -229,7 +229,7 @@ QString Project::toXml(const Project &p)
         }
         o += QStringLiteral("/>\n");
     }
-    o += QStringLiteral("</mguiproj>\n");
+    o += QStringLiteral("</muiproj>\n");
     return o;
 }
 
@@ -254,7 +254,7 @@ bool Project::load(const QString &path, QString *error)
         return false;
     }
     XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
-    if (!r.ok() || r.root->tag != QLatin1String("mguiproj")) {
+    if (!r.ok() || r.root->tag != QLatin1String("muiproj")) {
         if (error) *error = r.ok() ? QObject::tr("This isn't a Studio project file.")
                                    : QObject::tr("Line %1: %2").arg(r.errorLine).arg(r.error);
         return false;

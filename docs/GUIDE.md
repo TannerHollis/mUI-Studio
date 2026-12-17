@@ -1,6 +1,6 @@
 ﻿# mUI Studio user guide
 
-<img src="../resources/icon/mgui-studio.svg" width="96" alt="The mUI Studio icon">
+<img src="../resources/icon/mui-studio.svg" width="96" alt="The mUI Studio icon">
 
 mUI Studio is an editor for mUI screens. You place elements on a canvas that
 draws with the same library that runs on your device, write scripts, and export
@@ -35,13 +35,13 @@ MSVC 2022 64-bit. Studio also builds with Qt 6.5 or later.
    ```
 
    The build ends with the line `STUDIO_OK`.
-4. Start `out\studio\mgui-studio.exe`. The build copies the Qt DLLs next to it,
+4. Start `out\studio\mui-studio.exe`. The build copies the Qt DLLs next to it,
    so it starts with a double-click.
 
 To open the example from the command line:
 
 ```bat
-out\studio\mgui-studio.exe --project studio\examples\thermostat.mguiproj
+out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
 ```
 
 ## The window
@@ -68,7 +68,7 @@ A project holds your screens, your fonts and images, and a description of the
 hardware that they run on.
 
 1. Choose **File > New Project** (Ctrl+Shift+N), and pick a name and a folder.
-   Studio writes a `.mguiproj` file and an empty first screen, `main.xml`, next to
+   Studio writes a `.muiproj` file and an empty first screen, `main.xml`, next to
    it.
 2. In the **Project Properties** dialog that opens, go to the **Display** tab and
    set the width, the height, and the color format of your display. The canvas
@@ -81,14 +81,14 @@ To change these settings later, choose **Project > Project Properties**.
 
 You can also start with **File > New** (Ctrl+N), which is an untitled project. Design
 the first screen, and then choose **File > Save** (Ctrl+S). Studio asks for a name
-for the project, writes the `.mguiproj` file, and saves the screen next to it as
+for the project, writes the `.muiproj` file, and saves the screen next to it as
 `main.xml`.
 
 The **File > Open** dialog lists projects first. To work on a single screen, open
 its `.xml` file: choose "mUI documents" in the dialog, or drop the file on the
 window. When you save it, Studio offers to make a project around it. It saves the
 file as it is, and it doesn't change the file until you edit it. You can also
-pass a `.mguiproj` file (or an `.xml` file) as the argument when you start
+pass a `.muiproj` file (or an `.xml` file) as the argument when you start
 Studio, or drop either on the window.
 
 Studio remembers the last ten projects and screens that you opened or saved. A
@@ -466,9 +466,9 @@ Studio writes the `bundle` folder inside the output folder:
 | `bin/ui_table.bin`, `bin/ui_fonts.bin`, and so on | A split bundle, one file for each section. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
 | `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mg_rt_set_bundle()`. |
-| `bin/mgui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mg_init()`. Studio doesn't overwrite it. |
+| `bin/mui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mg_init()`. Studio doesn't overwrite it. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
-| `c/mgui_bundle.c`, `c/mgui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MGUI_FONTS_SECTION`. |
+| `c/mui_bundle.c`, `c/mui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MUI_FONTS_SECTION`. |
 
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.

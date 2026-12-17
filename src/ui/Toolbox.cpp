@@ -52,6 +52,6 @@ QMimeData *Toolbox::mimeData(const QList<QTreeWidgetItem *> &items) const
     const QString tag = items.first()->data(0, Qt::UserRole).toString();
     if (tag.isEmpty()) return nullptr;
     auto *m = new QMimeData;
-    m->setData("application/x-mgui-tag", tag.toUtf8());
+    m->setData("application/x-mui-tag", tag.toUtf8());
     return m;
 }

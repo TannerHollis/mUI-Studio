@@ -6,7 +6,7 @@
 
 extern "C" {
 #include "mg_sc.h"
-#include "mgui/mg_bundle.h"
+#include "mui/mg_bundle.h"
 }
 
 class BundleTest : public QObject {
@@ -30,7 +30,7 @@ class BundleTest : public QObject {
     {
         file("main.xml", "<screen><label text=\"Hi\"/></screen>");
         file("menu.xml", "<screen/>");
-        p.create(m_dir.filePath("t.mguiproj"), "T");
+        p.create(m_dir.filePath("t.muiproj"), "T");
         p.screens = QStringList{ "main.xml", "menu.xml" };
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08000000u, 65536, 4 },
                        { "qspi", MemoryRegion::Kind::External, 0, 65536, 4096 } };
@@ -88,8 +88,8 @@ private slots:
         QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_SCREEN, &screen, &size));
         QCOMPARE(QByteArray(reinterpret_cast<const char *>(screen.mem), int(size)), expected);
         // No memory is chosen, so the header gives no address.
-        QVERIFY(!read("build/bundle/bin/ui_bundle.h").contains("MGUI_UI_ADDR"));
-        QVERIFY(read("build/bundle/c/mgui_bundle.c").contains("MGUI_SCREENS_SECTION static const union"));
+        QVERIFY(!read("build/bundle/bin/ui_bundle.h").contains("MUI_UI_ADDR"));
+        QVERIFY(read("build/bundle/c/mui_bundle.c").contains("MUI_SCREENS_SECTION static const union"));
     }
 
     void theAddressFollowsTheMemory()
@@ -98,8 +98,8 @@ private slots:
         make(p);
         p.bundle.memory = "flash";
         QVERIFY(BundleBuilder::run(p).ok);
-        QVERIFY(read("build/bundle/bin/ui_bundle.h").contains("#define MGUI_UI_FILE MG_ASSET_MEM((const uint8_t *)0x08000000u)"));
-        QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/mgui_storage.c")));
+        QVERIFY(read("build/bundle/bin/ui_bundle.h").contains("#define MUI_UI_FILE MG_ASSET_MEM((const uint8_t *)0x08000000u)"));
+        QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/mui_storage.c")));
     }
 
     void aSplitBundleNeedsMemoriesAndKeepsTheStorageDriver()
@@ -120,9 +120,9 @@ private slots:
         QCOMPARE(r.blocks[1].memory, QString("qspi"));
         QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/ui.bin")));
         QVERIFY(read("build/bundle/bin/ui_bundle.c").contains("MG_ASSET_EXT(0x00000000u)"));
-        file("build/bundle/bin/mgui_storage.c", "mine");
+        file("build/bundle/bin/mui_storage.c", "mine");
         QVERIFY(BundleBuilder::run(p).ok);
-        QCOMPARE(read("build/bundle/bin/mgui_storage.c"), QByteArray("mine"));
+        QCOMPARE(read("build/bundle/bin/mui_storage.c"), QByteArray("mine"));
 
         // Back to one file: the split files go.
         p.bundle.split = false;

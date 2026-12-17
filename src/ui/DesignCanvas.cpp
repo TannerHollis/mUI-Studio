@@ -17,7 +17,7 @@
 #include "ui/Theme.h"
 
 namespace {
-const char *kMime = "application/x-mgui-tag";
+const char *kMime = "application/x-mui-tag";
 const int kZoomSteps[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
 }
 

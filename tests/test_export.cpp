@@ -34,7 +34,7 @@ private slots:
     {
         QString err;
         Project project;
-        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.muiproj"), &err), qPrintable(err));
         auto pixelAt = [&](bool none) {
             Document doc;
             if (!XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/main.xml"), &err)) return QRgb(0);
@@ -84,7 +84,7 @@ private slots:
         QFETCH(bool, twoMemories);
         Project project;
         QString err;
-        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.muiproj"), &err), qPrintable(err));
         QTemporaryDir out;
         project.outputDir = out.path();
         project.documentMemory = "qspi";
@@ -161,7 +161,7 @@ private:
             QVERIFY2(XmlIO::load(doc, base + "/" + screen, &err), qPrintable(err));
             doc.setDevice({ 320, 240, QString::fromLatin1(format) });
             Project project;
-            QVERIFY2(project.load(base + "/fixture.mguiproj", &err), qPrintable(err));
+            QVERIFY2(project.load(base + "/fixture.muiproj", &err), qPrintable(err));
             Renderer::instance().setProject(&project);
             Renderer::instance().render(doc);
             QVERIFY(Renderer::instance().waitForAssets(30000));
@@ -215,7 +215,7 @@ private:
         QString err;
         QVERIFY2(XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/") + QLatin1String(screen), &err), qPrintable(err));
         Project project;
-        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.mguiproj"), &err), qPrintable(err));
+        QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.muiproj"), &err), qPrintable(err));
         Renderer::instance().setProject(&project);
         Renderer::instance().render(doc);
         QVERIFY(Renderer::instance().waitForAssets(30000));

@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <tabview id="tabs" x="10" y="10" w="300" h="110" selected="1" onchange="tab_changed">
     <tab title="Home"><label x="8" y="8" text="Welcome"/></tab>
     <tab title="Settings">
@@ -22,4 +22,4 @@ func picked(who, ev) {
 
 func later() { last = ask.choice }
 ]]></script>
-</mgui>
+</mui>

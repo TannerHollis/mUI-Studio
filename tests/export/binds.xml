@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <slider id="sl" x="10" y="10" w="100" h="20" min="0" max="100" value="10"/>
   <label id="lab" x="10" y="40" w="80" h="16" text="x"/>
   <panel id="bar" x="10" y="60" w="10" h="10"/>
@@ -54,4 +54,4 @@ func h_add(who, event) { append("box", "<label id='tt' text='new'/>") }
 func h_rebind(who, event) { bind lab.text = sl.value * 3 }
 func h_many(who, event) { bind lab.text = sl.value + bar.w + hid.w + st.w }
 ]]></script>
-</mgui>
+</mui>

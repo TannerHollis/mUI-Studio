@@ -3,7 +3,7 @@
 #include <QSet>
 
 #include "core/Document.h"
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_schema.h"
 
 namespace StyleRules {
 

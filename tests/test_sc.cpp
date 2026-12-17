@@ -47,7 +47,7 @@ private slots:
     void anIdOfTheScreenIsAName()
     {
         const QList<ScriptCheck::TypedBlock> blocks{ { "void show() { status->text = \"Ready\"; }", 1, 1 } };
-        const QHash<int, QByteArray> screen{ { 1, "<mgui><label id=\"status\"/></mgui>" } };
+        const QHash<int, QByteArray> screen{ { 1, "<mui><label id=\"status\"/></mui>" } };
         QVERIFY(checkTyped(blocks, {}, screen).isEmpty());
         QVERIFY(!checkTyped(blocks).isEmpty());
         // The root script sees no element of a screen.
@@ -60,7 +60,7 @@ private slots:
         ScriptIntel::Scope scope;
         scope.elements.insert("level", "slider");
         scope.names = ScriptCheck::typedNames({ { text, 1, 1 } }, "board int adc_read(int channel);",
-                                              { { 1, "<mgui><slider id=\"level\"/></mgui>" } });
+                                              { { 1, "<mui><slider id=\"level\"/></mui>" } });
         auto offered = [&](const QString &typed, int at) {
             QStringList out;
             for (const auto &i : ScriptIntel::completeTyped(typed, at, scope)) out << i.label;

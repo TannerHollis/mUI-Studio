@@ -1,12 +1,12 @@
 // Exports a project as C code, from the command line.
 //
-//   studio_export_c <project.mguiproj>
+//   studio_export_c <project.muiproj>
 //
-//   studio_export_c --bundle|--split <project.mguiproj>
+//   studio_export_c --bundle|--split <project.muiproj>
 //
 // With --bundle it builds the screen bundle instead, and with --split as one file for each section, in the
 // project's first memory. It writes the C folder and prints the files, warnings and errors. It needs
-// mg_bake next to it, or in the MGUI_BAKE environment variable.
+// mg_bake next to it, or in the MUI_BAKE environment variable.
 #include <QCoreApplication>
 #include <QTextStream>
 
@@ -22,7 +22,7 @@ int main(int argc, char **argv)
     const bool split = args.removeAll(QStringLiteral("--split")) > 0;
     const bool bundle = args.removeAll(QStringLiteral("--bundle")) > 0 || split;
     if (args.isEmpty()) {
-        err << "usage: studio_export_c [--bundle|--split] <project.mguiproj>\n";
+        err << "usage: studio_export_c [--bundle|--split] <project.muiproj>\n";
         return 2;
     }
     Project project;

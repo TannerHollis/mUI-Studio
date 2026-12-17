@@ -22,7 +22,7 @@
 #include "render/Renderer.h"
 
 extern "C" {
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_schema.h"
 }
 
 class CoreTest : public QObject {
@@ -31,15 +31,15 @@ private slots:
     void roundTripKeepsEverything()
     {
         const QString xml =
-            "<?mgui-studio width=\"240\" height=\"160\" format=\"gray8\"?>\n"
-            "<mgui>\n"
+            "<?mui-studio width=\"240\" height=\"160\" format=\"gray8\"?>\n"
+            "<mui>\n"
             "  <!-- the header -->\n"
             "  <label id=\"title\" x=\"10\" y=\"8\" color=\"#336699\">Hello &amp; welcome</label>\n"
             "  <panel id=\"box\" x=\"0\" y=\"40\" w=\"50%\" h=\"80\" bg=\"#202020\">\n"
             "    <checkbox id=\"c\" text=\"Remember\" checked/>\n"
             "  </panel>\n"
             "  <script type=\"micropython\"><![CDATA[\nif 1 < 2: pass\n]]></script>\n"
-            "</mgui>\n";
+            "</mui>\n";
         XmlResult r = XmlIO::parse(xml);
         QVERIFY2(r.ok(), qPrintable(r.error));
         QCOMPARE(r.device.width, 240);
@@ -49,7 +49,7 @@ private slots:
 
     void readsTolerantSyntax()
     {
-        XmlResult r = XmlIO::parse("<mgui><button id='a' disabled>OK</button></mgui>");
+        XmlResult r = XmlIO::parse("<mui><button id='a' disabled>OK</button></mui>");
         QVERIFY(r.ok());
         const Node *b = r.root->children.at(0);
         QCOMPARE(b->attr("id"), QString("a"));
@@ -59,12 +59,12 @@ private slots:
 
     void reportsErrorsWithLines()
     {
-        XmlResult r = XmlIO::parse("<mgui>\n<label>\n</panel>\n</mgui>");
+        XmlResult r = XmlIO::parse("<mui>\n<label>\n</panel>\n</mui>");
         QVERIFY(!r.ok());
         QCOMPARE(r.errorLine, 3);
-        QVERIFY(!XmlIO::parse("<mgui>").ok());
+        QVERIFY(!XmlIO::parse("<mui>").ok());
         QVERIFY(!XmlIO::parse("").ok());
-        QVERIFY(!XmlIO::parse("<mgui/><mgui/>").ok());
+        QVERIFY(!XmlIO::parse("<mui/><mui/>").ok());
     }
 
     void undoRedoAndMerging()
@@ -153,7 +153,7 @@ private slots:
     {
         Document doc;
         QString error;
-        QVERIFY2(XmlIO::load(doc, QStringLiteral(MGUI_ROOT_DIR "/studio/tests/export/settings.xml"), &error), qPrintable(error));
+        QVERIFY2(XmlIO::load(doc, QStringLiteral(MUI_ROOT_DIR "/studio/tests/export/settings.xml"), &error), qPrintable(error));
         const RenderResult r = Renderer::instance().render(doc);
         QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
         // The canvas is not one flat color, and the image area has the stand-in's pixels.
@@ -519,7 +519,7 @@ private slots:
     {
         QTemporaryDir dir;
         Project p;
-        p.create(dir.filePath("p.mguiproj"), "p");
+        p.create(dir.filePath("p.muiproj"), "p");
         p.screens = { "a.xml", "b.xml" };
         p.edit("Add guides", [](Project &q) {
             q.guides["a.xml"] = { { true, 80 }, { false, 40 } };
@@ -527,7 +527,7 @@ private slots:
         QString error;
         QVERIFY(p.save(&error));
         Project q;
-        QVERIFY2(q.load(dir.filePath("p.mguiproj"), &error), qPrintable(error));
+        QVERIFY2(q.load(dir.filePath("p.muiproj"), &error), qPrintable(error));
         QCOMPARE(q.screens, QStringList({ "a.xml", "b.xml" }));
         QCOMPARE(q.guides.value("a.xml"), QList<ScreenGuide>({ { true, 80 }, { false, 40 } }));
         QVERIFY(!q.guides.contains("b.xml"));                   // a screen with none writes no <guide>
@@ -638,7 +638,7 @@ private slots:
     // What the panel offers for a tag is what the runtime draws: the table "What a tag draws" in docs/RUNTIME_TAGS.md, read as text.
     void theStyleAttributesAreTheOnesATagDraws()
     {
-        QFile f(QStringLiteral(MGUI_ROOT_DIR "/docs/RUNTIME_TAGS.md"));
+        QFile f(QStringLiteral(MUI_ROOT_DIR "/docs/RUNTIME_TAGS.md"));
         QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
         const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
         static const QStringList style = { "bg", "color", "radius", "border", "border-color", "shadow", "font" };
@@ -965,10 +965,10 @@ private slots:
         const Pic pics[] = { { "wide", 60, 20, QColor(255, 0, 0) }, { "tall", 20, 70, QColor(0, 255, 0) }, { "big", 96, 96, QColor(0, 0, 255) },
                              { "tiny", 5, 5, QColor(255, 255, 0) } };
         Project p;
-        p.create(dir.filePath("p.mguiproj"), "p");
+        p.create(dir.filePath("p.muiproj"), "p");
         p.display = { 320, 240, "argb8888", false };
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
-        QString xml = "<mgui>";
+        QString xml = "<mui>";
         int x = 5;
         for (const Pic &pic : pics) {
             solidPng(dir.filePath(QString(pic.name) + ".png"), pic.w, pic.h, pic.color);
@@ -980,7 +980,7 @@ private slots:
             xml += QString("<image id='%1' x='%2' y='10' src='%1'/>").arg(pic.name).arg(x);
             x += pic.w + 6;
         }
-        xml += "</mgui>";
+        xml += "</mui>";
         Document doc;
         doc.setDevice({ 320, 240, "argb8888" });
         XmlResult parsed = XmlIO::parse(xml);
@@ -1024,11 +1024,11 @@ private slots:
         w.setPermissions(QFile::permissions(slow) | QFile::ExeUser);
 #endif
         w.close();
-        qputenv("MGUI_BAKE", slow.toLocal8Bit());
+        qputenv("MUI_BAKE", slow.toLocal8Bit());
 
         solidPng(dir.filePath("pic.png"), 70, 30, QColor(200, 30, 90));
         Project p;
-        p.create(dir.filePath("p.mguiproj"), "p");
+        p.create(dir.filePath("p.muiproj"), "p");
         p.display = { 320, 240, "argb8888", false };
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
         Resource r;
@@ -1038,7 +1038,7 @@ private slots:
         p.resources << r;
         Document doc;
         doc.setDevice({ 320, 240, "argb8888" });
-        XmlResult parsed = XmlIO::parse("<mgui><image id='pic' x='5' y='5' src='pic'/></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><image id='pic' x='5' y='5' src='pic'/></mui>");
         doc.reset(parsed.root.release(), parsed.device);
         Node *img = doc.root()->children[0];
 
@@ -1075,7 +1075,7 @@ private slots:
         QVERIFY2(clock.elapsed() < 1500, qPrintable(QString("%1 ms").arg(clock.elapsed())));
         QCOMPARE(again.rects.value(img->uid).size(), QSize(70, 30));
 
-        qunsetenv("MGUI_BAKE");
+        qunsetenv("MUI_BAKE");
         renderer.setProject(nullptr);
         QStandardPaths::setTestModeEnabled(false);
     }
@@ -1084,13 +1084,13 @@ private slots:
     {
         QTemporaryDir dir;
         Project p;
-        p.create(dir.filePath("p.mguiproj"), "p");
+        p.create(dir.filePath("p.muiproj"), "p");
         p.display = { 320, 240, "argb8888", false };
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
         Resource f;
         f.name = "big_font";
         f.kind = Resource::Kind::Font;
-        f.source = QString(MGUI_ROOT_DIR) + "/resources/fonts/Ubuntu-Regular.ttf";
+        f.source = QString(MUI_ROOT_DIR) + "/resources/fonts/Ubuntu-Regular.ttf";
         f.memory = "flash";
         f.fontSize = 30;
         f.bpp = 8;
@@ -1223,12 +1223,12 @@ private slots:
     {
         Document doc;
         doc.setDevice({ 320, 240, "argb8888" });
-        XmlResult r = XmlIO::parse("<mgui>"
+        XmlResult r = XmlIO::parse("<mui>"
             "<column id='c' x='10' y='10' w='200' h='200' padding='6' gap='4'>"
             "<button id='a' x='99' y='99' w='80' h='20'>A</button>"
             "<button id='b' w='80' h='20'>B</button>"
             "<row id='r' w='200' h='30' gap='10'><button id='d' w='40' h='20'>D</button><button id='e' w='40' h='20' grow='1'>E</button></row>"
-            "</column></mgui>");
+            "</column></mui>");
         QVERIFY(r.ok());
         doc.reset(r.root.release(), r.device);
         const RenderResult out = Renderer::instance().render(doc);
@@ -1307,8 +1307,8 @@ private slots:
         QFETCH(QString, style);
         QFETCH(QString, attrs);
         const QString body = QString("<button id='b' x='10' y='10' w='120' h='40' %1>Go</button><label id='l' x='10' y='70' %1>Hi</label>").arg(attrs);
-        XmlResult withRules = XmlIO::parse("<mgui><style>" + style + "</style>" + body + "</mgui>");
-        XmlResult folded = XmlIO::parse("<mgui><style>" + style + "</style>" + body + "</mgui>");
+        XmlResult withRules = XmlIO::parse("<mui><style>" + style + "</style>" + body + "</mui>");
+        XmlResult folded = XmlIO::parse("<mui><style>" + style + "</style>" + body + "</mui>");
         QVERIFY(withRules.ok() && folded.ok());
         StyleRules::fold(folded.root.get());
         Document a, b;
@@ -1363,25 +1363,25 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(xml.toUtf8());
         };
-        write("home.xml", "<mgui><button id='go' x='0' y='0' w='10' h='10'/></mgui>");
-        write("menu.xml", "<mgui><label id='cap' x='0' y='0'>Hi</label></mgui>");
+        write("home.xml", "<mui><button id='go' x='0' y='0' w='10' h='10'/></mui>");
+        write("menu.xml", "<mui><label id='cap' x='0' y='0'>Hi</label></mui>");
         Project project;
-        project.create(dir.filePath("p.mguiproj"), "p");
+        project.create(dir.filePath("p.muiproj"), "p");
         project.screens = { "home.xml", "menu.xml" };
         QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
         QCOMPARE(ids.value("cap"), QString("menu"));
         QVERIFY(!ids.contains("go"));
         // An edit on disk shows at once (the answer is cached by the file's time and size).
         QTest::qWait(20);
-        write("menu.xml", "<mgui><label id='cap2' x='0' y='0'>Hi there</label></mgui>");
+        write("menu.xml", "<mui><label id='cap2' x='0' y='0'>Hi there</label></mui>");
         ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
         QVERIFY(ids.contains("cap2") && !ids.contains("cap"));
     }
 
     void foldingMakesATreeThatNeedsNoRules()
     {
-        XmlResult r = XmlIO::parse("<mgui><style>.hot { bg: red; radius: 8 } button { radius: 2 }</style>"
-                                   "<button id='a' class='hot'>A</button><button id='b' class='hot' radius='5'>B</button><label id='c'>C</label></mgui>");
+        XmlResult r = XmlIO::parse("<mui><style>.hot { bg: red; radius: 8 } button { radius: 2 }</style>"
+                                   "<button id='a' class='hot'>A</button><button id='b' class='hot' radius='5'>B</button><label id='c'>C</label></mui>");
         QVERIFY(r.ok());
         Node *root = r.root.get();
         StyleRules::fold(root);

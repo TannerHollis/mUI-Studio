@@ -15,7 +15,7 @@
 #include "core/XmlIO.h"
 
 extern "C" {
-#include "mgui/mg_bundle.h"
+#include "mui/mg_bundle.h"
 }
 
 namespace {
@@ -77,8 +77,8 @@ bool bake(const Project &project, const Resource &r, const QString &dir, QByteAr
 // One C array that starts on a multiple of 4 bytes, with a macro that says where it goes.
 QByteArray cArray(const QString &name, const uint8_t *data, uint32_t size)
 {
-    const QString macro = QStringLiteral("MGUI_%1_SECTION").arg(name.toUpper());
-    QString s = QStringLiteral("#ifndef %1\n#define %1\n#endif\n%1 static const union {\n    uint8_t bytes[%2];\n    uint32_t align;\n} mgui_%3 = { {")
+    const QString macro = QStringLiteral("MUI_%1_SECTION").arg(name.toUpper());
+    QString s = QStringLiteral("#ifndef %1\n#define %1\n#endif\n%1 static const union {\n    uint8_t bytes[%2];\n    uint32_t align;\n} mui_%3 = { {")
                     .arg(macro).arg(size).arg(name);
     for (uint32_t i = 0; i < size; ++i) {
         if (i % 16 == 0) s += QStringLiteral("\n   ");
@@ -97,9 +97,9 @@ QString assetAt(const Project &project, const QString &memory, quint32 address)
 
 const char *const kStorageStub = R"(/* The storage driver of your board, for the memories that the CPU can't read.
  * mUI Studio wrote this file once and doesn't change it again. Fill it in, and
- * call `mgui_storage_start()` after `mg_init()`, which clears the driver, and
+ * call `mui_storage_start()` after `mg_init()`, which clears the driver, and
  * before you open the bundle. */
-#include "mgui/mgui.h"
+#include "mui/mui.h"
 
 static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
 {
@@ -112,7 +112,7 @@ static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
     mg_storage_read_failed();
 }
 
-bool mgui_storage_start(void)
+bool mui_storage_start(void)
 {
     static const mg_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
     return mg_storage_init(&driver, 4096);
@@ -153,7 +153,7 @@ BundleReport run(const Project &project)
     for (const QString &screen : project.screens) {
         const QString name = QFileInfo(screen).completeBaseName(), part = macroPart(name);
         if (macros.contains(part)) {
-            rep.errors << QObject::tr("The screens “%1” and “%2” would both be MGUI_SCREEN_%3. Rename one of them.").arg(macros.value(part), screen, part);
+            rep.errors << QObject::tr("The screens “%1” and “%2” would both be MUI_SCREEN_%3. Rename one of them.").arg(macros.value(part), screen, part);
             continue;
         }
         macros.insert(part, screen);
@@ -288,10 +288,10 @@ BundleReport run(const Project &project)
     QString names;
     for (const QString &screen : project.screens) {
         const QString name = QFileInfo(screen).completeBaseName();
-        names += QStringLiteral("#define MGUI_SCREEN_%1 \"%2\"\n").arg(macroPart(name), name);
+        names += QStringLiteral("#define MUI_SCREEN_%1 \"%2\"\n").arg(macroPart(name), name);
     }
 
-    QString bin = from + QStringLiteral("#ifndef MGUI_UI_BUNDLE_H\n#define MGUI_UI_BUNDLE_H\n\n#include \"mgui/mg_bundle.h\"\n\n") + names + QLatin1Char('\n');
+    QString bin = from + QStringLiteral("#ifndef MUI_UI_BUNDLE_H\n#define MUI_UI_BUNDLE_H\n\n#include \"mui/mg_bundle.h\"\n\n") + names + QLatin1Char('\n');
     bool external = false;
     for (int i = 0; i < rep.blocks.size(); ++i) {
         const BundleBlock &b = rep.blocks[i];
@@ -300,17 +300,17 @@ BundleReport run(const Project &project)
         if (!b.memory.isEmpty()) {
             const MemoryRegion *m = project.memory(b.memory);
             external = external || m->kind == MemoryRegion::Kind::External;
-            bin += QStringLiteral("/* Program %1 at this address, in %2. */\n#define MGUI_%3_ADDR %4\n")
+            bin += QStringLiteral("/* Program %1 at this address, in %2. */\n#define MUI_%3_ADDR %4\n")
                        .arg(QFileInfo(b.file).fileName(), b.memory, N, hex32(b.address));
         }
-        bin += QStringLiteral("#define MGUI_%1_SIZE %2u\n").arg(N).arg(b.size);
+        bin += QStringLiteral("#define MUI_%1_SIZE %2u\n").arg(N).arg(b.size);
         if (!b.memory.isEmpty() && !set.split)
-            bin += QStringLiteral("\n/* mg_asset_t file = MGUI_UI_FILE; then mg_bundle_open(&ui, &file). */\n#define MGUI_UI_FILE %1\n")
+            bin += QStringLiteral("\n/* mg_asset_t file = MUI_UI_FILE; then mg_bundle_open(&ui, &file). */\n#define MUI_UI_FILE %1\n")
                        .arg(assetAt(project, b.memory, b.address));
     }
     if (set.split) {
-        bin += QStringLiteral("\n/* For mg_rt_set_bundle(). It is defined in ui_bundle.c. */\nextern const mg_bundle_t mgui_ui;\n");
-        QString c = from + QStringLiteral("#include \"ui_bundle.h\"\n\nconst mg_bundle_t mgui_ui = {\n");
+        bin += QStringLiteral("\n/* For mg_rt_set_bundle(). It is defined in ui_bundle.c. */\nextern const mg_bundle_t mui_ui;\n");
+        QString c = from + QStringLiteral("#include \"ui_bundle.h\"\n\nconst mg_bundle_t mui_ui = {\n");
         QString sections;
         for (int i = 0; i < MG_BUNDLE_SECTIONS; ++i) {
             QString at = QStringLiteral("MG_ASSET_EXT(0)");         // empty
@@ -324,23 +324,23 @@ BundleReport run(const Project &project)
         QFile::remove(out.filePath(QStringLiteral("bin/ui_bundle.c")));
     }
     write(QStringLiteral("bin/ui_bundle.h"), (bin + QStringLiteral("\n#endif\n")).toUtf8());
-    if (external && !QFileInfo::exists(out.filePath(QStringLiteral("bin/mgui_storage.c"))))
-        write(QStringLiteral("bin/mgui_storage.c"), kStorageStub);
+    if (external && !QFileInfo::exists(out.filePath(QStringLiteral("bin/mui_storage.c"))))
+        write(QStringLiteral("bin/mui_storage.c"), kStorageStub);
 
-    const QString header = from + QStringLiteral("#ifndef MGUI_BUNDLE_DATA_H\n#define MGUI_BUNDLE_DATA_H\n\n#include \"mgui/mg_bundle.h\"\n\n") + names +
-                           QStringLiteral("\n/* For mg_rt_set_bundle(). */\nextern const mg_bundle_t mgui_ui;\n\n#endif\n");
-    write(QStringLiteral("c/mgui_bundle.h"), header.toUtf8());
-    QByteArray c = (from + QStringLiteral("/* To place an array, define its MGUI_..._SECTION macro when you compile this file. */\n"
-                                          "#include \"mgui_bundle.h\"\n\n")).toUtf8();
+    const QString header = from + QStringLiteral("#ifndef MUI_BUNDLE_DATA_H\n#define MUI_BUNDLE_DATA_H\n\n#include \"mui/mg_bundle.h\"\n\n") + names +
+                           QStringLiteral("\n/* For mg_rt_set_bundle(). */\nextern const mg_bundle_t mui_ui;\n\n#endif\n");
+    write(QStringLiteral("c/mui_bundle.h"), header.toUtf8());
+    QByteArray c = (from + QStringLiteral("/* To place an array, define its MUI_..._SECTION macro when you compile this file. */\n"
+                                          "#include \"mui_bundle.h\"\n\n")).toUtf8();
     c += cArray(QStringLiteral("table"), image.table, image.table_size);
     QString sections;
     for (int i = 0; i < MG_BUNDLE_SECTIONS; ++i) {
         if (image.section_size[i]) c += cArray(QString::fromLatin1(kSection[i]), image.section[i], image.section_size[i]);
-        sections += image.section_size[i] ? QStringLiteral("        MG_ASSET_MEM(mgui_%1.bytes),\n").arg(kSection[i])
+        sections += image.section_size[i] ? QStringLiteral("        MG_ASSET_MEM(mui_%1.bytes),\n").arg(kSection[i])
                                           : QStringLiteral("        MG_ASSET_EXT(0),\n");
     }
-    c += QStringLiteral("const mg_bundle_t mgui_ui = {\n    MG_ASSET_MEM(mgui_table.bytes),\n    {\n%1    },\n};\n").arg(sections).toUtf8();
-    write(QStringLiteral("c/mgui_bundle.c"), c);
+    c += QStringLiteral("const mg_bundle_t mui_ui = {\n    MG_ASSET_MEM(mui_table.bytes),\n    {\n%1    },\n};\n").arg(sections).toUtf8();
+    write(QStringLiteral("c/mui_bundle.c"), c);
     for (const char *old : { "board_api.h", "board_api.c" }) QFile::remove(out.filePath(QLatin1String(old)));
     if (!apiSource.isEmpty()) {
         write(QStringLiteral("board_api.h"), apiHeader);

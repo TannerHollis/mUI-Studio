@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <QRegularExpression>
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_schema.h"
 
 namespace {
 
@@ -289,7 +289,7 @@ QStringList drawnStyle(const QString &tag)
 {
     // The table "What a tag draws" in docs/RUNTIME_TAGS.md. A test reads that table and compares.
     static const QHash<QString, QStringList> table = {
-        { "mgui", {} }, { "row", {} }, { "column", {} }, { "grid", {} }, { "separator", {} }, { "image", {} },
+        { "mui", {} }, { "row", {} }, { "column", {} }, { "grid", {} }, { "separator", {} }, { "image", {} },
         { "panel", { "bg", "radius", "border", "border-color", "shadow" } },
         { "tab", { "bg", "radius", "border", "border-color", "shadow" } },
         { "dialog", { "radius", "border", "border-color", "shadow" } },

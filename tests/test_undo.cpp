@@ -12,8 +12,8 @@ private slots:
     void historySurvivesATabSwitch()
     {
         Document a, b;
-        a.reset(new Node("mgui"), DeviceSettings());
-        b.reset(new Node("mgui"), DeviceSettings());
+        a.reset(new Node("mui"), DeviceSettings());
+        b.reset(new Node("mui"), DeviceSettings());
         a.markSaved();
         b.markSaved();
         QUndoGroup group;
@@ -52,8 +52,8 @@ private slots:
     {
         Project project;
         Document a, b;
-        a.reset(new Node("mgui"), DeviceSettings());
-        b.reset(new Node("mgui"), DeviceSettings());
+        a.reset(new Node("mui"), DeviceSettings());
+        b.reset(new Node("mui"), DeviceSettings());
         Session session(&a, &project);
         int changed = 0;
         connect(&session, &Session::changed, [&] { ++changed; });

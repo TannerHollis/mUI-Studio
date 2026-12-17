@@ -38,7 +38,7 @@ public:
     // The undo stacks go before the actions do. Stop their last signals from reaching a window that is half gone.
     ~MainWindow() override { m_undoGroup.disconnect(this); m_session.disconnect(this); m_project.disconnect(this); }
     // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
-    // Opens a project (`.mguiproj`) or a single screen (`.xml`), whichever the path is.
+    // Opens a project (`.muiproj`) or a single screen (`.xml`), whichever the path is.
     bool openFile(const QString &path);
     // The filters of the Open dialog: projects first, which is the default, then screens, then every file.
     static QString openFilter();
@@ -52,12 +52,12 @@ public:
     void clearRecent();
     // Opens a project from the list. If the file is gone, says so, takes it off the list, and returns false.
     bool openRecent(const QString &path);
-    // `path` with `.mguiproj` on the end unless it has it.
+    // `path` with `.muiproj` on the end unless it has it.
     static QString withProjectSuffix(const QString &path);
     // Makes the shown screen, which isn't in a project, the first screen of a new project in `projectPath`. A screen with a file
     // keeps it, and a new one is saved next to the project as `main.xml`. Returns false, and says why, if it can't.
     bool wrapInProject(const QString &projectPath);
-    // Opens a `.mguiproj` file, and its screens. Returns false and tells the user if it can't read it.
+    // Opens a `.muiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
     void selectElement(const QString &id);

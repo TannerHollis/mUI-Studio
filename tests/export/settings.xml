@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <label id="status" x="10" y="10" w="200" h="20" text="Ready"/>
   <slider id="level" x="10" y="40" w="200" h="16" min="0" max="100" value="30" onchange="level_changed"/>
   <image id="pic" x="230" y="10" src="logo" opacity="50%"/>
@@ -26,4 +26,4 @@ func blink() {
 every(500, "blink")
 status.animate("x", 60, 300)
 ]]></script>
-</mgui>
+</mui>

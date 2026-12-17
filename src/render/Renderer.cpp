@@ -19,7 +19,7 @@
 #include "render/Quantizer.h"
 
 extern "C" {
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 extern const uint8_t studio_font[];
 }
 
@@ -83,7 +83,7 @@ const void *resolve(char kind, const char *name, void *)
 }
 
 const mg_rt_tag_t *const g_tags[] = {
-    &mg_rt_tag_mgui,    &mg_rt_tag_panel,    &mg_rt_tag_label,    &mg_rt_tag_button,
+    &mg_rt_tag_mui,    &mg_rt_tag_panel,    &mg_rt_tag_label,    &mg_rt_tag_button,
     &mg_rt_tag_checkbox, &mg_rt_tag_toggle,  &mg_rt_tag_slider,   &mg_rt_tag_progress,
     &mg_rt_tag_separator, &mg_rt_tag_textfield, &mg_rt_tag_image, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
     &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,

@@ -89,7 +89,7 @@
 
 namespace {
 
-const char kScreen[] = "<?mgui-studio width=\"320\" height=\"240\" format=\"rgb565\"?>\n<mgui>\n  <label id=\"x\" x=\"0\" y=\"0\" text=\"hi\"/>\n</mgui>\n";
+const char kScreen[] = "<?mui-studio width=\"320\" height=\"240\" format=\"rgb565\"?>\n<mui>\n  <label id=\"x\" x=\"0\" y=\"0\" text=\"hi\"/>\n</mui>\n";
 
 int elements(const Node *n)
 {
@@ -105,7 +105,7 @@ class WindowTest : public QObject {
 private slots:
     void initTestCase()
     {
-        QApplication::setOrganizationName("mgui-studio-test");
+        QApplication::setOrganizationName("mui-studio-test");
         QApplication::setApplicationName("window-test");
         connect(&m_poll, &QTimer::timeout, this, [this] { pollDialogs(); });
         m_poll.start(5);
@@ -120,7 +120,7 @@ private slots:
             f.write(kScreen);
         }
         Project p;
-        p.create(m_dir->filePath("demo.mguiproj"), "demo");
+        p.create(m_dir->filePath("demo.muiproj"), "demo");
         p.screens = { "a.xml", "b.xml", "c.xml" };
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -138,7 +138,7 @@ private slots:
     {
         MainWindow w;
         w.show();
-        QVERIFY(w.openProjectFile(m_dir->filePath("demo.mguiproj")));
+        QVERIFY(w.openProjectFile(m_dir->filePath("demo.muiproj")));
         QCOMPARE(w.m_tabs->count(), 1);
         QVERIFY2(w.m_doc->path().endsWith("a.xml"), qPrintable(w.m_doc->path()));
         QCOMPARE(w.m_tabs->tabData(0).toString(), QString("a.xml"));
@@ -172,18 +172,18 @@ private slots:
     // Opening a project with a name that the exporter refuses says so in Build Output, and the project still opens.
     void openingAProjectWithABadNameReportsIt()
     {
-        QFile f(m_dir->filePath("bad.mguiproj"));
+        QFile f(m_dir->filePath("bad.muiproj"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<mguiproj name=\"Bad\" output=\"build\">\n"
+        f.write("<muiproj name=\"Bad\" output=\"build\">\n"
                 "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
                 "  <memory name=\"qspi\" kind=\"external\" base=\"0x90000000\" size=\"1048576\" align=\"16\"/>\n"
                 "  <screen src=\"a.xml\"/>\n"
                 "  <resource name=\"my-font\" kind=\"font\" src=\"font.ttf\" memory=\"qspi\" size=\"12\" bpp=\"4\"/>\n"
-                "</mguiproj>\n");
+                "</muiproj>\n");
         f.close();
         MainWindow w;
         w.show();
-        QVERIFY(w.openProjectFile(m_dir->filePath("bad.mguiproj")));
+        QVERIFY(w.openProjectFile(m_dir->filePath("bad.muiproj")));
         QVERIFY(!w.m_buildDock->isHidden());
         QVERIFY(w.statusBar()->currentMessage().contains("problem"));
         QCOMPARE(w.m_tabs->count(), 1);
@@ -383,7 +383,7 @@ private slots:
             const QPoint p = widgetPoint(x, y);
             QVERIFY2(p.x() >= 0, "the point isn't on the canvas");
             QMimeData mime;
-            mime.setData("application/x-mgui-tag", tag);
+            mime.setData("application/x-mui-tag", tag);
             QDropEvent ev(QPointF(p), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
             m_win->m_canvas->dropEvent(&ev);
             m_win->m_canvas->renderNow();
@@ -657,7 +657,7 @@ private slots:
 
     {
         Project p;
-        const QString path = m_dir->filePath("shared.mguiproj");
+        const QString path = m_dir->filePath("shared.muiproj");
         p.create(path, "shared");
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -695,7 +695,7 @@ private slots:
         old.write("int mine = 1;\n");
         old.close();
         Project p;
-        p.create(dir.filePath("own.mguiproj"), "own");
+        p.create(dir.filePath("own.muiproj"), "own");
         SharedScriptDialog dialog(&p);
         dialog.globalEdit()->setPlainText("int other = 2;\n");
         answer({ QMessageBox::No });
@@ -900,7 +900,7 @@ private slots:
         w.setPermissions(QFile::permissions(slow) | QFile::ExeUser);
 #endif
         w.close();
-        qputenv("MGUI_BAKE", slow.toLocal8Bit());
+        qputenv("MUI_BAKE", slow.toLocal8Bit());
 
         QImage pic(40, 20, QImage::Format_ARGB32);
         pic.fill(QColor(30, 120, 200));
@@ -913,8 +913,8 @@ private slots:
         p.resources = { good, gone };
         Renderer::instance().forgetAssets();
 
-        XmlResult parsed = XmlIO::parse("<mgui><image id='a' x='5' y='5' src='good'/><image id='b' x='80' y='5' src='gone'/>"
-                                        "<image id='c' x='160' y='5' src='nope'/><label id='d' x='5' y='100' text='x'/></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><image id='a' x='5' y='5' src='good'/><image id='b' x='80' y='5' src='gone'/>"
+                                        "<image id='c' x='160' y='5' src='nope'/><label id='d' x='5' y='100' text='x'/></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         DesignCanvas *canvas = m_win->m_canvas;
@@ -960,7 +960,7 @@ private slots:
         QVERIFY2(b && b->failed && b->mark == "!", "the missing file has no failed badge");
         QVERIFY2(b->tip.contains("gone"), qPrintable(b->tip));
         QVERIFY(badgeFor("c"));
-        qunsetenv("MGUI_BAKE");
+        qunsetenv("MUI_BAKE");
         Renderer::instance().forgetAssets();
     }
 
@@ -1042,10 +1042,10 @@ private slots:
 
     void loadLayoutScreen()
     {
-        XmlResult parsed = XmlIO::parse("<mgui>"
+        XmlResult parsed = XmlIO::parse("<mui>"
             "<row id='row' x='10' y='10' w='300' h='40' gap='10'>"
             "<button id='a' w='60' h='30'>A</button><button id='b' w='60' h='30'>B</button><button id='c' w='60' h='30'>C</button></row>"
-            "<panel id='free' x='10' y='100' w='200' h='100'><button id='f' x='20' y='20' w='60' h='30'>F</button></panel></mgui>");
+            "<panel id='free' x='10' y='100' w='200' h='100'><button id='f' x='20' y='20' w='60' h='30'>F</button></panel></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         m_win->m_canvas->renderNow();
@@ -1104,11 +1104,11 @@ private slots:
 
     void loadThreeFreeElements()
     {
-        XmlResult parsed = XmlIO::parse("<mgui>"
+        XmlResult parsed = XmlIO::parse("<mui>"
             "<button id='a' x='10' y='10' w='60' h='30'>A</button>"
             "<button id='b' x='100' y='10' w='60' h='30'>B</button>"
             "<label id='c' x='10' y='100' w='80' h='20'>C</label>"
-            "<row id='row' x='150' y='100' w='150' h='40'><button id='r1' w='40' h='30'>1</button><button id='r2' w='40' h='30'>2</button></row></mgui>");
+            "<row id='row' x='150' y='100' w='150' h='40'><button id='r1' w='40' h='30'>1</button><button id='r2' w='40' h='30'>2</button></row></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         m_win->m_session.select(nullptr);
@@ -1248,7 +1248,7 @@ private slots:
             if (!all.contains(other) && !other->shortcut().isEmpty()) QVERIFY2(!keys.contains(other->shortcut()), qPrintable(other->text()));
     }
 
-    // Cut, copy, duplicate, and paste work on the whole selection. A set goes to the clipboard in an `mgui` element, which is a
+    // Cut, copy, duplicate, and paste work on the whole selection. A set goes to the clipboard in an `mui` element, which is a
     // document that the runtime reads. Each paste goes 8 pixels further than the one before, until the next copy.
     void theClipboardCommandsTakeTheWholeSelection()
     {
@@ -1261,7 +1261,7 @@ private slots:
         const QString text = QApplication::clipboard()->text();
         XmlResult parsed = XmlIO::parse(text);
         QVERIFY(parsed.ok());
-        QCOMPARE(parsed.root->tag, QString("mgui"));
+        QCOMPARE(parsed.root->tag, QString("mui"));
         QCOMPARE(int(parsed.root->children.size()), 2);
         QCOMPARE(parsed.root->children[0]->attr("id"), QString("a"));
         // The text is a screen that the runtime reads, with both elements on it.
@@ -1327,8 +1327,8 @@ private slots:
     // differ, and an edit sets all of them as one undo step.
     void aSetOfElementsIsEditedTogether()
     {
-        loadForProperties("<mgui><button id='a' x='10' radius='4' bg='#112233'>A</button><button id='b' x='20' radius='4'>B</button>"
-                          "<label id='l' x='30'>L</label></mgui>");
+        loadForProperties("<mui><button id='a' x='10' radius='4' bg='#112233'>A</button><button id='b' x='20' radius='4'>B</button>"
+                          "<label id='l' x='30'>L</label></mui>");
         auto &s = m_win->m_session;
         s.setSelection({ byId("a"), byId("b") });
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
@@ -1429,7 +1429,7 @@ private slots:
         QCOMPARE(m_win->m_doc->undo()->index(), steps);
         // Elements of different containers.
         s.setSelection({ byId("a"), byId("r1") });
-        loadForProperties("<mgui><panel id='p' x='0' y='0' w='100' h='100'><button id='in' x='5' y='5'>I</button></panel><button id='out' x='120' y='5'>O</button></mgui>");
+        loadForProperties("<mui><panel id='p' x='0' y='0' w='100' h='100'><button id='in' x='5' y='5'>I</button></panel><button id='out' x='120' y='5'>O</button></mui>");
         s.setSelection({ byId("in"), byId("out") });
         QVERIFY(!m_win->canGroup(&why));
         QVERIFY(why.contains("same container"));
@@ -1439,8 +1439,8 @@ private slots:
     // is 50 of 120: 41%, which is 49, so the child can move by a pixel, and the status bar says so. Where it fits exactly, nothing moves.
     void aPercentChildStaysAPercentInAGroup()
     {
-        loadForProperties("<mgui><panel id='p' x='0' y='0' w='200' h='100'>"
-                          "<button id='a' x='50%' y='10' w='40' h='20'>A</button><button id='b' x='150' y='10' w='40' h='20'>B</button></panel></mgui>");
+        loadForProperties("<mui><panel id='p' x='0' y='0' w='200' h='100'>"
+                          "<button id='a' x='50%' y='10' w='40' h='20'>A</button><button id='b' x='150' y='10' w='40' h='20'>B</button></panel></mui>");
         auto &s = m_win->m_session;
         m_win->m_canvas->renderNow();
         const QRect a = m_win->m_canvas->rectOf(byId("a"));
@@ -1512,10 +1512,10 @@ private slots:
     {
         QTemporaryDir dir;
         Project p;
-        p.create(dir.filePath("g.mguiproj"), "g");
+        p.create(dir.filePath("g.muiproj"), "g");
         QFile f(p.resolve("main.xml"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<mgui><panel id='group1' x='0' y='0' w='100' h='50' bg='none'><button id='b'>B</button></panel></mgui>");
+        f.write("<mui><panel id='group1' x='0' y='0' w='100' h='50' bg='none'><button id='b'>B</button></panel></mui>");
         f.close();
         p.screens << "main.xml";
         QString err;
@@ -1538,7 +1538,7 @@ private slots:
     // A row whose values differ is blank and says "(mixed)", so that the box can't be read as one value. Typing a value sets all.
     void aMixedRowIsBlankAndTypingSetsAll()
     {
-        loadForProperties("<mgui><button id='a' x='10' bg='#112233' checked='true'>A</button><button id='b' x='20'>B</button></mgui>");
+        loadForProperties("<mui><button id='a' x='10' bg='#112233' checked='true'>A</button><button id='b' x='20'>B</button></mui>");
         auto &s = m_win->m_session;
         s.setSelection({ byId("a"), byId("b") });
         auto *left = qobject_cast<QLineEdit *>(propertyEditor("Left  (mixed)"));
@@ -1600,7 +1600,7 @@ private slots:
     // The line "Also set in the file" removes what it lists, and Ctrl+Backspace in an editor resets its value. Each is one undo step.
     void hiddenValuesCanBeRemovedAndAValueCanBeResetByKey()
     {
-        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff'>L</label></mgui>");
+        loadForProperties("<mui><label id='l' bg='#112233' radius='4' color='#ffffff'>L</label></mui>");
         auto &s = m_win->m_session;
         s.select(byId("l"));
         auto *grid = m_win->findChild<PropertyGrid *>();
@@ -1629,7 +1629,7 @@ private slots:
     // distance, nothing changes and the status bar says so.
     void aPercentPositionStaysAPercent()
     {
-        loadForProperties("<mgui><panel id='p' x='0' y='0' w='200' h='100'><button id='b' x='50%' y='10' w='40' h='20'>B</button></panel></mgui>");
+        loadForProperties("<mui><panel id='p' x='0' y='0' w='200' h='100'><button id='b' x='50%' y='10' w='40' h='20'>B</button></panel></mui>");
         auto &s = m_win->m_session;
         m_win->m_canvas->renderNow();
         s.select(byId("b"));
@@ -1705,8 +1705,8 @@ private slots:
 
     void theParentToolsWriteNumbersAsOneUndoStep()
     {
-        loadForProperties("<mgui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"
-                          "<button id='c' x='50' y='60' w='30' h='20'>C</button></panel></mgui>");
+        loadForProperties("<mui><panel id='p' x='20' y='10' w='200' h='100'><button id='b' x='3' y='4' w='40' h='20'>B</button>"
+                          "<button id='c' x='50' y='60' w='30' h='20'>C</button></panel></mui>");
         auto &s = m_win->m_session;
         m_win->m_canvas->renderNow();
         s.setSelection({ byId("b"), byId("c") });
@@ -1755,7 +1755,7 @@ private slots:
 
     void stepAndRepeatMakesCopiesStepByStep()
     {
-        loadForProperties("<mgui><button id='b1' x='10' y='20' w='30' h='10'>B</button><label id='l' x='0' y='0'>L</label></mgui>");
+        loadForProperties("<mui><button id='b1' x='10' y='20' w='30' h='10'>B</button><label id='l' x='0' y='0'>L</label></mui>");
         auto &s = m_win->m_session;
         s.select(byId("b1"));
         const int steps = m_win->m_doc->undo()->index();
@@ -1924,7 +1924,7 @@ private slots:
 
     void theGridSnapsWhileItShowsAndNotWhenItDoesNot()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><button id='a' x='10' y='10' w='60' h='30'>A</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><button id='a' x='10' y='10' w='60' h='30'>A</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         DesignCanvas *cv = m_win->m_canvas;
@@ -2013,11 +2013,11 @@ private slots:
     {
         QTemporaryDir dir;
         const QString shot = dir.filePath("s.xml");
-        XmlResult parsed = XmlIO::parse("<mgui><button id='a' x='10' y='100' w='60' h='30'>A</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><button id='a' x='10' y='100' w='60' h='30'>A</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         QVERIFY(XmlIO::save(*m_win->m_doc, shot, nullptr));
-        m_win->m_project.create(dir.filePath("p.mguiproj"), "p");
+        m_win->m_project.create(dir.filePath("p.muiproj"), "p");
         m_win->m_project.screens = { "s.xml" };
         m_win->m_doc->setPath(shot);
         DesignCanvas *cv = m_win->m_canvas;
@@ -2041,10 +2041,10 @@ private slots:
         m_win->m_project.close();
     }
 
-    QStringList order(const QString &id = "mgui")
+    QStringList order(const QString &id = "mui")
     {
         QStringList out;
-        Node *parent = id == "mgui" ? m_win->m_doc->root() : byId(id);
+        Node *parent = id == "mui" ? m_win->m_doc->root() : byId(id);
         for (Node *n : parent->children)
             if (n->isElement()) out << n->attr("id");
         return out;
@@ -2052,7 +2052,7 @@ private slots:
 
     void forwardAndBackwardMoveOnePlaceAndKeepSelectionsTogether()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         auto &s = m_win->m_session;
@@ -2083,7 +2083,7 @@ private slots:
 
     void bringToFrontAndSendToBackKeepTheOrderOfSeveral()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button><button id='d'>D</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         m_win->m_session.setSelection({ byId("b"), byId("a") });
@@ -2123,10 +2123,10 @@ private slots:
 
     void arrowsMoveAChildOfARowAlongItAndAChildOfAGridByCell()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button></row>"
+        XmlResult parsed = XmlIO::parse("<mui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button><button id='c'>C</button></row>"
                                         "<column id='col' x='0' y='60' w='80' h='100'><label id='p'>P</label><label id='q'>Q</label></column>"
                                         "<grid id='grd' x='100' y='60' w='200' h='100' rows='40,40' cols='1fr,1fr,1fr'>"
-                                        "<button id='g' row='0' col='0'>G</button></grid></mgui>");
+                                        "<button id='g' row='0' col='0'>G</button></grid></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         DesignCanvas *cv = m_win->m_canvas;
@@ -2186,10 +2186,10 @@ private slots:
 
     void alignAndDistributeOnLayoutChildrenWriteTheContainer()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button></row>"
+        XmlResult parsed = XmlIO::parse("<mui><row id='row' x='0' y='0' w='300' h='40'><button id='a'>A</button><button id='b'>B</button></row>"
                                         "<column id='col' x='0' y='60' w='80' h='100'><label id='p'>P</label></column>"
                                         "<grid id='grd' x='100' y='60' w='200' h='100' rows='40,40' cols='1fr,1fr'>"
-                                        "<button id='g' row='0' col='0'>G</button><button id='h' row='1' col='1' cell='bottom'>H</button><button id='k'>K</button></grid></mgui>");
+                                        "<button id='g' row='0' col='0'>G</button><button id='h' row='1' col='1' cell='bottom'>H</button><button id='k'>K</button></grid></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         auto &s = m_win->m_session;
@@ -2246,8 +2246,8 @@ private slots:
 
     void aDropIntoAColumnGoesWhereThePointerIs()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><column id='col' x='10' y='10' w='200' h='200' gap='4'>"
-            "<button id='a' w='80' h='30'>A</button><button id='b' w='80' h='30'>B</button></column></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><column id='col' x='10' y='10' w='200' h='200' gap='4'>"
+            "<button id='a' w='80' h='30'>A</button><button id='b' w='80' h='30'>B</button></column></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         DesignCanvas *cv = m_win->m_canvas;
@@ -2296,7 +2296,7 @@ private slots:
 
     void styleRulesAreEditedAndDrawnByTheCanvas()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><button id='b' x='20' y='20' w='100' h='40' class='hot'>Go</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><button id='b' x='20' y='20' w='100' h='40' class='hot'>Go</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         DesignCanvas *cv = m_win->m_canvas;
@@ -2338,8 +2338,8 @@ private slots:
 
     void theClassPropertyCompletesTheNamesOfTheScreensRules()
     {
-        XmlResult parsed = XmlIO::parse("<mgui><style>.hot { bg: red } .cold, .calm { bg: blue } button { radius: 2 }</style>"
-                                        "<button id='b' x='5' y='5' w='60' h='30'>Go</button></mgui>");
+        XmlResult parsed = XmlIO::parse("<mui><style>.hot { bg: red } .cold, .calm { bg: blue } button { radius: 2 }</style>"
+                                        "<button id='b' x='5' y='5' w='60' h='30'>Go</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
         m_win->m_session.select(byId("b"));
@@ -2394,13 +2394,13 @@ private slots:
     {
         const QStringList filters = MainWindow::openFilter().split(";;");
         QCOMPARE(filters.size(), 3);
-        QVERIFY(filters[0].contains("*.mguiproj"));                 // the first filter is the one that the dialog starts with
+        QVERIFY(filters[0].contains("*.muiproj"));                 // the first filter is the one that the dialog starts with
         QVERIFY(filters[1].contains("*.xml"));
         QVERIFY(filters[2].contains("All files"));
-        QCOMPARE(MainWindow::withProjectSuffix("demo"), QString("demo.mguiproj"));
-        QCOMPARE(MainWindow::withProjectSuffix("demo.mguiproj"), QString("demo.mguiproj"));
-        QCOMPARE(MainWindow::withProjectSuffix("DEMO.MGUIPROJ"), QString("DEMO.MGUIPROJ"));
-        QCOMPARE(MainWindow::withProjectSuffix("demo.xml"), QString("demo.xml.mguiproj"));      // a screen's name isn't a project's
+        QCOMPARE(MainWindow::withProjectSuffix("demo"), QString("demo.muiproj"));
+        QCOMPARE(MainWindow::withProjectSuffix("demo.muiproj"), QString("demo.muiproj"));
+        QCOMPARE(MainWindow::withProjectSuffix("DEMO.MUIPROJ"), QString("DEMO.MUIPROJ"));
+        QCOMPARE(MainWindow::withProjectSuffix("demo.xml"), QString("demo.xml.muiproj"));      // a screen's name isn't a project's
     }
 
     // New is an untitled project: no project yet, and the one that was open is closed. Save then makes the project.
@@ -2411,7 +2411,7 @@ private slots:
         QVERIFY(!m_win->m_project.isOpen());
         QVERIFY(m_win->m_doc->path().isEmpty());
         QTemporaryDir dir;
-        const QString proj = dir.filePath("fresh.mguiproj");
+        const QString proj = dir.filePath("fresh.muiproj");
         // Some work first: an edit, so that the screen has a history, and a guide, which belongs to the screen.
         Node *e = Edit::add(m_win->m_doc, m_win->m_doc->root(), "button", QPoint(10, 10));
         QVERIFY(e);
@@ -2446,7 +2446,7 @@ private slots:
     {
         QTemporaryDir dir;
         const QString xml = dir.filePath("lone.xml");
-        const QByteArray original = "<?mgui-studio width=\"200\" height=\"100\" format=\"argb8888\"?>\n<mgui>   <button id='z'  x='3' y='4' w='50' h='20'>Z</button>\n</mgui>\n";
+        const QByteArray original = "<?mui-studio width=\"200\" height=\"100\" format=\"argb8888\"?>\n<mui>   <button id='z'  x='3' y='4' w='50' h='20'>Z</button>\n</mui>\n";
         {
             QFile f(xml);
             QVERIFY(f.open(QIODevice::WriteOnly));
@@ -2455,7 +2455,7 @@ private slots:
         m_win->newDocument();
         QVERIFY(m_win->openFile(xml));
         QVERIFY(!m_win->m_project.isOpen());
-        QVERIFY(m_win->wrapInProject(dir.filePath("lone.mguiproj")));
+        QVERIFY(m_win->wrapInProject(dir.filePath("lone.muiproj")));
         QFile f(xml);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), original);                            // byte for byte: nothing wrote it
@@ -2468,7 +2468,7 @@ private slots:
     // goto is a list of the screens of the project (their names), with (none), and a name that isn't a screen stays, marked.
     void goToScreenIsAListOfTheProjectsScreens()
     {
-        loadForProperties("<mgui><button id='a' goto='b'>A</button><button id='b' goto='nowhere'>B</button><button id='c'>C</button></mgui>");
+        loadForProperties("<mui><button id='a' goto='b'>A</button><button id='b' goto='nowhere'>B</button><button id='c'>C</button></mui>");
         auto items = [](QComboBox *c) { QStringList l; for (int k = 0; k < c->count(); ++k) l << c->itemText(k); return l; };
         m_win->m_session.select(byId("a"));
         auto *c = qobject_cast<QComboBox *>(propertyEditor("Go to screen"));
@@ -2495,7 +2495,7 @@ private slots:
     // A value that the file doesn't set is dimmed, a value that the runtime limits is marked, and a container says what its children get.
     void theGridMarksDimmedLimitedAndInheritedValues()
     {
-        loadForProperties("<mgui><panel id='p' radius='300' w='-5' opacity='120'><button id='b'>B</button></panel></mgui>");
+        loadForProperties("<mui><panel id='p' radius='300' w='-5' opacity='120'><button id='b'>B</button></panel></mui>");
         m_win->m_session.select(byId("p"));
         auto labelItem = [this](const QString &label) {
             QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
@@ -2529,7 +2529,7 @@ private slots:
     // last good value.
     void theTracksOfAGridAreAListEditor()
     {
-        loadForProperties("<mgui><grid id='g' rows='28,1fr' cols='100'><label id='x' row='0' col='0'/></grid></mgui>");
+        loadForProperties("<mui><grid id='g' rows='28,1fr' cols='100'><label id='x' row='0' col='0'/></grid></mui>");
         m_win->m_session.select(byId("g"));
         auto *e = qobject_cast<ListEditor *>(propertyEditor("Row heights"));
         QVERIFY(e);
@@ -2567,7 +2567,7 @@ private slots:
     // The buttons of a dialog are a list of names, up to six, with no comma in a name.
     void theButtonsOfADialogAreAListEditor()
     {
-        loadForProperties("<mgui><dialog id='d' open='true' buttons='Yes,No'/></mgui>");
+        loadForProperties("<mui><dialog id='d' open='true' buttons='Yes,No'/></mui>");
         m_win->m_session.select(byId("d"));
         auto *e = qobject_cast<ListEditor *>(propertyEditor("Buttons"));
         QVERIFY(e);
@@ -2591,7 +2591,7 @@ private slots:
     // The tabs of a tab view are a list of their titles: the rows add, remove, rename, and move the tab elements, and Undo takes each back.
     void theTabsOfATabViewAreAListEditor()
     {
-        loadForProperties("<mgui><tabview id='tv'><tab id='a' title='One'/><tab id='b' title='Two'/></tabview></mgui>");
+        loadForProperties("<mui><tabview id='tv'><tab id='a' title='One'/><tab id='b' title='Two'/></tabview></mui>");
         m_win->m_session.select(byId("tv"));
         auto titles = [this] { QStringList l; for (Node *k : byId("tv")->children) l << k->attr("title"); return l; };
         auto *e = qobject_cast<ListEditor *>(propertyEditor("Tabs"));
@@ -2620,7 +2620,7 @@ private slots:
     // Sizes say "px", and take a percent where the runtime takes one. Opacity is 0 to 255 and takes a percent too.
     void numberBoxesSayPxAndTakePercent()
     {
-        loadForProperties("<mgui><panel id='p' x='20' w='50%' radius='4' opacity='120'/></mgui>");
+        loadForProperties("<mui><panel id='p' x='20' w='50%' radius='4' opacity='120'/></mui>");
         m_win->m_session.select(byId("p"));
         auto *radius = qobject_cast<QSpinBox *>(propertyEditor("Corner radius"));
         QVERIFY(radius);
@@ -2656,7 +2656,7 @@ private slots:
     // The panel offers what the runtime uses for the element. What the file holds for the rest stays, and a quiet line says so.
     void theGridLeavesOutWhatTheRuntimeDoesNotUse()
     {
-        loadForProperties("<mgui><label id='l' bg='#112233' radius='4' color='#ffffff' goto='b'>L</label><button id='b' bg='#112233'>B</button><row id='r' radius='3'/></mgui>");
+        loadForProperties("<mui><label id='l' bg='#112233' radius='4' color='#ffffff' goto='b'>L</label><button id='b' bg='#112233'>B</button><row id='r' radius='3'/></mui>");
         auto labels = [this] {
             QStringList l;
             QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
@@ -2689,9 +2689,9 @@ private slots:
     // say what a value is.
     void textAndChildrenHaveGroupsAndPlainNames()
     {
-        loadForProperties("<mgui><checkbox id='c'/><dialog id='d' open='true'/><tabview id='tv'><tab id='t'/></tabview><toggle id='g'/>"
+        loadForProperties("<mui><checkbox id='c'/><dialog id='d' open='true'/><tabview id='tv'><tab id='t'/></tabview><toggle id='g'/>"
                           "<textfield id='f'/><row id='r'><button id='b'>B</button></row><grid id='gr'><label id='x' row='0' col='0'/></grid>"
-                          "<label id='l'>L</label><label id='l2'/></mgui>");
+                          "<label id='l'>L</label><label id='l2'/></mui>");
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         auto group = [&](const QString &label) -> QString {
             for (int g = 0; g < tree->topLevelItemCount(); ++g)
@@ -2739,7 +2739,7 @@ private slots:
     // Two elements with one name: both rows say so, and nothing is changed in the file.
     void aNameThatAnotherElementHasIsMarked()
     {
-        loadForProperties("<mgui><button id='a'>A</button><button id='b'>B</button></mgui>");
+        loadForProperties("<mui><button id='a'>A</button><button id='b'>B</button></mui>");
         m_win->m_session.select(byId("a"));
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         auto nameTip = [&] {
@@ -2760,7 +2760,7 @@ private slots:
     // that you closed, only while you search, and it keeps what you chose.
     void theSearchBoxFiltersTheRows()
     {
-        loadForProperties("<mgui><button id='b' border-color='#ff0000'>B</button></mgui>");
+        loadForProperties("<mui><button id='b' border-color='#ff0000'>B</button></mui>");
         m_win->m_session.select(byId("b"));
         auto *search = m_win->findChild<QLineEdit *>("propertySearch");
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
@@ -2795,7 +2795,7 @@ private slots:
     // A value that the file sets has a button that takes it out. The attribute leaves the file, and the button goes.
     void aValueThatTheFileSetsCanBeReset()
     {
-        loadForProperties("<mgui><button id='b' radius='6' x='10'>B</button><label id='l'>L</label></mgui>");
+        loadForProperties("<mui><button id='b' radius='6' x='10'>B</button><label id='l'>L</label></mui>");
         m_win->m_session.select(byId("b"));
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         auto resetOf = [&](const QString &label) -> QToolButton * {
@@ -2819,7 +2819,7 @@ private slots:
     // The name and the type show once for an element with no name.
     void theHeaderNamesTheElementOnce()
     {
-        loadForProperties("<mgui><button>B</button><label id='l'>L</label></mgui>");
+        loadForProperties("<mui><button>B</button><label id='l'>L</label></mui>");
         auto *title = m_win->findChild<QLabel *>("propHelp");
         QVERIFY(title);
         m_win->m_session.select(m_win->m_doc->root()->children.first());
@@ -2829,7 +2829,7 @@ private slots:
     // The text of an element has room for lines.
     void theTextOfAnElementCanHaveLines()
     {
-        loadForProperties("<mgui><label id='l'>One\nTwo</label></mgui>");
+        loadForProperties("<mui><label id='l'>One\nTwo</label></mui>");
         m_win->m_session.select(byId("l"));
         auto *e = qobject_cast<QPlainTextEdit *>(propertyEditor("Text"));
         QVERIFY(e);
@@ -2844,7 +2844,7 @@ private slots:
     // A slider's value starts at its minimum, as the runtime's table says, and so does the panel.
     void aSliderValueDefaultsToItsMinimum()
     {
-        loadForProperties("<mgui><slider id='s' min='20' max='80'/><slider id='t'/></mgui>");
+        loadForProperties("<mui><slider id='s' min='20' max='80'/><slider id='t'/></mui>");
         m_win->m_session.select(byId("s"));
         QCOMPARE(qobject_cast<QSpinBox *>(propertyEditor("Value"))->value(), 20);
         m_win->m_session.select(byId("t"));
@@ -2859,7 +2859,7 @@ private slots:
         QStringList made;
         for (int k = 0; k < 12; ++k) {
             Project p;
-            p.create(dir.filePath(QString("p%1.mguiproj").arg(k)), QString("p%1").arg(k));
+            p.create(dir.filePath(QString("p%1.muiproj").arg(k)), QString("p%1").arg(k));
             QString err;
             QVERIFY2(p.save(&err), qPrintable(err));
             made << p.path();
@@ -2867,12 +2867,12 @@ private slots:
         }
         QStringList recent = MainWindow::recentProjects();
         QCOMPARE(recent.size(), 10);                                       // the oldest two are off the list
-        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p11.mguiproj"));
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p11.muiproj"));
         QVERIFY(!recent.contains(QDir::cleanPath(made[0])));
         // Opening one again puts it at the top, once.
         QVERIFY(m_win->openFile(made[5]));
         recent = MainWindow::recentProjects();
-        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p5.mguiproj"));
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QString("p5.muiproj"));
         QCOMPARE(recent.count(QDir::cleanPath(made[5])), 1);
         // The menu lists them, with Clear at the end.
         QMenu *menu = m_win->m_recentMenu;
@@ -2890,7 +2890,7 @@ private slots:
         {
             QFile f(bare);
             QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write("<mgui><button id='k'>K</button></mgui>");
+            f.write("<mui><button id='k'>K</button></mui>");
         }
         QVERIFY(m_win->openFile(bare));
         QCOMPARE(QFileInfo(MainWindow::recentProjects().first()).fileName(), QString("bare.xml"));
@@ -2913,7 +2913,7 @@ private slots:
         QVERIFY(!menu->actions().last()->isEnabled());
     }
 
-    // A path that ends in .mguiproj opens as a project from every way in (the Open dialog, the command line, a drop).
+    // A path that ends in .muiproj opens as a project from every way in (the Open dialog, the command line, a drop).
     void openingAProjectFileOpensTheProject()
     {
         QTemporaryDir dir;
@@ -2923,11 +2923,11 @@ private slots:
             f.write(kScreen);
         }
         Project p;
-        p.create(dir.filePath("other.mguiproj"), "other");
+        p.create(dir.filePath("other.muiproj"), "other");
         p.screens = { "s.xml" };
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
-        QVERIFY(m_win->openFile(dir.filePath("other.mguiproj")));
+        QVERIFY(m_win->openFile(dir.filePath("other.muiproj")));
         QCOMPARE(m_win->m_project.name(), QString("other"));
         QCOMPARE(m_win->m_project.screens, QStringList({ "s.xml" }));
     }
@@ -2935,7 +2935,7 @@ private slots:
     // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
     void aRowIsOneStepInFromItsGroupHeader()
     {
-        loadForProperties("<mgui><button id='b' x='5'>B</button></mgui>");
+        loadForProperties("<mui><button id='b' x='5'>B</button></mui>");
         m_win->m_session.select(byId("b"));
         auto *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         QVERIFY(tree && tree->topLevelItemCount() > 1);
@@ -2968,7 +2968,7 @@ private slots:
         Resource img;
         img.name = "logo";
         m_win->m_project.resources = { f, img };
-        loadForProperties("<mgui><label id='a'>A</label><label id='b' font='ui_font'/><label id='c' font='gone'/><image id='i' src='logo'/></mgui>");
+        loadForProperties("<mui><label id='a'>A</label><label id='b' font='ui_font'/><label id='c' font='gone'/><image id='i' src='logo'/></mui>");
         auto items = [](QComboBox *c) { QStringList l; for (int k = 0; k < c->count(); ++k) l << c->itemText(k); return l; };
         m_win->m_session.select(byId("a"));
         auto *font = qobject_cast<QComboBox *>(propertyEditor("Font"));
@@ -2997,7 +2997,7 @@ private slots:
 
     void anEventHandlerOffersTheFunctionsOfTheScript()
     {
-        loadForProperties("<mgui><button id='b' onclick='on_go'>B</button><script type='tinyscript'><![CDATA[\nfunc on_go()\n  x = 1\nend\nfunc on_other(a)\nend\n]]></script></mgui>");
+        loadForProperties("<mui><button id='b' onclick='on_go'>B</button><script type='tinyscript'><![CDATA[\nfunc on_go()\n  x = 1\nend\nfunc on_other(a)\nend\n]]></script></mui>");
         m_win->m_session.select(byId("b"));
         auto *c = qobject_cast<QComboBox *>(propertyEditor("On click"));
         QVERIFY(c && c->isEditable());                                            // you can still type a name that isn't written yet
@@ -3014,7 +3014,7 @@ private slots:
 
     void aProgressBarWithoutAValueShowsZero()
     {
-        loadForProperties("<mgui><progress id='p'/><progress id='q' value='70'/></mgui>");
+        loadForProperties("<mui><progress id='p'/><progress id='q' value='70'/></mui>");
         m_win->m_session.select(byId("p"));
         auto *spin = qobject_cast<QSpinBox *>(propertyEditor("Value"));
         QVERIFY(spin);
@@ -3027,7 +3027,7 @@ private slots:
     // thrown away when the focus leaves. Fixing it writes the color.
     void aColorThatIsntOneStaysAndShowsAnError()
     {
-        loadForProperties("<mgui><panel id='p' bg='#112233'/></mgui>");
+        loadForProperties("<mui><panel id='p' bg='#112233'/></mui>");
         m_win->m_session.select(byId("p"));
         QWidget *host = propertyEditor("Background");
         QVERIFY(host);
@@ -3067,7 +3067,7 @@ private slots:
     void aGroupCollapsesAndStaysCollapsed()
     {
         QSettings().remove("properties/collapsedGroups");
-        loadForProperties("<mgui><button id='a' bg='red'>x</button><button id='b'>y</button></mgui>");
+        loadForProperties("<mui><button id='a' bg='red'>x</button><button id='b'>y</button></mui>");
         m_win->m_session.select(byId("a"));
         QTreeWidget *tree = m_win->findChild<QTreeWidget *>("propertyTree");
         QTreeWidgetItem *head = groupHeader(tree, "Appearance");
@@ -3100,7 +3100,7 @@ private slots:
         QVERIFY(!head->isExpanded());
 
         // A different kind of element has other rows, and the group is still closed.
-        loadForProperties("<mgui><slider id='s'/></mgui>");
+        loadForProperties("<mui><slider id='s'/></mui>");
         m_win->m_session.select(byId("s"));
         QVERIFY(!groupHeader(tree, "Appearance")->isExpanded());
 
@@ -3112,10 +3112,10 @@ private slots:
     // The tags that the panel tests loop over, with one element of each.
     static QByteArray everyKind()
     {
-        return "<mgui><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button><checkbox id='chk'/><toggle id='tgl'/>"
+        return "<mui><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button><checkbox id='chk'/><toggle id='tgl'/>"
                "<slider id='sld'/><progress id='prg'/><textfield id='txt'/><image id='img'/><separator id='sep'/>"
                "<tabview id='tabs'><tab id='t1'/></tabview><row id='rw'><button id='rb'>x</button></row><column id='col'/>"
-               "<grid id='grd' rows='20' cols='1fr'><label id='gl'/></grid><keyboard id='kbd'/><dialog id='dlg' open='true'/></mgui>";
+               "<grid id='grd' rows='20' cols='1fr'><label id='gl'/></grid><keyboard id='kbd'/><dialog id='dlg' open='true'/></mui>";
     }
 
     // Every row has a hint on its label and on its editor, so it says what a value is wherever you point.
@@ -3195,7 +3195,7 @@ private slots:
     // A wheel turn over an editor that has no focus scrolls the panel, and doesn't change a number by accident.
     void aWheelOverAnUnfocusedEditorDoesNotChangeIt()
     {
-        loadForProperties("<mgui><slider id='s' min='0' max='100' value='30'/></mgui>");
+        loadForProperties("<mui><slider id='s' min='0' max='100' value='30'/></mui>");
         m_win->m_session.select(byId("s"));
         auto *spin = qobject_cast<QSpinBox *>(propertyEditor("Value"));
         QVERIFY(spin);
@@ -3213,11 +3213,11 @@ private slots:
     void thePropertyEditorsAreNeverClipped()
     {
         const QByteArray xml =
-            "<mgui><style>.a { bg: red }</style><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button>"
+            "<mui><style>.a { bg: red }</style><panel id='pan'/><label id='lab'>x</label><button id='btn'>x</button>"
             "<checkbox id='chk'/><toggle id='tgl'/><slider id='sld'/><progress id='prg'/><textfield id='txt'/>"
             "<image id='img'/><separator id='sep'/><tabview id='tabs'><tab id='t1'/></tabview>"
             "<row id='rw'><button id='rb'>x</button></row><column id='col'/><grid id='grd' rows='20' cols='1fr'><label id='gl'/></grid>"
-            "<keyboard id='kbd'/><dialog id='dlg' open='true'/></mgui>";
+            "<keyboard id='kbd'/><dialog id='dlg' open='true'/></mui>";
         XmlResult parsed = XmlIO::parse(xml);
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
@@ -3375,7 +3375,7 @@ private slots:
 
     void theIconLoadsAtEverySize()
     {
-        const QString full = ":/icon/mgui-studio.svg", simple = ":/icon/mgui-studio-small.svg";
+        const QString full = ":/icon/mui-studio.svg", simple = ":/icon/mui-studio-small.svg";
         QImage previous;
         for (int s : AppIcon::sizes()) {
             const QImage img = AppIcon::render(full, simple, s);
@@ -3418,7 +3418,7 @@ private slots:
             ThemeManager::instance().setMode(mode, false);
             const QColor ground = Theme::colors().window;
             for (int s : { 16, 24, 32, 48 }) {
-                const QImage img = AppIcon::render(":/icon/mgui-studio.svg", ":/icon/mgui-studio-small.svg", s);
+                const QImage img = AppIcon::render(":/icon/mui-studio.svg", ":/icon/mui-studio-small.svg", s);
                 int differs = 0, drawn = 0;
                 for (int y = 0; y < s; ++y)
                     for (int x = 0; x < s; ++x) {
@@ -3455,7 +3455,7 @@ private slots:
             QVERIFY(png.loadFromData(b.mid(at, size), "PNG"));
             QCOMPARE(png.width(), s);
             // The frame is what the window gets.
-            QCOMPARE(png, AppIcon::render(":/icon/mgui-studio.svg", ":/icon/mgui-studio-small.svg", s).convertToFormat(png.format()));
+            QCOMPARE(png, AppIcon::render(":/icon/mui-studio.svg", ":/icon/mui-studio-small.svg", s).convertToFormat(png.format()));
         }
 #else
         QSKIP("The .ico is only made on Windows.");

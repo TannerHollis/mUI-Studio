@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="rgb565"?>
-<mgui>
+<?mui-studio width="320" height="240" format="rgb565"?>
+<mui>
   <style>button { bg: #3e7cb1; color: #f5f7fa; radius: 6 }
 toggle { bg: #52606d }
 slider { bg: #52606d }
@@ -21,4 +21,4 @@ func on_ok(who, ev) {
     print "target ", target.value
 }
 ]]></script>
-</mgui>
+</mui>

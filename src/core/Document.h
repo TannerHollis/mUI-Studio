@@ -66,7 +66,7 @@ public:
 };
 
 // What the design surface simulates. It is stored in the file as a processing
-// instruction, which the runtime ignores:  <?mgui-studio width="320" ... ?>
+// instruction, which the runtime ignores:  <?mui-studio width="320" ... ?>
 struct DeviceSettings {
     int width = 320;
     int height = 240;
@@ -83,11 +83,11 @@ struct DeviceSettings {
 class Document : public QObject {
     Q_OBJECT
 public:
-    // Makes a document with an empty `mgui` root.
+    // Makes a document with an empty `mui` root.
     explicit Document(QObject *parent = nullptr);
     ~Document() override;
 
-    // The `mgui` element at the top of the tree. The document owns it.
+    // The `mui` element at the top of the tree. The document owns it.
     Node *root() const { return m_root.get(); }
     // The undo history of this screen alone. A project edit has its own.
     QUndoStack *undo() { return &m_undo; }

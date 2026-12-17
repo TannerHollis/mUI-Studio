@@ -1,4 +1,4 @@
-<mguiproj name="Fixture" output="build">
+<muiproj name="Fixture" output="build">
   <display width="320" height="240" format="@EXPORT_FORMAT@"/>
   <memory name="qspi" kind="external" base="0x90000000" size="8388608" align="4096"/>
   <screen src="main.xml"/>
@@ -14,4 +14,4 @@
   <documents memory="qspi"/>
   <resource name="ui_font" kind="font" src="@ROOT@/resources/fonts/Ubuntu-Regular.ttf" memory="qspi" size="13" bpp="8" ranges="ascii,latin1" kerning="true"/>
   <resource name="logo" kind="image" src="@ROOT@/resources/test_image.png" memory="qspi" type="native"/>
-</mguiproj>
+</muiproj>

@@ -7,8 +7,8 @@
 #include "core/ScriptSyntax.h"
 
 extern "C" {
-#include "mgui/mg_rt_lang.h"
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_lang.h"
+#include "mui/mg_rt_schema.h"
 }
 
 namespace ScriptIntel {

@@ -55,6 +55,12 @@
 
 namespace {
 const char *kFilter = "mUI documents (*.xml);;All files (*)";
+
+// A project file. Projects from before the rename to mUI end in `.mguiproj`, and Studio still opens them.
+bool isProjectPath(const QString &path)
+{
+    return path.endsWith(QStringLiteral(".muiproj"), Qt::CaseInsensitive) || path.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive);
+}
 const int kZoomLevels[] = { 1, 2, 3, 4, 6, 8 };
 
 void collectIds(const Node *n, QSet<QString> &ids)
@@ -760,7 +766,7 @@ void MainWindow::updateStatus()
         const int count = int(m_session.selection().size());
         m_selectionLabel->setText((count > 1 ? tr("%1 selected, the first is ").arg(count) : QString()) +
                                   tr("%1   %2, %3   %4 × %5")
-                                      .arg(!id.isEmpty() ? id : n->tag == QLatin1String("mgui") ? QStringLiteral("mUI") : n->tag)
+                                      .arg(!id.isEmpty() ? id : n->tag == QLatin1String("mui") ? QStringLiteral("mUI") : n->tag)
                                       .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()));
     } else {
         m_selectionLabel->setText(tr("Ready"));
@@ -1199,7 +1205,7 @@ bool MainWindow::maybeSave()
 static Document *blankDocument()
 {
     auto *d = new Document;
-    d->reset(new Node("mgui"), DeviceSettings());
+    d->reset(new Node("mui"), DeviceSettings());
     d->markSaved();
     return d;
 }
@@ -1382,7 +1388,7 @@ void MainWindow::rebuildRecentMenu()
     int n = 0;
     for (const QString &p : list) {
         const bool missing = !QFileInfo::exists(p);
-        const bool screen = !p.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive);
+        const bool screen = !isProjectPath(p);
         QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3%4").arg(++n % 10).arg(QFileInfo(p).fileName(), screen ? tr("  (screen)") : QString(), missing ? tr("  (missing)") : QString()));
         a->setToolTip(QDir::toNativeSeparators(p));
         a->setStatusTip(QDir::toNativeSeparators(p));
@@ -1399,7 +1405,7 @@ void MainWindow::rebuildRecentMenu()
     clear->setEnabled(!list.isEmpty());
 }
 
-QString MainWindow::projectFilter() { return tr("mUI Studio projects (*.mguiproj)"); }
+QString MainWindow::projectFilter() { return tr("mUI Studio projects (*.muiproj *.mguiproj)"); }
 
 QString MainWindow::openFilter()
 {
@@ -1408,12 +1414,12 @@ QString MainWindow::openFilter()
 
 QString MainWindow::withProjectSuffix(const QString &path)
 {
-    return path.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive) ? path : path + QStringLiteral(".mguiproj");
+    return isProjectPath(path) ? path : path + QStringLiteral(".muiproj");
 }
 
 bool MainWindow::openFile(const QString &path)
 {
-    if (path.endsWith(QStringLiteral(".mguiproj"), Qt::CaseInsensitive)) return openProjectFile(path);
+    if (isProjectPath(path)) return openProjectFile(path);
     Document *d = loadDocument(path);
     if (!d) return false;
     replaceAll(d);
@@ -1534,7 +1540,7 @@ bool MainWindow::wrapInProject(const QString &projectPath)
 void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     for (const QUrl &u : e->mimeData()->urls())
-        if (u.isLocalFile() && (u.toLocalFile().endsWith(".mguiproj", Qt::CaseInsensitive) || u.toLocalFile().endsWith(".xml", Qt::CaseInsensitive))) {
+        if (u.isLocalFile() && (isProjectPath(u.toLocalFile()) || u.toLocalFile().endsWith(".xml", Qt::CaseInsensitive))) {
             e->acceptProposedAction();
             return;
         }
@@ -1545,7 +1551,7 @@ void MainWindow::dropEvent(QDropEvent *e)
     for (const QUrl &u : e->mimeData()->urls()) {
         if (!u.isLocalFile()) continue;
         const QString path = u.toLocalFile();
-        if (!path.endsWith(".mguiproj", Qt::CaseInsensitive) && !path.endsWith(".xml", Qt::CaseInsensitive)) continue;
+        if (!isProjectPath(path) && !path.endsWith(".xml", Qt::CaseInsensitive)) continue;
         e->acceptProposedAction();
         QTimer::singleShot(0, this, [this, path] {          // out of the drop, which holds the other program until it returns
             if (maybeSaveAll() && maybeSaveProject()) openFile(path);
@@ -1600,7 +1606,7 @@ QList<Node *> MainWindow::selectionRoots() const
     return out;
 }
 
-// One element is on the clipboard as itself. Several are in an `mgui` element, so that the text is a document that the runtime reads.
+// One element is on the clipboard as itself. Several are in an `mui` element, so that the text is a document that the runtime reads.
 void MainWindow::copy(bool cut)
 {
     const QList<Node *> set = selectionRoots();
@@ -1609,9 +1615,9 @@ void MainWindow::copy(bool cut)
     if (set.size() == 1) {
         text = XmlIO::writeFragment(set[0]);
     } else {
-        text = QStringLiteral("<mgui>\n");
+        text = QStringLiteral("<mui>\n");
         for (const Node *n : set) text += XmlIO::writeFragment(n, 1);
-        text += QStringLiteral("</mgui>\n");
+        text += QStringLiteral("</mui>\n");
     }
     QApplication::clipboard()->setText(text);
     m_pasteCount = 0;
@@ -1621,7 +1627,7 @@ void MainWindow::copy(bool cut)
 void MainWindow::paste()
 {
     XmlResult r = XmlIO::parse(QApplication::clipboard()->text());
-    const bool wrapper = r.ok() && r.root->tag == QLatin1String("mgui");
+    const bool wrapper = r.ok() && r.root->tag == QLatin1String("mui");
     if (!r.ok() || (!wrapper && !Schema::find(r.root->tag))) return;
     // A wrapper from a copy of several elements: its children are what to paste.
     QList<Node *> parts;
@@ -1914,7 +1920,7 @@ void MainWindow::newProject()
     const QString firstPath = m_project.resolve(first);
     if (!QFileInfo::exists(firstPath)) {
         QFile f(firstPath);
-        const Node root("mgui");
+        const Node root("mui");
         if (f.open(QIODevice::WriteOnly))
             f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
     }
@@ -2015,7 +2021,7 @@ void MainWindow::newScreen()
         QMessageBox::warning(this, tr("Add New Screen"), tr("A screen with this name already exists."));
         return;
     }
-    Node root("mgui");
+    Node root("mui");
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly)) {
         QMessageBox::warning(this, tr("Add New Screen"), f.errorString());

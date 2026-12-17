@@ -12,11 +12,23 @@
 #include "ui/ThemeManager.h"
 #include "ui/TitleBar.h"
 
+// Settings from before the rename to mUI are under the old names. Copies them the first time, while the new
+// settings are still empty, so your recent projects and window layout carry over.
+static void copyOldSettings()
+{
+    QSettings now;
+    if (!now.allKeys().isEmpty()) return;
+    const QSettings old(QStringLiteral("mgui"), QStringLiteral("mgui Studio"));
+    const QStringList keys = old.allKeys();
+    for (const QString &key : keys) now.setValue(key, old.value(key));
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setOrganizationName("mgui");
-    QApplication::setApplicationName("mgui Studio");
+    QApplication::setOrganizationName("mUI");
+    QApplication::setApplicationName("mUI Studio");
+    copyOldSettings();
     QApplication::setApplicationVersion("0.1.0");
     QApplication::setWindowIcon(AppIcon::icon());
     chrome::useOwnTitleBars();
@@ -64,7 +76,7 @@ int main(int argc, char **argv)
 
     // A picture run has settings of its own, so a picture never adds a project to your recent list or changes your layout.
     if (parser.isSet(grab)) {
-        QApplication::setApplicationName("mgui Studio pictures");
+        QApplication::setApplicationName("mUI Studio pictures");
         QSettings().remove("recent");
         if (parser.isSet(recent)) QSettings().setValue("recent/projects", parser.value(recent).split(','));
     }

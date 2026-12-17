@@ -44,7 +44,7 @@ QString Outline::label(const Node *n) const
 {
     const QString id = n->attr("id");
     if (!id.isEmpty()) return id;
-    return n->tag == QLatin1String("mgui") ? QStringLiteral("mUI") : n->tag;     // the root shows the name, not its tag
+    return n->tag == QLatin1String("mui") ? QStringLiteral("mUI") : n->tag;     // the root shows the name, not its tag
 }
 
 QTreeWidgetItem *Outline::itemFor(quint64 uid) const
@@ -60,12 +60,12 @@ void Outline::build(QTreeWidgetItem *parent, Node *node)
     auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(this);
     item->setText(0, label(node));
     item->setData(0, Qt::UserRole, node->uid);
-    item->setIcon(0, Icons::get(node->tag == "mgui" ? "mgui" : node->tag));
+    item->setIcon(0, Icons::get(node->tag == "mui" ? "mui" : node->tag));
     item->setToolTip(0, node->tag);
     const TagDef *def = Schema::find(node->tag);
     Qt::ItemFlags f = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
     if (parent) f |= Qt::ItemIsDragEnabled;
-    if (node->tag == "mgui" || (def && def->container)) f |= Qt::ItemIsDropEnabled;
+    if (node->tag == "mui" || (def && def->container)) f |= Qt::ItemIsDropEnabled;
     item->setFlags(f);
     for (Node *c : node->children)
         if (c->isElement()) build(item, c);

@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <style>
     button { radius: 6 }
     .accent { bg: #D04A02; color: #FFFFFF }
@@ -42,4 +42,4 @@
       <label class="note" text="another" margin="3"/>
     </column>
   </column>
-</mgui>
+</mui>

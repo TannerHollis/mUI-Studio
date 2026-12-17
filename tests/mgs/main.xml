@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
   <button id="next" x="100" y="10" w="80" h="30" text="Next" goto="second"/>
   <button id="ext" x="190" y="10" w="80" h="30" text="Ext" onclick="in_firmware"/>
@@ -13,4 +13,4 @@ void pressed(button *who) {
 }
 void alarm_raised(int code) { status->text = "alarm"; report(code); }
 ]]></script>
-</mgui>
+</mui>

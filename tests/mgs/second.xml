@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <button id="mark" x="10" y="10" w="80" h="30" text="Mark" onclick="marked"/>
   <label id="status" x="10" y="50">-</label>
   <button id="more" x="100" y="10" w="80" h="30" text="More" onclick="more"/>
@@ -16,4 +16,4 @@ void more() {
 }
 void marked() { visits++; status->text = "two"; report(1000 + visits + presses); }
 ]]></script>
-</mgui>
+</mui>

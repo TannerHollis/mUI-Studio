@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <label id="title" x="14" y="12" color="#f5f7fa">my screen</label>
   <button id="go" x="14" y="40" w="84" h="30" radius="6">Go</button>
-</mgui>
+</mui>

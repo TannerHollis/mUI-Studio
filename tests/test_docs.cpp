@@ -12,7 +12,7 @@
 
 namespace {
 
-QString root() { return QDir::cleanPath(QString::fromUtf8(MGUI_ROOT_DIR)); }
+QString root() { return QDir::cleanPath(QString::fromUtf8(MUI_ROOT_DIR)); }
 
 QString readText(const QString &path)
 {

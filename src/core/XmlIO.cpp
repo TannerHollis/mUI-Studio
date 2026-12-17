@@ -47,7 +47,7 @@ public:
                 if (end < 0) { fail(QObject::tr("A processing instruction is never closed.")); return result; }
                 const QString body = m_s.mid(m_pos + 2, end - m_pos - 2);
                 advanceTo(end + 2);
-                if (body.startsWith(QStringLiteral("mgui-studio"))) readDevice(body, result.device);
+                if (body.startsWith(QStringLiteral("mui-studio"))) readDevice(body, result.device);
             } else if (peek("<!")) {
                 const int end = m_s.indexOf(QLatin1Char('>'), m_pos);
                 if (end < 0) { fail(QObject::tr("A declaration is never closed.")); return result; }
@@ -85,6 +85,9 @@ public:
         if (!stack.empty())
             { fail(QObject::tr("The element <%1> is never closed.").arg(stack.back()->tag)); return result; }
         if (!root) { fail(QObject::tr("The file has no elements.")); return result; }
+        // Files and clipboard text from before the rename to mUI use the old names.
+        if (root->tag == QLatin1String("mgui")) root->tag = QStringLiteral("mui");
+        else if (root->tag == QLatin1String("mguiproj")) root->tag = QStringLiteral("muiproj");
         result.root = std::move(root);
         return result;
     }
@@ -267,7 +270,7 @@ QString writeFragment(const Node *node, int indent)
 
 QString write(const Node *root, const DeviceSettings &d)
 {
-    QString out = QStringLiteral("<?mgui-studio width=\"%1\" height=\"%2\" format=\"%3\"?>\n")
+    QString out = QStringLiteral("<?mui-studio width=\"%1\" height=\"%2\" format=\"%3\"?>\n")
                       .arg(d.width).arg(d.height).arg(d.format);
     writeNode(out, root, 0);
     return out;

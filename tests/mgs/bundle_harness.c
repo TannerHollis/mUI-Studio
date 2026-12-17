@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mgui/mg_rt_sc.h"
+#include "mui/mg_rt_sc.h"
 #include "board_api.h"
-#include "mgui_bundle.h"
+#include "mui_bundle.h"
 
 static int g_reports[16], g_count;
 static int32_t g_stored = 40, g_saves;          /* the persist variable, as the storage holds it */
@@ -67,7 +67,7 @@ int main(void)
     d.band_lines = 16;
     d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider,
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider,
                                                 &mg_rt_tag_progress };
     mg_rt_register(tags, 5);
 
@@ -80,9 +80,9 @@ int main(void)
     config.board_count = BOARD_API_COUNT;
     config.load = load;
     config.save = save;
-    CHECK(mg_rt_set_bundle(&mgui_ui));
-    CHECK(mg_rt_sc_start(&mgui_ui, &config) == MG_SC_OK);
-    CHECK(mg_rt_navigate(MGUI_SCREEN_MAIN));
+    CHECK(mg_rt_set_bundle(&mui_ui));
+    CHECK(mg_rt_sc_start(&mui_ui, &config) == MG_SC_OK);
+    CHECK(mg_rt_navigate(MUI_SCREEN_MAIN));
     turn();
 
     click(element("go"));
@@ -95,13 +95,13 @@ int main(void)
     CHECK(!strcmp(mg_label_text(element("status")), "alarm"));
 
     /* The persist variable was loaded as 40, so the handler reports 41 and saves it. */
-    CHECK(mg_rt_navigate(MGUI_SCREEN_PLAIN));
+    CHECK(mg_rt_navigate(MUI_SCREEN_PLAIN));
     turn();
     click(element("only"));
     CHECK(g_count == 3 && g_reports[2] == 41);
     CHECK(g_saves >= 1 && g_stored == 41);
 
-    CHECK(mg_rt_navigate(MGUI_SCREEN_MAIN));
+    CHECK(mg_rt_navigate(MUI_SCREEN_MAIN));
     turn();
     click(element("next"));
     CHECK(element("mark") != NULL);

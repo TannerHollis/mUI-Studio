@@ -1,5 +1,5 @@
-<?mgui-studio width="320" height="240" format="argb8888"?>
-<mgui>
+<?mui-studio width="320" height="240" format="argb8888"?>
+<mui>
   <slider id="s2" x="10" y="10" w="100" h="20" min="0" max="100" value="5"/>
   <label id="lb2" x="10" y="40" w="80" h="16" text="x"/>
   <script type="tinyscript"><![CDATA[
@@ -10,4 +10,4 @@ func rep(who, event) {
 }
 func back_(who, event) { back() }
 ]]></script>
-</mgui>
+</mui>

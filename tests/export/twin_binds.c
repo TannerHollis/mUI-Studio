@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_ts.h>
+#include <mui/mg_rt_ts.h>
 
 #include "events.h"
 #include "binds.h"
@@ -45,7 +45,7 @@ static const mg_rt_native_t k_seen = { "seen", seen };
 static const mg_rt_native_t *const k_natives[] = { &k_seen };
 extern const uint8_t studio_font[];
 static const mg_font_t k_font = MG_FONT_MEM(studio_font);
-static const mg_rt_tag_t *const k_tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_slider };
+static const mg_rt_tag_t *const k_tags[] = { &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_slider };
 
 static void bd_tick(void)
 {

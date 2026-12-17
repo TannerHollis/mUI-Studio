@@ -6,9 +6,9 @@
 # so close other mUI Studio windows, and keep the desktop at 100% scaling for pictures
 # of the same size.
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-$exe = Join-Path $root "out\studio\mgui-studio.exe"
+$exe = Join-Path $root "out\studio\mui-studio.exe"
 $out = Join-Path $PSScriptRoot "images"
-$project = Join-Path $root "studio\examples\thermostat.mguiproj"
+$project = Join-Path $root "studio\examples\thermostat.muiproj"
 if (-not (Test-Path $exe)) { throw "Build Studio first: studio\build.bat" }
 Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue      # a real platform, so that text has fonts
 

@@ -41,7 +41,7 @@ inline QImage render(const QString &fullSvg, const QString &simpleSvg, int size)
 inline QIcon icon()
 {
     QIcon out;
-    for (int s : sizes()) out.addPixmap(QPixmap::fromImage(render(QStringLiteral(":/icon/mgui-studio.svg"), QStringLiteral(":/icon/mgui-studio-small.svg"), s)));
+    for (int s : sizes()) out.addPixmap(QPixmap::fromImage(render(QStringLiteral(":/icon/mui-studio.svg"), QStringLiteral(":/icon/mui-studio-small.svg"), s)));
     return out;
 }
 

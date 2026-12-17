@@ -61,7 +61,7 @@ struct ExportReport {
 
 namespace Exporter {
 
-// Finds mg_bake next to the program, or in `MGUI_BAKE` if that is set. Returns an empty string if there is none.
+// Finds mg_bake next to the program, or in `MUI_BAKE` if that is set. Returns an empty string if there is none.
 QString bakerPath();
 
 // The arguments that bake one resource, the same for the export and for the size in the memory map.

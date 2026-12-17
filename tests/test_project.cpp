@@ -9,11 +9,11 @@
 #include "render/Renderer.h"
 
 namespace {
-const QString kRoot = QStringLiteral(MGUI_ROOT_DIR);
+const QString kRoot = QStringLiteral(MUI_ROOT_DIR);
 
 void fill(Project &p, const QTemporaryDir &dir)
 {
-    p.create(dir.filePath("demo.mguiproj"), "demo");
+    p.create(dir.filePath("demo.muiproj"), "demo");
     p.display = { 320, 240, "rgb565", false };
     p.memories = {
         { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 64 * 1024, 16 },
@@ -50,7 +50,7 @@ private slots:
         const QString sub = dir.filePath("My Project");
         QVERIFY(QDir().mkpath(sub));
         Project p;
-        p.create(sub + "/demo.mguiproj", "demo");
+        p.create(sub + "/demo.muiproj", "demo");
         p.display = seed.display;
         p.memories = seed.memories;
         p.resources = seed.resources;
@@ -60,23 +60,23 @@ private slots:
         QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
     }
 
-    // A name that you type by hand in a .mguiproj must be a C identifier, because the baker uses it as MG_ASSET_<NAME>_ADDR.
+    // A name that you type by hand in a .muiproj must be a C identifier, because the baker uses it as MG_ASSET_<NAME>_ADDR.
     // The project says so, and the export stops before it runs the baker.
     void aHandTypedNameThatIsNotAnIdentifierIsReported()
     {
         QTemporaryDir dir;
-        QFile f(dir.filePath("bad.mguiproj"));
+        QFile f(dir.filePath("bad.muiproj"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<mguiproj name=\"Bad\" output=\"build\">\n"
+        f.write("<muiproj name=\"Bad\" output=\"build\">\n"
                 "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
                 "  <memory name=\"qspi\" kind=\"external\" base=\"0x90000000\" size=\"1048576\" align=\"16\"/>\n"
                 "  <resource name=\"my-font\" kind=\"font\" src=\"font.ttf\" memory=\"qspi\" size=\"12\" bpp=\"4\"/>\n"
                 "  <resource name=\"logo.2\" kind=\"image\" src=\"x.png\" memory=\"qspi\" type=\"native\"/>\n"
-                "</mguiproj>\n");
+                "</muiproj>\n");
         f.close();
         Project p;
         QString err;
-        QVERIFY2(p.load(dir.filePath("bad.mguiproj"), &err), qPrintable(err));
+        QVERIFY2(p.load(dir.filePath("bad.muiproj"), &err), qPrintable(err));
         const QString all = p.validate().join("\n");
         QVERIFY2(all.contains("my-font") && all.contains("C identifier"), qPrintable(all));
         QVERIFY2(all.contains("logo.2"), qPrintable(all));
@@ -93,7 +93,7 @@ private slots:
         for (const QString &n : names) {
             QFile f(dir.filePath(n));
             QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write("<?mgui-studio width=\"320\" height=\"240\" format=\"argb8888\"?>\n<mgui><label id=\"t\" x=\"4\" y=\"4\">Hi</label></mgui>\n");
+            f.write("<?mui-studio width=\"320\" height=\"240\" format=\"argb8888\"?>\n<mui><label id=\"t\" x=\"4\" y=\"4\">Hi</label></mui>\n");
         }
     }
 
@@ -143,7 +143,7 @@ private slots:
         const QStringList names = { "main-menu.xml", "my screen.xml" };
         writeScreens(dir, names);
         Project p;
-        p.create(dir.filePath("c.mguiproj"), "c");
+        p.create(dir.filePath("c.muiproj"), "c");
         p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
         p.screens = names;
         StaticExportOptions options;
@@ -168,7 +168,7 @@ private slots:
     {
         QTemporaryDir dir;
         Project p;
-        p.create(dir.filePath("t.mguiproj"), "t");
+        p.create(dir.filePath("t.muiproj"), "t");
         p.screens = QStringList{ "a.xml" };
         p.resources.clear();
         StaticExportOptions options;
@@ -181,22 +181,22 @@ private slots:
             return StaticExporter::run(p, options).errors.join('\n');
         };
         const QByteArray typed = "<script type=\"mgs\">void two(int a, int b) { }</script>";
-        QVERIFY(errors("<mgui><button onclick=\"two\"/>" + typed + "</mgui>").contains("nothing, or the element"));
-        QVERIFY(errors("<mgui>" + typed + "<script>print(1)</script></mgui>").contains("one script language"));
-        QVERIFY(errors("<mgui><script type=\"mgs\">void f() { gone(); }</script></mgui>").contains("a, script"));
-        QVERIFY(errors("<mgui><panel id=\"list\"/><script type=\"mgs\">void f() { list->add(\"<label/>\"); }</script></mgui>").contains("XML runtime"));
+        QVERIFY(errors("<mui><button onclick=\"two\"/>" + typed + "</mui>").contains("nothing, or the element"));
+        QVERIFY(errors("<mui>" + typed + "<script>print(1)</script></mui>").contains("one script language"));
+        QVERIFY(errors("<mui><script type=\"mgs\">void f() { gone(); }</script></mui>").contains("a, script"));
+        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"mgs\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("XML runtime"));
     }
 
     void theScreenStyleIsSavedDrawnAndExported()
     {
         QTemporaryDir dir;
         Project p;
-        p.create(dir.filePath("s.mguiproj"), "s");
+        p.create(dir.filePath("s.muiproj"), "s");
         p.screens = QStringList{ "a.xml" };
         p.resources.clear();
         QFile f(dir.filePath("a.xml"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<mgui/>");
+        f.write("<mui/>");
         f.close();
         p.edit("style", [](Project &q) { q.display.style = "mui-light"; });
         QString error;
@@ -222,6 +222,33 @@ private slots:
         const QRgb dark = Renderer::instance().render(doc).image.pixel(2, 2);
         Renderer::instance().setProject(nullptr);
         QVERIFY2(qRed(dark) < 80, qPrintable(QColor(dark).name()));
+    }
+
+    // The library was called mgui. A project and a screen from then still open, under the names of today, and
+    // saving writes the new names.
+    void filesFromBeforeTheRenameStillOpen()
+    {
+        QTemporaryDir dir;
+        QFile f(dir.filePath("old.mguiproj"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mguiproj name=\"Old\" output=\"build\">\n"
+                "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
+                "</mguiproj>\n");
+        f.close();
+        Project p;
+        QString err;
+        QVERIFY2(p.load(dir.filePath("old.mguiproj"), &err), qPrintable(err));
+        QCOMPARE(p.name(), QString("Old"));
+
+        QFile s(dir.filePath("old.xml"));
+        QVERIFY(s.open(QIODevice::WriteOnly));
+        s.write("<mgui>\n  <label id=\"a\" text=\"Hello\"/>\n</mgui>\n");
+        s.close();
+        Document doc;
+        QVERIFY2(XmlIO::load(doc, dir.filePath("old.xml"), &err), qPrintable(err));
+        QCOMPARE(doc.root()->tag, QString("mui"));
+        const QString text = XmlIO::write(doc.root(), doc.device());
+        QVERIFY2(text.contains("<mui") && !text.contains("mgui"), qPrintable(text));
     }
 
     void fileRoundTrip()
@@ -296,7 +323,7 @@ private slots:
     // Puts every screen of a project in a memory as a document, and returns the report.
     static ExportReport exportDocuments(Project &p, const QTemporaryDir &dir, bool pack, const QStringList &screens)
     {
-        p.create(dir.filePath("docs.mguiproj"), "docs");
+        p.create(dir.filePath("docs.muiproj"), "docs");
         p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
         p.memories = { { "qspi", MemoryRegion::Kind::External, 0x90000000u, 1024 * 1024, 16 } };
         p.screens = screens;
@@ -313,7 +340,7 @@ private slots:
         for (int copy = 0; copy < 4; ++copy)
             for (const char *name : { "main", "settings", "widgets" }) {
                 const QString to = QString("%1%2.xml").arg(name).arg(copy);
-                QVERIFY(QFile::copy(QString(MGUI_ROOT_DIR "/studio/tests/export/%1.xml").arg(name), dir.filePath(to)));
+                QVERIFY(QFile::copy(QString(MUI_ROOT_DIR "/studio/tests/export/%1.xml").arg(name), dir.filePath(to)));
                 screens << to;
             }
         Project p;
@@ -375,7 +402,7 @@ private slots:
         QTemporaryDir dir;
         QFile f(dir.filePath("tiny.xml"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<mgui width=\"320\" height=\"240\"><label id=\"a\" x=\"4\" y=\"4\">Hello</label><button id=\"b\" x=\"4\" y=\"30\">OK</button></mgui>");
+        f.write("<mui width=\"320\" height=\"240\"><label id=\"a\" x=\"4\" y=\"4\">Hello</label><button id=\"b\" x=\"4\" y=\"30\">OK</button></mui>");
         f.close();
         Project p;
         const ExportReport rep = exportDocuments(p, dir, true, { "tiny.xml" });

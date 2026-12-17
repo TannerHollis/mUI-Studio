@@ -110,7 +110,8 @@ set(STUDIO_ICO ${CMAKE_CURRENT_BINARY_DIR}/mgui-studio.ico)
 add_custom_command(OUTPUT ${STUDIO_ICO}
     COMMAND ${STUDIO_RUN} QT_QPA_PLATFORM=offscreen $<TARGET_FILE:studio_mkicon>
             ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/mgui-studio.svg ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/mgui-studio-small.svg ${STUDIO_ICO}
-    DEPENDS studio_mkicon resources/icon/mgui-studio.svg resources/icon/mgui-studio-small.svg VERBATIM)
+    DEPENDS studio_mkicon resources/icon/mgui-studio.svg resources/icon/mgui-studio-small.svg
+            resources/icon/mgui-studio-small-24.svg VERBATIM)
 add_custom_target(studio_icon DEPENDS ${STUDIO_ICO})
 set(STUDIO_RC "")
 set(STUDIO_VERSION ${PROJECT_VERSION})

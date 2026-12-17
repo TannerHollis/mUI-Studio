@@ -1,6 +1,7 @@
-// The icon of the program. Two drawings make it: the full one for 24 pixels and up, and one hinted to the pixel
-// grid for 16 pixels, where the full one blurs. Both are SVG files in resources/icon, and the build
-// renders the same files into the program's .ico, so the window and the file agree.
+// The icon of the program. The full drawing is for 32 pixels and up. At 16 and 24 pixels, the sizes of a title bar
+// and of a small taskbar, it blurs, so a mark of "m" over "UI" takes its place, drawn pixel by pixel for each of
+// the two. All are SVG files in resources/icon, and the build renders the same files into the program's .ico, so the
+// window and the file agree.
 #pragma once
 
 #include <QIcon>
@@ -20,14 +21,16 @@ inline const QList<int> &sizes()
     return list;
 }
 
-inline bool usesSimpleDrawing(int size) { return size <= 16; }
+inline bool usesSimpleDrawing(int size) { return size <= 24; }
 
-// Draws one size from the two files. The result has a transparent margin outside the tile.
+// Draws one size. For 24 pixels, the simple drawing is the file beside `simpleSvg` whose name ends in "-24". The result has a transparent margin outside the tile.
 inline QImage render(const QString &fullSvg, const QString &simpleSvg, int size)
 {
     QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    QSvgRenderer renderer(usesSimpleDrawing(size) ? simpleSvg : fullSvg);
+    QString simple = simpleSvg;
+    if (size == 24 && simple != fullSvg) simple.replace(QLatin1String("-small.svg"), QLatin1String("-small-24.svg"));
+    QSvgRenderer renderer(usesSimpleDrawing(size) ? simple : fullSvg);
     QPainter p(&image);
     p.setRenderHint(QPainter::Antialiasing);
     renderer.render(&p, QRectF(0, 0, size, size));

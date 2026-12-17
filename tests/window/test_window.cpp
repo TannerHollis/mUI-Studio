@@ -3380,8 +3380,20 @@ private slots:
         for (int s : AppIcon::sizes()) {
             const QImage img = AppIcon::render(full, simple, s);
             QCOMPARE(img.size(), QSize(s, s));
-            QCOMPARE(qAlpha(img.pixel(0, 0)), 0);                       // a margin outside the tile
-            QCOMPARE(qAlpha(img.pixel(s / 2, s / 2)), 255);
+            if (!AppIcon::usesSimpleDrawing(s)) {
+                QCOMPARE(qAlpha(img.pixel(0, 0)), 0);                   // a margin outside the tile
+                QCOMPARE(qAlpha(img.pixel(s / 2, s / 2)), 255);
+            } else {
+                // The small mark has no tile: "m" over "UI", with a row between them that stays clear of the face.
+                int solid = 0;
+                for (int y = 0; y < s; ++y)
+                    for (int x = 0; x < s; ++x) solid += qAlpha(img.pixel(x, y)) == 255;
+                QVERIFY2(solid > s * s / 3 && solid < s * s * 3 / 4, qPrintable(QString("size %1: %2 pixels").arg(s).arg(solid)));
+                for (int x = 0; x < s; ++x) {
+                    const QRgb c = img.pixel(x, s == 16 ? 7 : 11);
+                    QVERIFY(qAlpha(c) == 0 || qRed(c) > qBlue(c));      // at most the magenta side of the "m"
+                }
+            }
             // The magenta ring is on show, even at 16 pixels.
             int accent = 0;
             for (int y = 0; y < s; ++y)
@@ -3417,8 +3429,8 @@ private slots:
                         if (d > 50) ++differs;
                     }
                 // The cream tile is close to a light window, so there the letters have to carry the icon. On a dark
-                // window the tile does.
-                const int need = mode == Theme::Mode::Light ? drawn / 5 : drawn * 9 / 10;
+                // window the tile does. The small mark is letters only, and all of it has to show.
+                const int need = AppIcon::usesSimpleDrawing(s) ? drawn * 9 / 10 : mode == Theme::Mode::Light ? drawn / 5 : drawn * 9 / 10;
                 QVERIFY2(differs >= need, qPrintable(QString("%1 theme, size %2: %3 of %4 pixels stand out")
                                                          .arg(mode == Theme::Mode::Light ? "light" : "dark").arg(s).arg(differs).arg(drawn)));
             }

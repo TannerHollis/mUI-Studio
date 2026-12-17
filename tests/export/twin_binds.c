@@ -7,6 +7,7 @@
 
 #include <mui/mui_rt_ts.h>
 
+#include "compile.h"
 #include "events.h"
 #include "binds.h"
 
@@ -88,7 +89,7 @@ int main(void)
     mui_rt_set_log(on_log);
     if (!mui_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mui_rt_ts_init failed\n"); return 1; }
     mui_rt_ts_set_store(&k_store);
-    g_doc = mui_rt_load(mui_screen(), xml, n, &err);
+    g_doc = load_screen(xml, n, &err);
     if (!g_doc) { fprintf(stderr, "load failed: %s (%s)\n", mui_rt_error_text(&err), g_log); return 1; }
     bd_run();
     if (strcmp(g_seen, BINDS_EXPECTED)) {

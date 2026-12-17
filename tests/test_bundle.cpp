@@ -85,7 +85,6 @@ private slots:
         mui_asset_t screen;
         uint32_t size = 0;
         QVERIFY(mui_bundle_find(&b, "menu", MUI_BUNDLE_SCREEN, &screen, &size));
-        QVERIFY(!mui_bundle_find(&b, "menu", MUI_BUNDLE_XML, &screen, &size));
         const QByteArray xml = read("menu.screen");
         uint8_t *compiled = nullptr;
         uint32_t compiledSize = 0;

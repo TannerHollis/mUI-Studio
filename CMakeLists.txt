@@ -372,8 +372,7 @@ add_test(NAME export_data_assets COMMAND data_export_test)
 
 # ------------------------------------- the typed scripts, run from a bundle
 
-# The bundle of the same fixture, linked into a firmware as Studio writes it: the C arrays and board_api.c. The
-# second build sets MUI_RT_XML=0, which compiles the parser out of the runtime.
+# The bundle of the same fixture, linked into a firmware as Studio writes it: the C arrays and board_api.c.
 set(MUIS_BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/muis_bundle)
 file(MAKE_DIRECTORY ${MUIS_BUNDLE_DIR})
 foreach(f fixture.muiproj main.screen plain.screen second.screen global.muis board.muis)
@@ -391,21 +390,18 @@ add_custom_command(OUTPUT ${MUIS_BUNDLE_FILES}
 add_custom_target(muis_bundle_files DEPENDS ${MUIS_BUNDLE_FILES})
 file(GLOB MUI_FIRMWARE_RT ${ROOT}/rt/src/*.c)
 list(APPEND MUI_FIRMWARE_RT ${ROOT}/rt/sc/mui_rt_sc.c ${ROOT}/rt/sc/mui_sc_vm.c)
-foreach(xml 1 0)
-    set(sources ${MUI_CORE} ${MUI_FIRMWARE_RT})
-    add_library(firmware_mui_xml${xml} STATIC ${sources})
-    target_include_directories(firmware_mui_xml${xml} PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/sc)
-    target_compile_definitions(firmware_mui_xml${xml} PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888 MUI_RT_XML=${xml})
-    add_executable(bundle_run_xml${xml} tests/muis/bundle_harness.c ${MUIS_BUNDLE_FILES})
-    add_dependencies(bundle_run_xml${xml} muis_bundle_files)
-    target_include_directories(bundle_run_xml${xml} PRIVATE ${MUIS_BUNDLE} ${MUIS_BUNDLE}/c)
-    target_link_libraries(bundle_run_xml${xml} PRIVATE firmware_mui_xml${xml})
-    if(MSVC)
-        target_compile_definitions(firmware_mui_xml${xml} PRIVATE _CRT_SECURE_NO_WARNINGS)
-        target_compile_options(firmware_mui_xml${xml} PRIVATE /W3)
-    endif()
-    add_test(NAME bundle_run_xml${xml} COMMAND bundle_run_xml${xml})
-endforeach()
+add_library(studio_firmware_mui STATIC ${MUI_CORE} ${MUI_FIRMWARE_RT})
+target_include_directories(studio_firmware_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/sc)
+target_compile_definitions(studio_firmware_mui PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888)
+add_executable(bundle_run tests/muis/bundle_harness.c ${MUIS_BUNDLE_FILES})
+add_dependencies(bundle_run muis_bundle_files)
+target_include_directories(bundle_run PRIVATE ${MUIS_BUNDLE} ${MUIS_BUNDLE}/c)
+target_link_libraries(bundle_run PRIVATE studio_firmware_mui)
+if(MSVC)
+    target_compile_definitions(studio_firmware_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(studio_firmware_mui PRIVATE /W3)
+endif()
+add_test(NAME bundle_run COMMAND bundle_run)
 
 # ------------------------------------------- the screen bundle, built and read back
 

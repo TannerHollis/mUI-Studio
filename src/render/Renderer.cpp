@@ -1,5 +1,6 @@
 #include "render/Renderer.h"
 
+#include <cstdlib>
 #include <cstring>
 
 #include <QCryptographicHash>
@@ -19,6 +20,7 @@
 #include "render/Quantizer.h"
 
 extern "C" {
+#include "mui/mui_bundle.h"
 #include "mui/mui_rt.h"
 extern const uint8_t studio_font[];
 }
@@ -195,10 +197,20 @@ RenderResult Renderer::render(const Document &doc)
     serialize(xml, doc.root());
     const QByteArray utf8 = xml.toUtf8();
 
+    // The same path as a device: compile the screen, then load the compiled form.
     mui_rt_error_t err;
     std::memset(&err, 0, sizeof err);
-    mui_rt_doc_t *loaded = mui_rt_load(mui_screen(), utf8.constData(), size_t(utf8.size()), &err);
-    if (!loaded) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
+    mui_rt_doc_t *loaded = nullptr;
+    uint8_t *compiled = nullptr;
+    uint32_t compiledSize = 0;
+    char why[96];
+    if (!mui_bundle_compile_screen(utf8.constData(), size_t(utf8.size()), &compiled, &compiledSize, why)) {
+        out.problems << QString::fromUtf8(why);
+    } else {
+        const mui_asset_t screen = MUI_ASSET_MEM(compiled);
+        loaded = mui_rt_load_screen(mui_screen(), &screen, compiledSize, &err);
+        if (!loaded) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
+    }
 
     mui_obj_set_size(mui_screen(), int16_t(m_w), int16_t(m_h));
     mui_invalidate_all();
@@ -216,6 +228,7 @@ RenderResult Renderer::render(const Document &doc)
     Quantizer::apply(out.image, dev.format);
 
     if (loaded) mui_rt_unload(loaded);
+    std::free(compiled);
     return out;
 }
 

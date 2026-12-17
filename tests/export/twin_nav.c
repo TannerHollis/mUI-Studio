@@ -7,6 +7,7 @@
 
 #include <mui/mui_rt_ts.h>
 
+#include "compile.h"
 #include "nav.h"
 
 #ifndef NAV_DIR
@@ -48,11 +49,13 @@ static size_t load(const char *path, char *buf, size_t size)
 }
 
 static size_t g_a_len, g_b_len;
-static const char *page_source(const char *name, size_t *len, void *user)
+static uint8_t *g_a_screen, *g_b_screen;
+static uint32_t g_a_size, g_b_size;
+static const void *page_source(const char *name, size_t *len, void *user)
 {
     (void)user;
-    if (!strcmp(name, "nav_a")) { *len = g_a_len; return g_a; }
-    if (!strcmp(name, "nav_b")) { *len = g_b_len; return g_b; }
+    if (!strcmp(name, "nav_a")) { *len = g_a_size; return g_a_screen; }
+    if (!strcmp(name, "nav_b")) { *len = g_b_size; return g_b_screen; }
     return NULL;
 }
 
@@ -87,6 +90,8 @@ int main(void)
     g_a_len = load(NAV_DIR "/nav_a.screen", g_a, sizeof g_a);
     g_b_len = load(NAV_DIR "/nav_b.screen", g_b, sizeof g_b);
     if (!g_a_len || !g_b_len) { fprintf(stderr, "can't read the pages in %s\n", NAV_DIR); return 1; }
+    g_a_screen = compile_screen(g_a, g_a_len, &g_a_size);
+    g_b_screen = compile_screen(g_b, g_b_len, &g_b_size);
     memset(&d, 0, sizeof d);
     d.width = 320;
     d.height = 240;

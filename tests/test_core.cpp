@@ -170,7 +170,7 @@ private slots:
     {
         Document doc;
         QString error;
-        QVERIFY2(XmlIO::load(doc, QStringLiteral(MUI_ROOT_DIR "/studio/tests/export/settings.xml"), &error), qPrintable(error));
+        QVERIFY2(XmlIO::load(doc, QStringLiteral(MUI_ROOT_DIR "/studio/tests/export/settings.screen"), &error), qPrintable(error));
         const RenderResult r = Renderer::instance().render(doc);
         QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
         // The canvas is not one flat color, and the image area has the stand-in's pixels.
@@ -1395,11 +1395,11 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(xml.toUtf8());
         };
-        write("home.xml", "<mui><button id='go' x='0' y='0' w='10' h='10'/></mui>");
-        write("menu.xml", "<mui><label id='cap' x='0' y='0'>Hi</label></mui>");
+        write("home.screen", "<mui><button id='go' x='0' y='0' w='10' h='10'/></mui>");
+        write("menu.screen", "<mui><label id='cap' x='0' y='0'>Hi</label></mui>");
         Project project;
         project.create(dir.filePath("p.muiproj"), "p");
-        project.screens = { "home.xml", "menu.xml" };
+        project.screens = { "home.screen", "menu.screen" };
         QVERIFY2(project.inlineScreenFiles(nullptr), "the screens of the test");
         QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, "home");
         QCOMPARE(ids.value("cap"), QString("menu"));

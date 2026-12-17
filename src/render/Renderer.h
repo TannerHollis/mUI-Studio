@@ -1,4 +1,4 @@
-// Draws a document with the real mUI library and the real XML runtime.
+// Draws a document with the real mUI library and the real runtime.
 //
 // The library keeps one global instance, so there is one Renderer, and it must
 // be used from one thread. Each call loads the document into a screen the size

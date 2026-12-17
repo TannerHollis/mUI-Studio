@@ -10,8 +10,8 @@
 #include "events.h"
 #include "binds.h"
 
-#ifndef BINDS_XML
-#error "BINDS_XML is the path of binds.xml."
+#ifndef BINDS_SCREEN
+#error "BINDS_SCREEN is the path of binds.screen."
 #endif
 
 static char g_seen[1024];
@@ -70,10 +70,10 @@ int main(void)
     static char xml[4096];
     mui_display_t d;
     mui_rt_error_t err;
-    FILE *f = fopen(BINDS_XML, "rb");
+    FILE *f = fopen(BINDS_SCREEN, "rb");
     size_t n;
 
-    if (!f) { fprintf(stderr, "can't open %s\n", BINDS_XML); return 1; }
+    if (!f) { fprintf(stderr, "can't open %s\n", BINDS_SCREEN); return 1; }
     n = fread(xml, 1, sizeof xml - 1, f);
     fclose(f);
     memset(&d, 0, sizeof d);

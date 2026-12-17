@@ -311,7 +311,7 @@ private:
     bool templateText(const Ts::Expr *x, bool isAdd, const QString &what, QString *out)
     {
         if (!x || x->kind != Ts::Expr::Kind::String) {
-            error(m_curLine, QObject::tr("The template of %1 isn't supported in exported C code unless it is a string that the script writes out, because Studio turns the XML into C. To change a part of it, put the part in a variable, and set it after you add the element.").arg(what));
+            error(m_curLine, QObject::tr("The template of %1 isn't supported in exported C code unless it is a string that the script writes out, because Studio turns the markup into C. To change a part of it, put the part in a variable, and set it after you add the element.").arg(what));
             return false;
         }
         QString xml = x->text;
@@ -569,7 +569,7 @@ private:
             return QStringLiteral("muis_%1(%2)").arg(e->text, expr(e->a.get()));
         }
         if (!ok.contains(e->text)) {
-            error(e->line, QObject::tr("The method “%1” isn't supported in exported C code yet. It needs the XML runtime.").arg(e->text));
+            error(e->line, QObject::tr("The method “%1” isn't supported in exported C code yet. It needs the runtime.").arg(e->text));
             return QStringLiteral("0");
         }
         if (e->text == QLatin1String("animate")) m_r.features << QStringLiteral("anim");

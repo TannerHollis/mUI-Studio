@@ -29,16 +29,16 @@ class BundleTest : public QObject {
     }
     void reread(Project &p)
     {
-        p.screens = QStringList{ "main.xml", "menu.xml" };
+        p.screens = QStringList{ "main.screen", "menu.screen" };
         p.inlineScreenFiles(nullptr);
     }
     // A project with two screens and two memories, and no resources, so it needs no baker.
     void make(Project &p)
     {
-        file("main.xml", "<screen><label text=\"Hi\"/></screen>");
-        file("menu.xml", "<screen/>");
+        file("main.screen", "<screen><label text=\"Hi\"/></screen>");
+        file("menu.screen", "<screen/>");
         p.create(m_dir.filePath("t.muiproj"), "T");
-        p.screens = QStringList{ "main.xml", "menu.xml" };
+        p.screens = QStringList{ "main.screen", "menu.screen" };
         QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08000000u, 65536, 4 },
                        { "qspi", MemoryRegion::Kind::External, 0, 65536, 4096 } };
@@ -86,7 +86,7 @@ private slots:
         uint32_t size = 0;
         QVERIFY(mui_bundle_find(&b, "menu", MUI_BUNDLE_SCREEN, &screen, &size));
         QVERIFY(!mui_bundle_find(&b, "menu", MUI_BUNDLE_XML, &screen, &size));
-        const QByteArray xml = read("menu.xml");
+        const QByteArray xml = read("menu.screen");
         uint8_t *compiled = nullptr;
         uint32_t compiledSize = 0;
         char why[96];
@@ -157,7 +157,7 @@ private slots:
         make(p);
         file("global.muis", "int base() { return 40; }\n");
         file("board.muis", "board int adc_read(int channel);\n");
-        file("menu.xml", "<screen><label id=\"status\"/><script type=\"muis\" name=\"logic\">"
+        file("menu.screen", "<screen><label id=\"status\"/><script type=\"muis\" name=\"logic\">"
                          "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></screen>");
         p.globalScript = "global.muis";
         p.boardFile = "board.muis";
@@ -276,7 +276,7 @@ private slots:
     {
         Project p;
         make(p);
-        file("menu.xml", "<screen><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
+        file("menu.screen", "<screen><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
         reread(p);
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY(!r.ok);

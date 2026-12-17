@@ -32,7 +32,7 @@ QString write(const Node *root, const DeviceSettings &device);
 // clipboard and for the transient copy that the renderer loads.
 QString writeFragment(const Node *node, int indent = 0);
 
-// Reads a `.xml` file of a screen into `doc` and sets its path. Returns false, and says why in `error`, if it can't.
+// Reads the file of a screen into `doc` and sets its path. Returns false, and says why in `error`, if it can't.
 bool load(Document &doc, const QString &path, QString *error);
 // Writes `doc` to `path` and marks it as saved. Returns false, and says why in `error`, if it can't.
 bool save(Document &doc, const QString &path, QString *error);

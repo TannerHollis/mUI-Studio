@@ -10,8 +10,8 @@
 
 #include "events.h"
 
-#ifndef EVENTS_XML
-#error "EVENTS_XML is the path of events.xml."
+#ifndef EVENTS_SCREEN
+#error "EVENTS_SCREEN is the path of events.screen."
 #endif
 
 static char g_seen[128];
@@ -48,12 +48,12 @@ int main(void)
     static char xml[4096];
     mui_display_t d;
     mui_rt_error_t err;
-    FILE *f = fopen(EVENTS_XML, "rb");
+    FILE *f = fopen(EVENTS_SCREEN, "rb");
     size_t n;
     mui_obj_t *b, *c, *dd;
     mui_rt_doc_t *doc;
 
-    if (!f) { fprintf(stderr, "can't open %s\n", EVENTS_XML); return 1; }
+    if (!f) { fprintf(stderr, "can't open %s\n", EVENTS_SCREEN); return 1; }
     n = fread(xml, 1, sizeof xml - 1, f);
     fclose(f);
 

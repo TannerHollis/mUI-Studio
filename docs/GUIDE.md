@@ -231,7 +231,7 @@ pixels *on the screen*, so it gets smaller in design pixels as you zoom in.
 | Remove a guide | Drag it back onto a ruler or off the screen, or choose **View > Clear Guides** for all of them. |
 
 Guides belong to the screen, and Studio saves them in the project file. They are
-never in the screen's XML or in an export, and neither is the grid.
+never in the screen's markup or in an export, and neither is the grid.
 
 ### Arrange elements
 
@@ -450,7 +450,7 @@ scripts under it.
 
 A script that you add here has the type `muis`. **Build Bundle** and **Export C
 Code** include it. The C export refuses `append()` and `add()`, which need the
-XML runtime.
+runtime.
 
 ## Add fonts and images
 
@@ -551,7 +551,7 @@ Studio writes the `bundle` folder inside the output folder:
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
-The bundle holds each screen in compiled form, so the device needs no XML parser.
+The bundle holds each screen in compiled form, so the device doesn't parse text.
 Studio compiles with the default limits of the runtime, so don't set lower ones
 on the board.
 

@@ -2,7 +2,7 @@
   <display width="320" height="240" format="rgb565"/>
   <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
   <memory name="qspi" kind="external" base="0x90000000" size="65536" align="16"/>
-  <screen src="main.xml"/>
+  <screen src="main.screen"/>
   <scripts board="board.muis"/>
   <resource name="inside" kind="data" src="table.bin" memory="flash"/>
   <resource name="outside" kind="data" src="table.bin" memory="qspi"/>

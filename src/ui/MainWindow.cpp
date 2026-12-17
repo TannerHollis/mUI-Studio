@@ -1649,11 +1649,11 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
     return true;
 }
 
-// A project or a screen that you drop on the window opens, as it does from the Open dialog.
+// A project that you drop on the window opens, as it does from the Open dialog.
 void MainWindow::dragEnterEvent(QDragEnterEvent *e)
 {
     for (const QUrl &u : e->mimeData()->urls())
-        if (u.isLocalFile() && (isProjectPath(u.toLocalFile()) || u.toLocalFile().endsWith(".xml", Qt::CaseInsensitive))) {
+        if (u.isLocalFile() && isProjectPath(u.toLocalFile())) {
             e->acceptProposedAction();
             return;
         }

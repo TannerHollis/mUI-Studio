@@ -18,17 +18,17 @@
 class ExportTest : public QObject {
     Q_OBJECT
 private slots:
-    void exportedCodeDrawsTheCanvas() { compare("main.xml", EXPORT_RENDER_RAW); }
+    void exportedCodeDrawsTheCanvas() { compare("main.screen", EXPORT_RENDER_RAW); }
 
     // A tab view, a keyboard, and a dialog that the canvas draws open.
-    void tabsKeyboardAndDialogMatch() { compare("widgets.xml", EXPORT_WIDGETS_RAW); }
+    void tabsKeyboardAndDialogMatch() { compare("widgets.screen", EXPORT_WIDGETS_RAW); }
 
     // A screen with an image: the canvas draws the project's own picture, as the export does.
-    void imageScreenMatches() { compare("settings.xml", EXPORT_SETTINGS_RAW); }
+    void imageScreenMatches() { compare("settings.screen", EXPORT_SETTINGS_RAW); }
 
     // Rows, a column and a grid, with grow, margin, self, spans and cells: the exported code lays them out as the runtime does.
-    void layoutScreenMatches() { compare("layout.xml", EXPORT_LAYOUT_RAW); }
-    // The group in main.xml is a panel with bg="none" over the colored card. It draws no box: a pixel of it that no child covers is the
+    void layoutScreenMatches() { compare("layout.screen", EXPORT_LAYOUT_RAW); }
+    // The group in main.screen is a panel with bg="none" over the colored card. It draws no box: a pixel of it that no child covers is the
     // color of the card. Without bg="none" the same panel is a box with a color of its own, which is what the test is for.
     void aGroupDrawsNoBox()
     {
@@ -37,7 +37,7 @@ private slots:
         QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.muiproj"), &err), qPrintable(err));
         auto pixelAt = [&](bool none) {
             Document doc;
-            if (!XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/main.xml"), &err)) return QRgb(0);
+            if (!XmlIO::load(doc, QStringLiteral(EXPORT_FIXTURE_DIR "/main.screen"), &err)) return QRgb(0);
             Node *g = nullptr;
             std::function<void(Node *)> walk = [&](Node *n) { if (n->attr("id") == "group1") g = n; for (Node *k : n->children) walk(k); };
             walk(doc.root());
@@ -56,7 +56,7 @@ private slots:
         QVERIFY2(pixelAt(false) != card, "a panel with no bg=\"none\" must be a visible box");
     }
 
-    // A number that doesn't fit its byte is limited as the runtime limits it: radius="300" in layout.xml is 255, and not
+    // A number that doesn't fit its byte is limited as the runtime limits it: radius="300" in layout.screen is 255, and not
     // 44, which is what a cast to a byte gives. A button's corners stop at half its height, so no picture shows the difference.
     void aByteAttributeIsLimitedLikeTheRuntime()
     {
@@ -139,9 +139,9 @@ private slots:
 private:
     static void report(const char *format, const char *dir, int allowedDelta, double allowedPercent)
     {
-        for (const char *screen : { "main.xml", "settings.xml", "widgets.xml", "layout.xml" }) {
+        for (const char *screen : { "main.screen", "settings.screen", "widgets.screen", "layout.screen" }) {
             const QString base = QString::fromLatin1(dir);
-            const QString rawName = QString(screen).replace(".xml", "").replace("main", "frame") + ".raw";
+            const QString rawName = QString(screen).replace(".screen", "").replace("main", "frame") + ".raw";
             Document doc;
             QString err;
             QVERIFY2(XmlIO::load(doc, base + "/" + screen, &err), qPrintable(err));
@@ -185,8 +185,8 @@ private:
                 got.convertToFormat(QImage::Format_RGB32).save(base + "/" + rawName + ".exported.png");
                 ref.convertToFormat(QImage::Format_RGB32).save(base + "/" + rawName + ".canvas.png");
             }
-            // settings.xml has an image at 50% opacity, whose every pixel is a blend. It is reported and not checked.
-            if (QLatin1String(screen) != "settings.xml") {
+            // settings.screen has an image at 50% opacity, whose every pixel is a blend. It is reported and not checked.
+            if (QLatin1String(screen) != "settings.screen") {
                 QVERIFY2(maxDelta <= allowedDelta, qPrintable(QString("%1 %2: a channel is %3 off").arg(format, screen).arg(maxDelta)));
                 QVERIFY2(100.0 * different / 76800 <= allowedPercent, qPrintable(QString("%1 %2: %3 pixels differ").arg(format, screen).arg(different)));
             }

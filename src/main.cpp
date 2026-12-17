@@ -110,6 +110,7 @@ int main(int argc, char **argv)
             w.demoDrag(d[0], d[1].toInt(), d[2].toInt());
         });
     }
+    if (parser.isSet(zoom)) w.setZoomForPicture(parser.value(zoom).toInt());
     if (parser.isSet(grid)) w.showGridForPicture(parser.value(grid).toInt());
     if (parser.isSet(script)) w.showScript();
     if (parser.isSet(build)) w.buildResources();

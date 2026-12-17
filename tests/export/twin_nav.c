@@ -10,7 +10,7 @@
 #include "nav.h"
 
 #ifndef NAV_DIR
-#error "NAV_DIR is the folder of nav_a.xml and nav_b.xml."
+#error "NAV_DIR is the folder of nav_a.screen and nav_b.screen."
 #endif
 
 static char g_seen[256];
@@ -84,8 +84,8 @@ int main(void)
     static char memory[8 * 1024];
     mui_display_t d;
 
-    g_a_len = load(NAV_DIR "/nav_a.xml", g_a, sizeof g_a);
-    g_b_len = load(NAV_DIR "/nav_b.xml", g_b, sizeof g_b);
+    g_a_len = load(NAV_DIR "/nav_a.screen", g_a, sizeof g_a);
+    g_b_len = load(NAV_DIR "/nav_b.screen", g_b, sizeof g_b);
     if (!g_a_len || !g_b_len) { fprintf(stderr, "can't read the pages in %s\n", NAV_DIR); return 1; }
     memset(&d, 0, sizeof d);
     d.width = 320;

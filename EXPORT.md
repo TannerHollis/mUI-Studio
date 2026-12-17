@@ -1,7 +1,7 @@
 # Export a project as C code
 
 Studio can write a project as C code that you compile into your firmware. The
-code needs no XML parser and no script interpreter on the device.
+code needs no parser and no script interpreter on the device.
 
 To export, choose **Project > Export C Code** (F8). Studio writes the files to
 the `c` folder inside the project's output folder.
@@ -179,7 +179,7 @@ on a Cortex-M0+ with GCC 13 at `-Os`, and it uses no RAM.
 
 ### Add and remove elements
 
-A script can build elements from XML, and take them away again:
+A script can build elements from markup, and take them away again:
 
 ```
 box.add("<button id='ok' x='10' y='10' w='60' h='20' onclick='saved'/>")
@@ -188,12 +188,12 @@ remove(find("note"))
 box.clear()
 ```
 
-`element.add(xml)` and `append("id", xml)` add the elements under a parent, and
+`element.add(markup)` and `append("id", markup)` add the elements under a parent, and
 `append("", xml)` adds them to the screen's root. Both give 1 when they work and
 0 when they don't. `remove(element)` and `element.remove()` delete one element
 with everything in it, and `element.clear()` deletes its children.
 
-Studio turns each XML text into a C function, so the XML has to be a string that
+Studio turns each markup text into a C function, so the markup has to be a string that
 the script writes out. Keep these rules in mind:
 
 - A template that the script builds at run time isn't supported. Put the part
@@ -209,7 +209,7 @@ the script writes out. Keep these rules in mind:
   finds it, and a second element with the same id takes the name over. The
   generated code declares `ui_<screen>_<id>` for it, as for an element in the screen.
 - When `add` can't build every element, it deletes the ones that it built, puts the id
-  pointers back, and gives 0. `append` also writes "append: the XML or the parent is wrong" to the log.
+  pointers back, and gives 0. `append` also writes "append: the text or the parent is wrong" to the log.
 - `remove` forgets the ids and the `on` handlers of the element and of everything in it.
   The pointers that you keep in your own C code aren't cleared, so clear them
   yourself. A deleted element's memory can belong to a new element later, so
@@ -288,7 +288,7 @@ have a way around.
 
 | The script does | Why | What to do |
 |---|---|---|
-| Builds the XML of `add()` or `append()` at run time, for example `box.add("<label id='" + n + "'/>")` | Studio turns each XML text into a C function when it builds. | Write the XML out in full. Put the part that changes in a variable, and set it after you add the element: `box.add("<label id='n'/>")` and then `n.text = name`. |
+| Builds the markup of `add()` or `append()` at run time, for example `box.add("<label id='" + n + "'/>")` | Studio turns each markup text into a C function when it builds. | Write the markup out in full. Put the part that changes in a variable, and set it after you add the element: `box.add("<label id='n'/>")` and then `n.text = name`. |
 | Uses `$1` to `$9` in `add()` | There are no slots in the generated function. `$$` still gives a single `$`. | Set the member after you add the element, as above. |
 | Adds a `dialog` in a template | A dialog belongs to the screen. | Put the dialog in the screen with `open="true"`. It opens when the screen opens. |
 | Puts `grow`, `margin`, `self`, `row`, `col`, `row-span`, `col-span`, or `cell` on an element at the top of a template | The export doesn't know the parent. | Put the attribute on an element inside the template, or in the screen. |

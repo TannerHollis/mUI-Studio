@@ -273,7 +273,8 @@ bool Project::inlineScreenFiles(QString *error)
     QMap<QString, QList<ScreenGuide>> lines;
     for (const QString &entry : std::as_const(screens)) {
         QString name = entry;
-        if (entry.endsWith(QLatin1String(".xml"), Qt::CaseInsensitive)) {
+        // Such a project lists a file name, with a suffix, and holds no screen under it.
+        if (!screenText.contains(entry) && !QFileInfo(entry).suffix().isEmpty()) {
             QFile f(resolve(entry));
             if (!f.open(QIODevice::ReadOnly)) {
                 if (error) *error = QObject::tr("Couldn't read the screen file %1: %2").arg(entry, f.errorString());

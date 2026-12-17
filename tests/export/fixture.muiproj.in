@@ -1,16 +1,16 @@
 <muiproj name="Fixture" output="build">
   <display width="320" height="240" format="@EXPORT_FORMAT@"/>
   <memory name="qspi" kind="external" base="0x90000000" size="8388608" align="4096"/>
-  <screen src="main.xml"/>
-  <screen src="settings.xml"/>
-  <screen src="widgets.xml"/>
-  <screen src="layout.xml"/>
-  <screen src="main-menu.xml"/>
-  <screen src="my screen.xml"/>
-  <screen src="events.xml"/>
-  <screen src="binds.xml"/>
-  <screen src="nav_a.xml"/>
-  <screen src="nav_b.xml"/>
+  <screen src="main.screen"/>
+  <screen src="settings.screen"/>
+  <screen src="widgets.screen"/>
+  <screen src="layout.screen"/>
+  <screen src="main-menu.screen"/>
+  <screen src="my screen.screen"/>
+  <screen src="events.screen"/>
+  <screen src="binds.screen"/>
+  <screen src="nav_a.screen"/>
+  <screen src="nav_b.screen"/>
   <resource name="ui_font" kind="font" src="@ROOT@/resources/fonts/Ubuntu-Regular.ttf" memory="qspi" size="13" bpp="8" ranges="ascii,latin1" kerning="true"/>
   <resource name="logo" kind="image" src="@ROOT@/resources/test_image.png" memory="qspi" type="native"/>
 </muiproj>

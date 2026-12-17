@@ -57,7 +57,7 @@ public:
     // `path` with `.muiproj` on the end unless it has it.
     static QString withProjectSuffix(const QString &path);
     // Makes the shown screen, which isn't in a project, the first screen of a new project in `projectPath`. A screen with a file
-    // keeps it, and a new one is saved next to the project as `main.xml`. Returns false, and says why, if it can't.
+    // keeps it, and a new one is saved next to the project as `main`. Returns false, and says why, if it can't.
     bool saveProjectTo(const QString &projectPath);
     // Opens a `.muiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);

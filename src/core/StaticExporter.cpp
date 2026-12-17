@@ -634,7 +634,7 @@ private:
         if (!ok) return false;
         // append() and add() build elements from XML, and the C export has no XML parser.
         if (m_muisSource.contains(QStringLiteral("sys_(%1u,").arg(int(MUI_SC_SYS_APPEND)))) {
-            m_r.errors << QObject::tr("A script calls append() or add(), which need the XML runtime. Use the bundle, or make the elements hidden and show them.");
+            m_r.errors << QObject::tr("A script calls append() or add(), which need the runtime. Use the bundle, or make the elements hidden and show them.");
             return false;
         }
 
@@ -1177,7 +1177,7 @@ private:
             ++n;
             XmlResult r = XmlIO::parse(QStringLiteral("<mui>") + t.xml + QStringLiteral("</mui>"));
             if (!r.ok()) {
-                m_r.errors << QObject::tr("%1: The XML of the template in the script at line %2 is wrong: %3").arg(s.name).arg(t.line).arg(r.error);
+                m_r.errors << QObject::tr("%1: The markup of the template in the script at line %2 is wrong: %3").arg(s.name).arg(t.line).arg(r.error);
                 continue;
             }
             std::vector<const Node *> roots;

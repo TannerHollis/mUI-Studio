@@ -10,7 +10,7 @@ static Result compile(const QString &script, const QList<ElementId> &ids = {})
 {
     ScriptSource s;
     s.screen = QStringLiteral("main");
-    s.file = QStringLiteral("main.xml");
+    s.file = QStringLiteral("main.screen");
     s.text = script;
     return generate({ s }, { QStringLiteral("main") }, { { QStringLiteral("main"), ids } });
 }
@@ -180,7 +180,7 @@ private slots:
     {
         const Result r = compile(QStringLiteral("var a = 1\n\nvar b = oops + 1\n"));
         QVERIFY(!r.ok);
-        QVERIFY2(r.errors.join('\n').contains(QStringLiteral("main.xml:3:")), qPrintable(r.errors.join('\n')));
+        QVERIFY2(r.errors.join('\n').contains(QStringLiteral("main.screen:3:")), qPrintable(r.errors.join('\n')));
     }
 
     void findsElements()

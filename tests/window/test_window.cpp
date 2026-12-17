@@ -119,13 +119,13 @@ private slots:
     {
         m_dir = std::make_unique<QTemporaryDir>();
         for (const char *n : { "a", "b", "c" }) {
-            QFile f(path(QString("%1.xml").arg(n)));
+            QFile f(path(QString("%1.screen").arg(n)));
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(kScreen);
         }
         Project p;
         p.create(m_dir->filePath("demo.muiproj"), "demo");
-        p.screens = { "a.xml", "b.xml", "c.xml" };
+        p.screens = { "a.screen", "b.screen", "c.screen" };
         QString err;
         QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));      // the screens are named a, b, and c
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -183,7 +183,7 @@ private slots:
         f.write("<muiproj name=\"Bad\" output=\"build\">\n"
                 "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
                 "  <memory name=\"qspi\" kind=\"external\" base=\"0x90000000\" size=\"1048576\" align=\"16\"/>\n"
-                "  <screen src=\"a.xml\"/>\n"
+                "  <screen src=\"a.screen\"/>\n"
                 "  <resource name=\"my-font\" kind=\"font\" src=\"font.ttf\" memory=\"qspi\" size=\"12\" bpp=\"4\"/>\n"
                 "</muiproj>\n");
         f.close();
@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(m_asked, 0);
         QCOMPARE(m_win->m_project.screens, QStringList({ "a", "c" }));
         QVERIFY(m_win->tabFor("b") < 0);
-        QVERIFY(QFile::exists(path("b.xml")));                  // files of an older project stay
+        QVERIFY(QFile::exists(path("b.screen")));                  // files of an older project stay
         m_win->m_project.undo()->undo();
         QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "c" }));
         m_win->openScreen("b");
@@ -347,9 +347,9 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray saved = f.readAll();
         QVERIFY(saved.contains("<screen name=\"a\">"));
-        QVERIFY(!saved.contains(".xml"));
+        QVERIFY(!saved.contains(".screen"));
         QCOMPARE(onDisk("c"), 1);
-        QVERIFY(QFile::exists(path("a.xml")));
+        QVERIFY(QFile::exists(path("a.screen")));
         QVERIFY(m_win->openProjectFile(m_dir->filePath("demo.muiproj")));
         QVERIFY(!m_win->m_project.isModified());
         std::function<const Node *(const Node *)> find = [&](const Node *n) -> const Node * {
@@ -1536,11 +1536,11 @@ private slots:
         QTemporaryDir dir;
         Project p;
         p.create(dir.filePath("g.muiproj"), "g");
-        QFile f(p.resolve("main.xml"));
+        QFile f(p.resolve("main.screen"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("<mui><panel id='group1' x='0' y='0' w='100' h='50' bg='none'><button id='b'>B</button></panel></mui>");
         f.close();
-        p.screens << "main.xml";
+        p.screens << "main.screen";
         QString err;
         QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -2413,11 +2413,11 @@ private slots:
         const QStringList filters = MainWindow::openFilter().split(";;");
         QCOMPARE(filters.size(), 2);                               // projects, and all files: a screen is imported
         QVERIFY(filters[0].contains("*.muiproj"));
-        QVERIFY(!filters.join(' ').contains("*.xml"));
+        QVERIFY(!filters.join(' ').contains("*.screen"));
         QCOMPARE(MainWindow::withProjectSuffix("demo"), QString("demo.muiproj"));
         QCOMPARE(MainWindow::withProjectSuffix("demo.muiproj"), QString("demo.muiproj"));
         QCOMPARE(MainWindow::withProjectSuffix("DEMO.MUIPROJ"), QString("DEMO.MUIPROJ"));
-        QCOMPARE(MainWindow::withProjectSuffix("demo.xml"), QString("demo.xml.muiproj"));      // a screen's name isn't a project's
+        QCOMPARE(MainWindow::withProjectSuffix("demo.screen"), QString("demo.screen.muiproj"));      // a screen's name isn't a project's
     }
 
     // New makes a project with one screen and the global script. It has no folder of yours until you save it.
@@ -2453,7 +2453,7 @@ private slots:
         QVERIFY(m_win->m_doc->find(uid));
         QVERIFY(m_win->m_doc->undo()->canUndo());
         QVERIFY(!m_win->m_doc->isModified());
-        QVERIFY(!QFileInfo::exists(dir.filePath("main.xml")));       // the screen is in the project file
+        QVERIFY(!QFileInfo::exists(dir.filePath("main.screen")));       // the screen is in the project file
         QVERIFY(QFileInfo::exists(dir.filePath("global.muis")));
         Project p;
         QString err;
@@ -2925,7 +2925,7 @@ private slots:
         QVERIFY(!MainWindow::recentProjects().contains(QDir::cleanPath(made[11])));
         QCOMPARE(m_asked, 1);
         // Screens that an older version listed are left out.
-        QSettings().setValue("recent/projects", QStringList({ dir.filePath("old.xml"), made[3] }));
+        QSettings().setValue("recent/projects", QStringList({ dir.filePath("old.screen"), made[3] }));
         QCOMPARE(MainWindow::recentProjects(), QStringList({ made[3] }));
         // A new window starts with an untitled project, whatever the list holds.
         {
@@ -2946,13 +2946,13 @@ private slots:
     {
         QTemporaryDir dir;
         {
-            QFile f(dir.filePath("s.xml"));
+            QFile f(dir.filePath("s.screen"));
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(kScreen);
         }
         Project p;
         p.create(dir.filePath("other.muiproj"), "other");
-        p.screens = { "s.xml" };
+        p.screens = { "s.screen" };
         QString err;
         QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -3422,7 +3422,7 @@ private slots:
         QTemporaryDir dir;
         Project p;
         p.create(dir.filePath("e.muiproj"), "e");
-        p.screens = QStringList{ "a.xml" };
+        p.screens = QStringList{ "a.screen" };
         p.resources.clear();
         p.edit("board", [](Project &q) { q.boardFile = "board.muis"; });
         auto write = [&](const char *name, const QByteArray &text) {
@@ -3431,7 +3431,7 @@ private slots:
             f.write(text);
         };
         write("board.muis", "board void report(int v, const char s[]);\nevent void reading(int value, const char who[]);\nevent void many(const int v[]);\n");
-        write("a.xml", "<mui><label id=\"out\">-</label><slider id=\"level\" min=\"0\" max=\"100\"/>"
+        write("a.screen", "<mui><label id=\"out\">-</label><slider id=\"level\" min=\"0\" max=\"100\"/>"
                        "<script type=\"muis\">int total; bind level->value = total;\n"
                        "void reading(int value, const char who[]) { total += value; out->text = \"hot\"; report(total, who); navigate(\"a\"); }\n"
                        "void many(const int v[]) { print(len(v) + v[1]); v[9]; }</script></mui>");
@@ -3682,14 +3682,14 @@ private slots:
         const int docSteps = doc->undo()->count();
         const QString screenName = project.screens.value(0);
 
-        project.edit("Add screen", [](Project &p) { p.screens << "zzz.xml"; });
-        QVERIFY(project.screens.contains("zzz.xml"));
+        project.edit("Add screen", [](Project &p) { p.screens << "zzz.screen"; });
+        QVERIFY(project.screens.contains("zzz.screen"));
         QVERIFY2(m_win->aUndo->text().contains("Add screen"), qPrintable(m_win->aUndo->text()));
         m_win->aUndo->trigger();
-        QVERIFY(!project.screens.contains("zzz.xml"));
+        QVERIFY(!project.screens.contains("zzz.screen"));
         QCOMPARE(doc->undo()->count(), docSteps);                 // the screen's history wasn't touched
         m_win->aRedo->trigger();
-        QVERIFY(project.screens.contains("zzz.xml"));
+        QVERIFY(project.screens.contains("zzz.screen"));
 
         // An edit to the screen makes Undo act on the screen again.
         Node *added = Edit::add(doc, doc->root(), "label", QPoint(5, 5));
@@ -3697,8 +3697,8 @@ private slots:
         QVERIFY2(m_win->aUndo->text().contains(doc->undo()->undoText()), qPrintable(m_win->aUndo->text()));
         m_win->aUndo->trigger();
         QVERIFY(!doc->find(added->uid));
-        QVERIFY(project.screens.contains("zzz.xml"));              // and the project's edit is still there
-        project.edit("Remove screen", [](Project &p) { p.screens.removeAll("zzz.xml"); });
+        QVERIFY(project.screens.contains("zzz.screen"));              // and the project's edit is still there
+        project.edit("Remove screen", [](Project &p) { p.screens.removeAll("zzz.screen"); });
         Q_UNUSED(screenName);
     }
 
@@ -3743,7 +3743,7 @@ private slots:
         select("a");
         Document *doc = m_win->m_doc;
         ScriptPanel *panel = m_win->m_scriptPanel;
-        QVERIFY(!panel->script());                          // a.xml has no script
+        QVERIFY(!panel->script());                          // a.screen has no script
         auto *add = panel->findChild<QPushButton *>("addScript");
         QVERIFY(add);
         add->click();

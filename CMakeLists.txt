@@ -188,7 +188,7 @@ endif()
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_argb8888)    # not export_test: that is the name of the program on Linux
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml nav_a.xml nav_b.xml)
+foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
@@ -197,7 +197,7 @@ set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
+    DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/events.screen tests/export/binds.screen tests/export/nav_a.screen tests/export/nav_b.screen tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
     VERBATIM)
 add_library(export_mui STATIC ${MUI_CORE})
 target_include_directories(export_mui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -228,7 +228,7 @@ set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 # exported C code, and each compares its report with tests/export/events.h.
 add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin PRIVATE tests/export ${ROOT}/rt/ts)
-target_compile_definitions(export_twin PRIVATE "EVENTS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.xml\"")
+target_compile_definitions(export_twin PRIVATE "EVENTS_SCREEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.screen\"")
 target_link_libraries(export_twin PRIVATE studio_mui)
 if(MSVC)
     target_compile_definitions(export_twin PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -238,7 +238,7 @@ add_test(NAME export_twin COMMAND export_twin)
 # The same for the binds screen: the runtime's engine against the one in muis.c, with the steps in binds_run.h.
 add_executable(export_twin_binds tests/export/twin_binds.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin_binds PRIVATE tests/export ${ROOT}/rt/ts)
-target_compile_definitions(export_twin_binds PRIVATE "BINDS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/binds.xml\"")
+target_compile_definitions(export_twin_binds PRIVATE "BINDS_SCREEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/binds.screen\"")
 target_link_libraries(export_twin_binds PRIVATE studio_mui)
 if(MSVC)
     target_compile_definitions(export_twin_binds PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -263,7 +263,7 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml nav_a.xml nav_b.xml)
+    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
@@ -271,7 +271,7 @@ function(studio_export_variant tag format)
     set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/muis.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
+        DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/events.screen tests/export/binds.screen tests/export/nav_a.screen tests/export/nav_b.screen tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
         VERBATIM)
     add_library(export_mui_${tag} STATIC ${MUI_CORE})
     target_include_directories(export_mui_${tag} PUBLIC ${ROOT}/include ${c})
@@ -307,7 +307,7 @@ set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VA
 function(studio_muis_export_test tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/muis_export${tag})
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml plain.xml second.xml global.muis board.muis)
+    foreach(f main.screen plain.screen second.screen global.muis board.muis)
         configure_file(tests/muis/${f} ${dir}/${f} COPYONLY)
     endforeach()
     file(READ tests/muis/fixture.muiproj project)
@@ -319,7 +319,7 @@ function(studio_muis_export_test tag format)
     add_custom_command(OUTPUT ${files}
         BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/muis_scripts.h
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/muis/main.xml tests/muis/plain.xml tests/muis/second.xml
+        DEPENDS studio_export_c studio_bake tests/muis/main.screen tests/muis/plain.screen tests/muis/second.screen
                 tests/muis/global.muis tests/muis/board.muis tests/muis/fixture.muiproj
         VERBATIM)
     add_custom_target(muis_export_c${tag} DEPENDS ${files})
@@ -345,7 +345,7 @@ studio_muis_export_test(_rgb565 rgb565)
 # Exports tests/data, whose script reads an asset that is a const array and one that is in the .bin, and runs it.
 set(DATA_EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/data_export)
 file(MAKE_DIRECTORY ${DATA_EXPORT_DIR})
-foreach(f fixture.muiproj main.xml board.muis table.bin)
+foreach(f fixture.muiproj main.screen board.muis table.bin)
     configure_file(tests/data/${f} ${DATA_EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(c ${DATA_EXPORT_DIR}/build/c)
@@ -353,7 +353,7 @@ set(DATA_EXPORT_FILES ${c}/ui.c ${c}/ui_assets.c ${c}/muis_scripts.c)
 add_custom_command(OUTPUT ${DATA_EXPORT_FILES}
     BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/muis_scripts.h ${c}/ui_assets.h ${c}/assets.h
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${DATA_EXPORT_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/data/fixture.muiproj tests/data/main.xml tests/data/board.muis tests/data/table.bin
+    DEPENDS studio_export_c studio_bake tests/data/fixture.muiproj tests/data/main.screen tests/data/board.muis tests/data/table.bin
     VERBATIM)
 add_custom_target(data_export_c DEPENDS ${DATA_EXPORT_FILES})
 add_library(data_export_mui STATIC ${MUI_CORE})
@@ -376,7 +376,7 @@ add_test(NAME export_data_assets COMMAND data_export_test)
 # second build sets MUI_RT_XML=0, which compiles the parser out of the runtime.
 set(MUIS_BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/muis_bundle)
 file(MAKE_DIRECTORY ${MUIS_BUNDLE_DIR})
-foreach(f fixture.muiproj main.xml plain.xml second.xml global.muis board.muis)
+foreach(f fixture.muiproj main.screen plain.screen second.screen global.muis board.muis)
     configure_file(tests/muis/${f} ${MUIS_BUNDLE_DIR}/${f} COPYONLY)
 endforeach()
 set(MUIS_BUNDLE ${MUIS_BUNDLE_DIR}/build/bundle)
@@ -385,7 +385,7 @@ add_custom_command(OUTPUT ${MUIS_BUNDLE_FILES}
     BYPRODUCTS ${MUIS_BUNDLE}/c/ui_bundle_data.h ${MUIS_BUNDLE}/board_api.h
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> --bundle
             ${MUIS_BUNDLE_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/muis/main.xml tests/muis/plain.xml tests/muis/second.xml
+    DEPENDS studio_export_c studio_bake tests/muis/main.screen tests/muis/plain.screen tests/muis/second.screen
             tests/muis/global.muis tests/muis/board.muis tests/muis/fixture.muiproj
     VERBATIM)
 add_custom_target(muis_bundle_files DEPENDS ${MUIS_BUNDLE_FILES})
@@ -414,7 +414,7 @@ endforeach()
 function(studio_bundle_test tag flag)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/bundle_${tag})
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.xml" events.xml binds.xml nav_a.xml nav_b.xml)
+    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT argb8888)
@@ -430,7 +430,7 @@ function(studio_bundle_test tag flag)
     add_custom_command(OUTPUT ${generated}
         BYPRODUCTS ${out}/bin/ui_bundle.h
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${flag} ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/fixture.muiproj.in
+        DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/fixture.muiproj.in
         VERBATIM)
     add_executable(bundle_test_${tag} tests/bundle/harness.c ${generated})
     target_include_directories(bundle_test_${tag} PRIVATE ${include})

@@ -101,7 +101,7 @@ private slots:
     void theCExportMakesScreenNamesSafe()
     {
         QTemporaryDir dir;
-        const QStringList names = { "main-menu.xml", "my screen.xml" };
+        const QStringList names = { "main-menu.screen", "my screen.screen" };
         writeScreens(dir, names);
         Project p;
         p.create(dir.filePath("c.muiproj"), "c");
@@ -119,8 +119,8 @@ private slots:
         QVERIFY(text.contains("\"main-menu\"") || text.contains("\"my screen\""));     // ui_show() still takes the real name
         QVERIFY(!text.contains("ui_main-menu"));
 
-        writeScreens(dir, { "other-one.xml", "other one.xml" });
-        p.screens = { "other-one.xml", "other one.xml" };
+        writeScreens(dir, { "other-one.screen", "other one.screen" });
+        p.screens = { "other-one.screen", "other one.screen" };
         QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         const StaticExportReport clash = StaticExporter::run(p, options);
         QVERIFY(!clash.ok);
@@ -132,16 +132,16 @@ private slots:
         QTemporaryDir dir;
         Project p;
         p.create(dir.filePath("t.muiproj"), "t");
-        p.screens = QStringList{ "a.xml" };
+        p.screens = QStringList{ "a.screen" };
         p.resources.clear();
         StaticExportOptions options;
         options.exportAssets = false;
         auto errors = [&](const QByteArray &xml) {
-            QFile f(dir.filePath("a.xml"));
+            QFile f(dir.filePath("a.screen"));
             if (!f.open(QIODevice::WriteOnly)) return QString("no file");
             f.write(xml);
             f.close();
-            p.screens = QStringList{ "a.xml" };
+            p.screens = QStringList{ "a.screen" };
             p.inlineScreenFiles(nullptr);
             return StaticExporter::run(p, options).errors.join('\n');
         };
@@ -149,7 +149,7 @@ private slots:
         QVERIFY(errors("<mui><button onclick=\"two\"/>" + typed + "</mui>").contains("nothing, or the element"));
         QVERIFY(errors("<mui>" + typed + "<script>print(1)</script></mui>").contains("one script language"));
         QVERIFY(errors("<mui><script type=\"muis\">void f() { gone(); }</script></mui>").contains("a, script"));
-        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("XML runtime"));
+        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("the runtime"));
         QVERIFY(errors("<mui><tooltip for=\"b\"/><button id=\"b\"/></mui>").contains("element before it"));
         QVERIFY(errors("<mui><button id=\"b\"/><scrollbar for=\"b\"/></mui>").contains("scroll view before it"));
     }
@@ -159,9 +159,9 @@ private slots:
         QTemporaryDir dir;
         Project p;
         p.create(dir.filePath("s.muiproj"), "s");
-        p.screens = QStringList{ "a.xml" };
+        p.screens = QStringList{ "a.screen" };
         p.resources.clear();
-        QFile f(dir.filePath("a.xml"));
+        QFile f(dir.filePath("a.screen"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("<mui/>");
         f.close();
@@ -201,11 +201,11 @@ private slots:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("<mguiproj name=\"Old\" output=\"build\">\n"
                 "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
-                "  <screen src=\"old.xml\"/>\n"
+                "  <screen src=\"old.screen\"/>\n"
                 "  <scripts global=\"global.mgs\"/>\n"
                 "</mguiproj>\n");
         f.close();
-        QFile s(dir.filePath("old.xml"));
+        QFile s(dir.filePath("old.screen"));
         QVERIFY(s.open(QIODevice::WriteOnly));
         s.write("<mgui>\n  <label id=\"a\" text=\"Hello\" onclick=\"go\"/>\n"
                 "  <script type=\"mgs\">void go() { count++; a->text = \"Hi\"; }</script>\n</mgui>\n");
@@ -217,7 +217,7 @@ private slots:
         QCOMPARE(p.globalScript, QString("global.mgs"));
 
         Document doc;
-        QVERIFY2(XmlIO::load(doc, dir.filePath("old.xml"), &err), qPrintable(err));
+        QVERIFY2(XmlIO::load(doc, dir.filePath("old.screen"), &err), qPrintable(err));
         QCOMPARE(doc.root()->tag, QString("mui"));
         const QString text = XmlIO::write(doc.root(), doc.device());
         QVERIFY2(text.contains("<mui") && !text.contains("mgui"), qPrintable(text));

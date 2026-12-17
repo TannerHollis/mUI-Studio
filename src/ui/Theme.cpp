@@ -166,6 +166,7 @@ QMenu::item { padding: 5px 28px 5px 28px; }
 QMenu::item:selected { background: %selection%; }
 QMenu::item:disabled { color: %dim%; }
 QMenu::separator { height: 1px; background: %border%; margin: 3px 0; }
+QMenu::icon { left: 8px; }
 QMenu::indicator { left: 6px; }
 
 QToolBar { background: %window%; border: 0; border-bottom: 1px solid %border%; spacing: 2px; padding: 3px 6px; }

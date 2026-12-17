@@ -473,6 +473,7 @@ void MainWindow::createMenus()
     file->addAction(aExit);
 
     QMenu *edit = menus()->addMenu(tr("&Edit"));
+    edit->setObjectName("editMenu");
     edit->addActions({ aUndo, aRedo });
     edit->addSeparator();
     edit->addActions({ aCut, aCopy, aPaste, aDuplicate, aDelete });
@@ -500,6 +501,7 @@ void MainWindow::createMenus()
     arrange->addActions({ aForward, aBackward, aFront, aBack });
 
     QMenu *view = menus()->addMenu(tr("&View"));
+    view->setObjectName("viewMenu");
     m_viewMenu = view;
     view->addAction(aSnap);
     view->addAction(aGrid);

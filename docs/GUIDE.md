@@ -22,7 +22,8 @@ module. Studio is developed and tested with these:
 - **Windows:** Visual Studio 2022 or later with the C++ workload, and Qt 6.9 for
   MSVC 64-bit.
 - **Linux:** Studio builds and passes its tests on Ubuntu 24.04 with GCC 13 and
-  Qt 6.9. Its window hasn't been tried on a desktop yet. The Qt that Ubuntu
+  Qt 6.9. Its window opens under WSL, and hasn't been tried on a native Linux
+  desktop. The Qt that Ubuntu
   24.04 packages is 6.4, which is older than Studio needs, so install a newer
   one, such as with the Qt online installer. You also need these packages:
 

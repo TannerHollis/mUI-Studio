@@ -189,6 +189,25 @@ BundleReport run(const Project &project)
                        MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, number };
         free(compiled);
     }
+    // A template is a screen of its own kind: the runtime adds copies of its one element.
+    for (const QString &key : project.templates) {
+        const QString name = Project::templateName(key);
+        const QByteArray doc = project.screenXml(key).toUtf8();
+        if (doc.contains("<script")) {
+            rep.errors << QObject::tr("The template “%1” has a script, which a build doesn't support yet.").arg(name);
+            continue;
+        }
+        uint8_t *compiled = nullptr;
+        uint32_t compiledSize = 0;
+        char error[96];
+        if (!mui_bundle_compile_screen(doc.constData(), size_t(doc.size()), &compiled, &compiledSize, error)) {
+            rep.errors << QObject::tr("Could not compile the template %1: %2").arg(name, QString::fromUtf8(error));
+            continue;
+        }
+        items << Item{ name.toUtf8(), QByteArray(reinterpret_cast<const char *>(compiled), qsizetype(compiledSize)),
+                       MUI_BUNDLE_TEMPLATE, MUI_SECTION_SCREENS };
+        free(compiled);
+    }
     QTemporaryDir obj;
     for (const Resource &r : project.resources) {
         const bool font = r.kind == Resource::Kind::Font;

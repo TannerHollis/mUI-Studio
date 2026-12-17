@@ -271,6 +271,28 @@ private slots:
         QVERIFY(mui_bundle_find(&b, "@1", MUI_BUNDLE_SCRIPT, &a, &size) && size > 0);
     }
 
+    void templatesAreAssetsOfTheBundle()
+    {
+        Project p;
+        make(p);
+        p.templates = { "#Row" };
+        p.screenText.insert("#Row", "<mui><panel w='90' h='20'><label id='title'>x</label></panel></mui>");
+        BundleReport r = BundleBuilder::run(p);
+        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
+        const QByteArray bin = read("build/bundle/bin/ui.bin");
+        mui_bundle_t b;
+        const mui_asset_t file = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
+        QVERIFY(mui_bundle_open(&b, &file));
+        mui_asset_t a;
+        uint32_t size = 0;
+        QVERIFY(mui_bundle_find(&b, "Row", MUI_BUNDLE_TEMPLATE, &a, &size) && size > 0);
+        QVERIFY(!mui_bundle_find(&b, "Row", MUI_BUNDLE_SCREEN, &a, &size));
+
+        p.screenText["#Row"] = "<mui><panel/><panel/></mui>";
+        r = BundleBuilder::run(p);
+        QVERIFY2(r.errors.join(' ').contains("Row"), qPrintable(r.errors.join(' ')));
+    }
+
     void aScriptMistakeNamesTheScriptAndWritesNothing()
     {
         Project p;

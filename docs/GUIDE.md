@@ -466,7 +466,9 @@ It has a top element, usually a panel, and the elements that it holds.
 To rename, duplicate, or delete a template, right-click it under **Templates**.
 Undo brings a deleted template back. Studio saves templates in the project file.
 
-A build doesn't include templates yet, and a script can't add one yet.
+**Build Bundle** includes each template, and your C code adds a copy with
+`mui_rt_add()`. A script can't add one yet, a template can't have a script in a
+build, and the C export doesn't include templates.
 
 ## Add fonts and images
 

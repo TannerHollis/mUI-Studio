@@ -67,8 +67,9 @@ int main(void)
     d.band_lines = 16;
     d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider };
-    mg_rt_register(tags, 4);
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider,
+                                                &mg_rt_tag_progress };
+    mg_rt_register(tags, 5);
 
     static uint32_t memory[512];
     mg_rt_sc_config_t config;
@@ -108,6 +109,15 @@ int main(void)
     click(element("mark"));
     CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
     CHECK(!strcmp(mg_label_text(element("status")), "two"));
+
+    /* The same as in the C export: bind, find(), remove(), animate(), a timer, and back(). */
+    CHECK(!strcmp(mg_label_text(element("copy")), "often"));
+    click(element("more"));
+    CHECK(element("gone") == NULL);
+    CHECK(g_count == 5);                            /* the timer isn't due yet */
+    for (int i = 0; i < 20; i++) turn();
+    CHECK(g_count == 6 && g_reports[5] == 7);
+    CHECK(element("go") != NULL && element("more") == NULL);
     printf("ok\n");
     return 0;
 }

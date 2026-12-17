@@ -85,6 +85,15 @@ int main(void)
     click(ui_second_mark);
     CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
     CHECK(!strcmp(mg_label_text(ui_second_status), "two"));
+
+    /* A bind statement, find(), remove(), animate(), a timer, and back(). */
+    CHECK(!strcmp(mg_label_text(ui_second_copy), "often"));
+    click(ui_second_more);
+    CHECK(!mg_obj_valid(ui_second_gone));
+    CHECK(g_count == 5);                            /* the timer isn't due yet */
+    for (int i = 0; i < 20; i++) ui_tick(20);
+    CHECK(g_count == 6 && g_reports[5] == 7);
+    CHECK(ui_main_go != NULL && ui_second_more == NULL);
     CHECK(mgs_fault == MGS_OK);
     printf("ok\n");
     return 0;

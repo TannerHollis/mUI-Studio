@@ -1,8 +1,19 @@
 <mgui>
   <button id="mark" x="10" y="10" w="80" h="30" text="Mark" onclick="marked"/>
   <label id="status" x="10" y="50">-</label>
+  <button id="more" x="100" y="10" w="80" h="30" text="More" onclick="more"/>
+  <label id="gone" x="10" y="90">gone</label>
+  <label id="copy" x="10" y="120">-</label>
+  <progress id="bar" x="10" y="150" w="100" h="10" value="0"/>
   <script type="mgs"><![CDATA[
 int visits;
+bind copy->text = visits > 1 ? "often" : "new";
+void later() { report(7); back(); }
+void more() {
+    if (find("gone") != NULL) find("gone")->remove();
+    bar->animate("value", 50, 100);
+    after(100, later);
+}
 void marked() { visits++; status->text = "two"; report(1000 + visits + presses); }
 ]]></script>
 </mgui>

@@ -37,7 +37,7 @@ static mg_obj_t *ui_element(const char *id)
 {
     const ui_element_t *e = g_current ? g_current->elements : NULL;
     for (; e && e->id; e++)
-        if (!strcmp(e->id, id)) return *e->object;
+        if (!strcmp(e->id, id)) return *e->object && mg_obj_valid(*e->object) ? *e->object : NULL;
     return NULL;
 }
 
@@ -90,6 +90,9 @@ bool mgs_element_set(const char *id, const char *n, int32_t v, const char *text)
 {
     mg_obj_t *o = ui_element(id);
     if (!o) return false;
+    int32_t was = 0;                /* bindings write on every tick, so skip what changes nothing */
+    const char *old = NULL;
+    if (mgs_element_get(id, n, &was, &old) && (text ? old && !strcmp(old, text) : !old && was == v)) return true;
     if (text) {
         if (strcmp(n, "text")) return false;
 #if MG_USE_LABEL
@@ -288,6 +291,147 @@ struct ScreenCode {
     bool fragment = false;      // the code of a template
 };
 
+// The rest of what the typed scripts ask of the firmware: timers, screen changes, and elements.
+const char *const kSystemGlue = R"(/* ---- what else the scripts ask for */
+
+#ifndef UI_TIMERS
+#define UI_TIMERS 8               /* Timers that run at once. */
+#endif
+
+static struct { int id; uint32_t ms, left; bool every; char name[24]; } g_timers[UI_TIMERS];
+static int g_timer_id;
+
+static void ui_timers_clear(void) { memset(g_timers, 0, sizeof g_timers); }
+
+static void ui_timers_run(uint32_t ms)
+{
+    for (int i = 0; i < UI_TIMERS; i++) {
+        if (!g_timers[i].id) continue;
+        if (g_timers[i].left > ms) {
+            g_timers[i].left -= ms;
+            continue;
+        }
+        char name[24];
+        memcpy(name, g_timers[i].name, sizeof name);
+        if (g_timers[i].every) g_timers[i].left = g_timers[i].ms;
+        else g_timers[i].id = 0;
+        ui_script_call(name, "");
+    }
+}
+
+#if MG_CFG_ANIM
+static void ui_set_value(void *target, int32_t v)
+{
+    mg_obj_t *o = (mg_obj_t *)target;
+    if (!mg_obj_valid(o)) return;
+#if MG_USE_SLIDER
+    if (mg_is_slider(o)) mg_slider_set(o, (int16_t)v);
+#endif
+#if MG_USE_PROGRESS
+    if (mg_is_progress(o)) mg_progress_set(o, (int16_t)v);
+#endif
+}
+#endif
+
+static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms)
+{
+    mg_obj_t *o = ui_element(id);
+    int32_t from = 0;
+    const char *text = NULL;
+    if (!o || ms < 0 || ms > 65535 || !mgs_element_get(id, n, &from, &text) || text) return false;
+#if MG_CFG_ANIM
+    if (!strcmp(n, "x")) return mg_obj_animate(o, MG_PROP_X, to, (uint16_t)ms, MG_EASE_OUT);
+    if (!strcmp(n, "y")) return mg_obj_animate(o, MG_PROP_Y, to, (uint16_t)ms, MG_EASE_OUT);
+    if (!strcmp(n, "w")) return mg_obj_animate(o, MG_PROP_WIDTH, to, (uint16_t)ms, MG_EASE_OUT);
+    if (!strcmp(n, "h")) return mg_obj_animate(o, MG_PROP_HEIGHT, to, (uint16_t)ms, MG_EASE_OUT);
+#if MG_CFG_OPACITY
+    if (!strcmp(n, "opacity")) return mg_obj_animate(o, MG_PROP_OPACITY, to, (uint16_t)ms, MG_EASE_OUT);
+#endif
+    if (!strcmp(n, "value")) {
+        mg_anim_t a;
+        memset(&a, 0, sizeof a);
+        a.target = o;
+        a.set = ui_set_value;
+        a.from = from;
+        a.to = to;
+        a.duration_ms = (uint16_t)ms;
+        a.ease = MG_EASE_OUT;
+        return mg_anim_start(&a);
+    }
+#endif
+    return mgs_element_set(id, n, to, NULL);
+}
+
+bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
+{
+    switch (what) {
+    case MGS_SYS_AFTER:
+    case MGS_SYS_EVERY:
+        for (int i = 0; numbers[0] >= 0 && i < UI_TIMERS; i++) {
+            if (g_timers[i].id || strlen(texts[0]) >= sizeof g_timers[i].name) continue;
+            g_timers[i].id = ++g_timer_id;
+            g_timers[i].ms = g_timers[i].left = (uint32_t)numbers[0];
+            g_timers[i].every = what == MGS_SYS_EVERY;
+            strcpy(g_timers[i].name, texts[0]);
+            *result = g_timers[i].id;
+            break;
+        }
+        return true;
+    case MGS_SYS_CANCEL:
+        for (int i = 0; i < UI_TIMERS; i++)
+            if (numbers[0] && g_timers[i].id == numbers[0]) {
+                g_timers[i].id = 0;
+                *result = 1;
+            }
+        return true;
+    case MGS_SYS_NAVIGATE:
+        if (ui_find(texts[0])) {
+            ui_navigate_request(texts[0]);
+            *result = 1;
+        }
+        return true;
+    case MGS_SYS_BACK:
+        if (g_depth > 0) {
+            ui_navigate_request("");
+            *result = 1;
+        }
+        return true;
+    case MGS_SYS_FIND:
+        *result = ui_element(texts[0]) != NULL;
+        return true;
+    default:
+        break;
+    }
+    mg_obj_t *o = ui_element(texts[0]);
+    if (!o) return false;
+    switch (what) {
+    case MGS_SYS_REMOVE:
+        mg_obj_delete(o);
+        *result = 1;
+        return true;
+    case MGS_SYS_CLEAR:
+        while (o->child) mg_obj_delete(o->child);
+        *result = 1;
+        return true;
+    case MGS_SYS_ANIMATE:
+        *result = ui_animate(texts[0], texts[1], numbers[0], numbers[1]);
+        return true;
+    case MGS_SYS_IS: {
+        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
+                                             "selected", "text" };
+        int32_t n = 0;
+        const char *text = NULL;
+        if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
+        *result = mgs_element_get(texts[0], names[numbers[0]], &n, &text);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+)";
+
 class Builder {
 public:
     Builder(const Project &p, const StaticExportOptions &o, StaticExportReport &r) : m_p(p), m_o(o), m_r(r) {}
@@ -414,6 +558,11 @@ private:
         }
         mg_sc_c_free(&files);
         if (!ok) return false;
+        // append() and add() build elements from XML, and the C export has no XML parser.
+        if (m_mgsSource.contains(QStringLiteral("sys_(%1u,").arg(int(MG_SC_SYS_APPEND)))) {
+            m_r.errors << QObject::tr("A script calls append() or add(), which need the XML runtime. Use the bundle, or make the elements hidden and show them.");
+            return false;
+        }
 
         mg_sc_symbols_t symbols{};
         mg_sc_symbols(&in, &symbols);
@@ -1074,7 +1223,7 @@ private:
         h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mg_display_t *display);\n\n");
         h += QStringLiteral("/* Shows a screen by name. Returns false if there is no such screen. */\nbool ui_show(const char *screen);\n\n");
         h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mg_refresh_step() or mg_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
-        if (m_usage.nav || m_script.features.contains(QStringLiteral("nav")))
+        if ((m_mgs || m_usage.nav || m_script.features.contains(QStringLiteral("nav"))))
             h += QStringLiteral("/* Asks ui_tick() to show a screen, or to go back when the name is empty. The goto and\n * back attributes, and scripts, call it. */\nvoid ui_navigate_request(const char *name);\n\n");
         h += QStringLiteral("/* The screens, in the order of the project. */\n");
         for (const ScreenCode &s : m_codes) h += QStringLiteral("#define UI_SCREEN_%1 \"%2\"\n").arg(s.sid.toUpper(), s.name);
@@ -1166,9 +1315,9 @@ private:
     {
         QString c;
         c += QStringLiteral("/* Generated by mgui Studio. Do not edit. */\n#include \"ui.h\"\n\n#include <string.h>\n\n#include \"config.h\"\n#include \"ui_assets.h\"\n#include \"ui_hooks.h\"\n");
-        const bool nav = m_usage.nav || m_script.features.contains(QStringLiteral("nav"));
+        const bool nav = (m_mgs || m_usage.nav || m_script.features.contains(QStringLiteral("nav")));
         c += m_hasScripts ? QStringLiteral("#include \"ui_script.h\"\n#define UI_SCRIPTS 1\n") : QStringLiteral("#define UI_SCRIPTS 0\n");
-        c += m_mgs ? QStringLiteral("#include \"mgs_scripts.h\"\n#define UI_MGS 1\n\nstatic void ui_script_call(const char *name, const char *id);\n") : QStringLiteral("#define UI_MGS 0\n");
+        c += m_mgs ? QStringLiteral("#include \"mgs_scripts.h\"\n#define UI_MGS 1\n\nstatic void ui_script_call(const char *name, const char *id);\nstatic void ui_timers_clear(void);\n") : QStringLiteral("#define UI_MGS 0\n");
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
         c += QStringLiteral("\ntypedef void (*ui_hook_t)(mg_obj_t *obj, mg_event_t event);\n"
                             "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
@@ -1224,9 +1373,9 @@ private:
                             "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
                             "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
                             "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
-                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_load((const mgs_script_t *)s->script);\n#endif\n#if UI_MGS\n    mgs_enter(s->number);\n#endif\n    return true;\n}\n\n"
+                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_load((const mgs_script_t *)s->script);\n#endif\n#if UI_MGS\n    ui_timers_clear();\n    mgs_enter(s->number);\n    mgs_bind();\n#endif\n    return true;\n}\n\n"
                             "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
-        if (m_mgs) c += QString::fromLatin1(kElementGlue);
+        if (m_mgs) c += QString::fromLatin1(kElementGlue) + QString::fromLatin1(kSystemGlue);
         const QString font = defaultFont();
         if (hasExternal())
             c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mg_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
@@ -1239,9 +1388,9 @@ private:
             c += QStringLiteral("#if UI_NAV\n/* A change of screen waits for the next ui_tick(), so that a handler never deletes its own element. */\n"
                                 "static char g_nav[24];\nstatic bool g_nav_set;\n\n"
                                 "void ui_navigate_request(const char *name)\n{\n    if (strlen(name) >= sizeof g_nav) return;\n    strcpy(g_nav, name);\n    g_nav_set = true;\n}\n#endif\n\n");
-        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mg_tick(ms);\n#if UI_SCRIPTS\n    mgs_tick(ms);\n#endif\n"
+        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mg_tick(ms);\n#if UI_SCRIPTS\n    mgs_tick(ms);\n#endif\n#if UI_MGS\n    ui_timers_run(ms);\n#endif\n"
                             "#if UI_NAV\n    if (g_nav_set) {\n        g_nav_set = false;\n        if (g_nav[0]) {\n            const ui_screen_t *s = ui_find(g_nav);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
-                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    mgs_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n}\n");
+                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    mgs_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n#if UI_MGS\n    mgs_bind();\n#endif\n}\n");
         return c;
     }
 

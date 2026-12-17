@@ -184,6 +184,7 @@ private slots:
         QVERIFY(errors("<mgui><button onclick=\"two\"/>" + typed + "</mgui>").contains("nothing, or the element"));
         QVERIFY(errors("<mgui>" + typed + "<script>print(1)</script></mgui>").contains("one script language"));
         QVERIFY(errors("<mgui><script type=\"mgs\">void f() { gone(); }</script></mgui>").contains("a, script"));
+        QVERIFY(errors("<mgui><panel id=\"list\"/><script type=\"mgs\">void f() { list->add(\"<label/>\"); }</script></mgui>").contains("XML runtime"));
     }
 
     void theScreenStyleIsSavedDrawnAndExported()

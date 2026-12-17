@@ -13,7 +13,6 @@
 #include "core/Exporter.h"
 
 extern "C" {
-#include "mui_rt_pack.h"
 }
 
 namespace {
@@ -32,10 +31,6 @@ MapInput MapInput::of(const Project &p)
     MapInput in;
     in.memories = p.memories;
     in.resources = p.resources;
-    in.screens = p.screens;
-    for (const QString &s : p.screens) in.screenDocs.insert(s, p.screenXml(s));
-    in.documentMemory = p.documentMemory;
-    in.packDocuments = p.packDocuments;
     in.bakerFormat = p.display.bakerFormat();
     in.baseDir = p.dir();
     return in;
@@ -137,22 +132,6 @@ QList<MapMemory> MemoryMap::plan(const MapInput &in)
             e.error = s.error;
             e.pending = !s.known;
             put(e);
-        }
-        if (m.name == in.documentMemory) {
-            for (const QString &screen : in.screens) {
-                MapEntry e;
-                e.kind = MapEntry::Document;
-                e.name = screen;
-                const QByteArray doc = in.screenDocs.value(screen).toUtf8();
-                e.size = quint32(doc.size());
-                if (in.packDocuments) {
-                    QByteArray packed(int(mui_rt_pack_bound(size_t(doc.size()))), 0);
-                    const size_t n = mui_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
-                                                 reinterpret_cast<uint8_t *>(packed.data()), 10);
-                    if (n) e.size = quint32(n);
-                }
-                put(e);
-            }
         }
         mm.used = end;
         out << mm;

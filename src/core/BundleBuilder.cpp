@@ -189,7 +189,6 @@ BundleReport run(const Project &project)
                        MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, number };
         free(compiled);
     }
-    if (const MemoryRegion *m = project.memory(project.documentMemory)) align[MUI_SECTION_SCREENS] = powerOfTwo(m->align);
     QTemporaryDir obj;
     for (const Resource &r : project.resources) {
         const bool font = r.kind == Resource::Kind::Font;

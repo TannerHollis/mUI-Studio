@@ -107,8 +107,6 @@ public:
         QStringList screens;
         QHash<QString, QString> screenText;
         QString outputDir;
-        QString documentMemory;
-        bool packDocuments = false;
         QMap<QString, QList<ScreenGuide>> guides;
         QString globalScript, boardFile;
         BundleSettings bundle;
@@ -131,11 +129,6 @@ public:
     QHash<QString, QString> screenText;
     QMap<QString, QList<ScreenGuide>> guides;   // the guides of each screen, by name
     QString outputDir = QStringLiteral("build");
-
-    // Runtime documents. When `documentMemory` names a memory, the build puts each screen in it as a
-    // document that `mui_rt_load` (or, if `packDocuments` is set, `mui_rt_load_packed`) can read.
-    QString documentMemory;
-    bool packDocuments = false;
 
     // The global script and the board declarations in the typed script language, relative to the project
     // file. Empty if the project has none.

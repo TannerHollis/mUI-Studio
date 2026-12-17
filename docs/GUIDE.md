@@ -4,13 +4,13 @@
 
 mUI Studio is an editor for mUI screens. You place elements on a canvas that
 draws with the same library that runs on your device, write scripts, and export
-the result as C code or as documents for the runtime.
+the result as C code or as a bundle for the runtime.
 
 ![The Studio window with a thermostat screen open and a slider selected](images/window-dark.png)
 
 This guide takes you from a new build to a working export. For the details of
-the C export, see [Export a project as C code](../EXPORT.md). For the document
-format, see [Runtime](../../docs/RUNTIME.md). For the script language and the tags,
+the C export, see [Export a project as C code](../EXPORT.md). For the runtime,
+see [Runtime](../../docs/RUNTIME.md). For the script language and the tags,
 see the [script language reference](../../docs/RUNTIME_LANGUAGE.md) and the
 [tags and attributes reference](../../docs/RUNTIME_TAGS.md).
 
@@ -525,25 +525,10 @@ code needs no parser and no script interpreter on the device. For what you
 compile and what you write yourself, see
 [Export a project as C code](../EXPORT.md).
 
-### Export documents for the runtime
-
-If your program loads screens when it runs, store the screens as documents:
-
-1. Choose **Project > Project Properties**, and open the **Output** tab.
-2. In **Store screens as documents in**, choose the memory that holds them.
-3. To save space, select **Compress the documents**. The decoder takes about 1,016
-   bytes of flash, so compression pays off above about 2.9 KB of documents. See
-   [Packed documents](../../docs/RUNTIME.md#packed-documents).
-4. Press F7.
-
-Studio writes the screens into the `.bin` file of that memory, and `assets.h`
-gets the address and size of each one. For the format and for loading a
-document, see [Compressed documents](../../docs/COMPRESSED_DOCUMENTS.md).
-
 ### Build a screen bundle
 
 A bundle holds the screens, scripts, fonts, and images in one place, and the runtime
-finds each one by name. Use it in place of documents and `assets.h`.
+finds each one by name. Use it in place of `assets.h`.
 
 1. Choose **Project > Project Properties**, and open the **Output** tab.
 2. In **Bundle**, choose one file, or one file for each section.
@@ -566,10 +551,9 @@ Studio writes the `bundle` folder inside the output folder:
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
-The bundle holds each screen in compiled form, not as XML text, so the **Pack
-documents** setting doesn't apply to it. If your firmware loads only compiled
-screens, set `MUI_RT_XML` to 0 to leave out the XML parser. Studio compiles with
-the default `MUI_XML_*` limits, so don't set lower ones on the board.
+The bundle holds each screen in compiled form, so the device needs no XML parser.
+Studio compiles with the default limits of the runtime, so don't set lower ones
+on the board.
 
 To run the scripts, build `rt/sc/mui_rt_sc.c`, `rt/sc/mui_sc_vm.c`, and
 `rt/src/mui_rt_assets.c` into your firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
@@ -611,7 +595,7 @@ A test differs from the device in these ways:
 Choose **Project > Project Properties**, open the **Display** tab, and set
 **Screen style** to **Dark**, **Light**, **Black and white**, **mUI Light**, or
 **mUI Dark**. The canvas draws with it, and the C export sets it in `ui_init()`.
-A program that loads documents or a bundle sets the style itself, with the matching
+A program that loads a bundle sets the style itself, with the matching
 `mui_style_...()` function.
 
 ## The title bar

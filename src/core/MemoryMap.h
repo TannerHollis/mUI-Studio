@@ -15,10 +15,6 @@
 struct MapInput {
     QList<MemoryRegion> memories;
     QList<Resource> resources;
-    QStringList screens;                // names
-    QHash<QString, QString> screenDocs; // the document of each screen
-    QString documentMemory;
-    bool packDocuments = false;
     QString bakerFormat;
     QString baseDir;
 
@@ -28,7 +24,7 @@ struct MapInput {
 
 // One resource or document in a memory.
 struct MapEntry {
-    enum Kind { Image, Font, Document, Data } kind = Image;
+    enum Kind { Image, Font, Data } kind = Image;
     QString name;
     quint32 address = 0;
     quint32 size = 0;                   // 0 while it is pending

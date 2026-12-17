@@ -15,10 +15,6 @@
 #include "binds.h"
 #include "nav.h"
 
-/* The screens main-menu and "my screen" are in the project as documents too, so assets.h has a macro for each. The names
- * have a hyphen and a space, and the macros only compile if the exporter made them safe. */
-static const mui_asset_t g_documents[] = { MUI_DOC_MAIN_MENU, MUI_DOC_MY_SCREEN };
-static const uint32_t g_document_sizes[] = { MUI_DOC_MAIN_MENU_SIZE, MUI_DOC_MY_SCREEN_SIZE, MUI_DOC_MAIN_MENU_ORIGINAL_SIZE };
 
 #ifndef BIN_PATH
 #error "BIN_PATH is the .bin file of the external memory."
@@ -256,7 +252,6 @@ int main(int argc, char **argv)
     /* Screens whose file names have a hyphen and a space: the symbols are made safe, and ui_show() takes the real name. */
     if (!ui_show("main-menu") || !ui_show("my screen")) { fprintf(stderr, "ui_show of an odd name failed\n"); return 1; }
     mui_refresh();
-    if (g_documents[0].addr == 0u || g_documents[1].addr == 0u || g_document_sizes[0] == 0u || g_document_sizes[1] == 0u) return 1;
     /* The events screen attaches handlers with `on`. The same screen runs in the runtime in twin.c, and both
      * must report what events.h says: a second `on` replaces the first, the other events keep the handler
      * that an attribute names, and the target can be a variable or sit inside a function. */

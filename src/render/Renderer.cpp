@@ -384,32 +384,6 @@ void Renderer::forgetAssets()
     m_failed.clear();
 }
 
-RenderResult Renderer::renderPacked(const QByteArray &packed, const DeviceSettings &dev)
-{
-    RenderResult out;
-    out.problems << refreshAssets();
-    if (!prepare(dev.width, dev.height)) {
-        out.problems << QObject::tr("The renderer could not start.");
-        return out;
-    }
-    mui_style()->font = &g_font;
-    const uint8_t *mem = reinterpret_cast<const uint8_t *>(packed.constData());
-    const mui_asset_t asset = MUI_ASSET_MEM(mem);
-    mui_rt_error_t err;
-    std::memset(&err, 0, sizeof err);
-    mui_rt_doc_t *loaded = mui_rt_load_packed(mui_screen(), &asset, uint32_t(packed.size()), &err);
-    if (!loaded) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
-    mui_obj_set_size(mui_screen(), int16_t(m_w), int16_t(m_h));
-    mui_invalidate_all();
-    mui_refresh();
-    out.image = m_frame.copy();
-    out.image.reinterpretAsFormat(QImage::Format_RGB32);
-    out.image = out.image.convertToFormat(QImage::Format_RGB32);
-    Quantizer::apply(out.image, dev.format);
-    if (loaded) mui_rt_unload(loaded);
-    return out;
-}
-
 Renderer::ResourceStatus Renderer::status(const QString &name) const
 {
     ResourceStatus s;

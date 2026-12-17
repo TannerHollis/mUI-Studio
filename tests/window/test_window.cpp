@@ -991,7 +991,6 @@ private slots:
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 },
                        { "qspi", MemoryRegion::Kind::External, 0, 1024 * 1024, 4096 } };
         p.resources.clear();
-        p.documentMemory.clear();
         p.bundle = BundleSettings();
         ProjectPropertiesDialog dialog(&p, 2);
         auto *split = dialog.findChild<QComboBox *>("bundleSplit");
@@ -1012,24 +1011,28 @@ private slots:
     {
         Project &p = m_win->m_project;
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 } };
+        QFile data(m_dir->filePath("table.bin"));
+        QVERIFY(data.open(QIODevice::WriteOnly));
+        data.write("0123456789");
+        data.close();
+        Resource res;
+        res.name = "table";
+        res.kind = Resource::Kind::Data;
+        res.source = m_dir->filePath("table.bin");
+        res.memory = "flash";
+        p.resources = { res };
         ProjectPropertiesDialog dialog(&p, 2);
         auto *tree = dialog.findChild<QTreeWidget *>();
         auto *table = dialog.findChild<QTableWidget *>();
         QVERIFY(tree && table);
+        // The map lists what the memory holds, with sizes, without a build.
         QCOMPARE(tree->topLevelItemCount(), 1);
-        QVERIFY2(tree->topLevelItem(0)->text(0).startsWith("flash: 0 B of 1,048,576 B used"), qPrintable(tree->topLevelItem(0)->text(0)));
-        QCOMPARE(tree->topLevelItem(0)->childCount(), 0);
-
-        // Choosing where the screens go lists them, with sizes, without a build.
-        auto *where = dialog.findChild<QComboBox *>("documentMemory");
-        QVERIFY(where);
-        where->setCurrentIndex(where->findData("flash"));
-        QCOMPARE(tree->topLevelItem(0)->childCount(), 3);
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 1);
         QVERIFY(tree->topLevelItem(0)->child(0)->text(2).endsWith(" B"));
         QVERIFY(tree->topLevelItem(0)->child(0)->text(1).startsWith("0x0804"));
 
         // A memory that is too small says by how much.
-        table->item(0, 3)->setText("100");
+        table->item(0, 3)->setText("10");
         QVERIFY2(tree->topLevelItem(0)->text(0).contains("too many"), qPrintable(tree->topLevelItem(0)->text(0)));
         table->item(0, 3)->setText("1M");
         QVERIFY(!tree->topLevelItem(0)->text(0).contains("too many"));
@@ -2471,7 +2474,6 @@ private slots:
     {
         Project p;
         p.create(m_dir->filePath("mem.muiproj"), "mem");
-        p.documentMemory = "qspi";
         p.bundle.memory = "qspi";
         Resource res;
         res.name = "logo";
@@ -2479,15 +2481,13 @@ private slots:
         p.resources << res;
         ProjectPropertiesDialog dialog(&p, 2);
         auto *table = dialog.findChild<QTableWidget *>();
-        auto *docs = dialog.findChild<QComboBox *>("documentMemory");
         auto *bundle = dialog.findChild<QComboBox *>("bundleMemory");
         auto *fonts = dialog.findChild<QComboBox *>("sectionMemory2");
-        QVERIFY(table && docs && bundle && fonts);
+        QVERIFY(table && bundle && fonts);
         const auto names = [](QComboBox *c) { QStringList l; for (int k = 1; k < c->count(); ++k) l << c->itemText(k); return l; };
         table->item(0, 0)->setText("qspi0");                           // a new name: the choices follow it
         QCOMPARE(names(fonts), QStringList({ "qspi0" }));
         QCOMPARE(bundle->currentText(), QString("qspi0"));
-        QCOMPARE(docs->currentText(), QString("qspi0"));
         for (QPushButton *b : dialog.findChildren<QPushButton *>())
             if (b->text() == "Add Memory") b->click();
         table->item(1, 0)->setText("qspi1");
@@ -2501,7 +2501,6 @@ private slots:
         QCOMPARE(fonts->currentIndex(), 0);                            // gone, so back to the bundle memory
         dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         QCOMPARE(p.bundle.memory, QString("qspi0"));
-        QCOMPARE(p.documentMemory, QString("qspi0"));
         QCOMPARE(p.resources[0].memory, QString("qspi0"));             // the resource follows its memory
     }
 

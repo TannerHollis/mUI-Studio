@@ -114,7 +114,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, screenText, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile, bundle }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, screenText, outputDir, guides, globalScript, boardFile, bundle }; }
 
 void Project::restore(const State &s)
 {
@@ -128,8 +128,6 @@ void Project::restore(const State &s)
     screens = s.screens;
     screenText = text;
     outputDir = s.outputDir;
-    documentMemory = s.documentMemory;
-    packDocuments = s.packDocuments;
     bundle = s.bundle;
     guides = s.guides;
     globalScript = s.globalScript;
@@ -160,9 +158,7 @@ void Project::create(const QString &path, const QString &name)
     globalScript.clear();
     boardFile.clear();
     outputDir = QStringLiteral("build");
-    documentMemory.clear();
     bundle = BundleSettings();
-    packDocuments = false;
     m_undo.clear();
     m_modified = true;
     m_undo.resetClean();
@@ -174,9 +170,7 @@ void Project::close()
 {
     m_path.clear();
     m_name.clear();
-    documentMemory.clear();
     bundle = BundleSettings();
-    packDocuments = false;
     memories.clear();
     resources.clear();
     screens.clear();
@@ -325,8 +319,6 @@ QString Project::toXml(const Project &p)
         o += r.ok() ? XmlIO::writeFragment(r.root.get(), 2) : XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 2);
         o += QStringLiteral("  </screen>\n");
     }
-    if (!p.documentMemory.isEmpty())
-        o += QStringLiteral("  <documents memory=\"%1\"%2/>\n").arg(esc(p.documentMemory), p.packDocuments ? QStringLiteral(" pack=\"true\"") : QString());
     QString bundle;
     if (p.bundle.split) bundle += QStringLiteral(" split=\"true\"");
     if (!p.bundle.memory.isEmpty()) bundle += QStringLiteral(" memory=\"%1\"").arg(esc(p.bundle.memory));
@@ -397,9 +389,7 @@ bool Project::load(const QString &path, QString *error)
     m_name = r.root->attr("name");
     outputDir = r.root->attr("output", "build");
     display = DisplayConfig();
-    documentMemory.clear();
     bundle = BundleSettings();
-    packDocuments = false;
     memories.clear();
     resources.clear();
     screens.clear();
@@ -417,9 +407,6 @@ bool Project::load(const QString &path, QString *error)
             bundle.split = n->attr("split") == "true";
             bundle.memory = n->attr("memory");
             for (int i = 0; i < 5; ++i) bundle.sectionMemory[i] = n->attr(QLatin1String(kBundleSections[i]));
-        } else if (n->tag == "documents") {
-            documentMemory = n->attr("memory");
-            packDocuments = n->attr("pack") == "true";
         } else if (n->tag == "display") {
             display.width = n->attr("width", "320").toInt();
             display.height = n->attr("height", "240").toInt();
@@ -578,8 +565,6 @@ QStringList Project::validate() const
             if (qint64(a.base) < qint64(b.base) + b.size && qint64(b.base) < qint64(a.base) + a.size)
                 p << QObject::tr("The memories “%1” and “%2” overlap.").arg(a.name, b.name);
         }
-    if (!documentMemory.isEmpty() && !memory(documentMemory))
-        p << QObject::tr("The documents are in a memory that doesn't exist: %1").arg(documentMemory);
     for (const QString &m : { bundle.memory, bundle.sectionMemory[0], bundle.sectionMemory[1], bundle.sectionMemory[2], bundle.sectionMemory[3], bundle.sectionMemory[4] })
         if (!m.isEmpty() && !memory(m)) p << QObject::tr("The bundle is in a memory that doesn't exist: %1").arg(m);
     QSet<QString> res;

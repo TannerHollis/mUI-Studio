@@ -58,7 +58,7 @@ set(ROOT ${MUI_ROOT})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mui_rt_pack.c ${ROOT}/rt/tools/mui_bundle_write.c ${ROOT}/rt/tools/mui_screen_write.c)
+file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mui_bundle_write.c ${ROOT}/rt/tools/mui_screen_write.c)
 # The compiler and VM of the typed script language.
 list(APPEND MUI_RT ${ROOT}/rt/sc/mui_sc_compile.c ${ROOT}/rt/sc/mui_sc_vm.c ${ROOT}/rt/sc/mui_sc_xml.c ${ROOT}/rt/sc/mui_sc_emit.c)
 add_library(studio_mui STATIC ${MUI_CORE} ${MUI_RT})

@@ -9,21 +9,11 @@
 #include <QTextStream>
 
 extern "C" {
-#include "mui_rt_pack.h"
 }
 #include <QRegularExpression>
 #include <QTextStream>
 
 namespace {
-// The part of a macro name that a screen gives: letters, digits and underscores, in capitals. A screen name may be
-// called "main-menu" or "my screen", which a macro name can't hold.
-QString macroPart(const QString &screenName)
-{
-    QString out;
-    for (QChar c : screenName.toUpper()) out += (c.unicode() < 128 && (c.isLetterOrNumber() || c == QLatin1Char('_'))) ? c : QLatin1Char('_');
-    return out.isEmpty() ? QStringLiteral("SCREEN") : out;
-}
-
 
 struct Run {
     bool ok = false;
@@ -59,70 +49,6 @@ QString bakerPath()
     p += QStringLiteral(".exe");
 #endif
     return p;
-}
-
-// Writes each screen as a document at the end of a memory's .bin, packed if the project says so. `end` is where
-// the assets end, and the function returns where the documents end.
-quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QString &binPath, quint32 end, ExportReport &rep)
-{
-    QFile bin(binPath);
-    if (!bin.open(QIODevice::ReadWrite)) {
-        rep.errors << QObject::tr("Could not add the documents to %1.").arg(binPath);
-        return end;
-    }
-    quint32 pos = end;
-    qint64 savedTotal = 0, originalTotal = 0;
-    QHash<QString, QString> macros;                 // MUI_DOC_<name> to the screen that owns it
-    for (const QString &screen : project.screens) {
-        const QString part = macroPart(screen);
-        if (macros.contains(part)) {
-            rep.errors << QObject::tr("The screens “%1” and “%2” would both be MUI_DOC_%3. Rename one of them, using different letters or digits.").arg(macros.value(part), screen, part);
-            continue;
-        }
-        macros.insert(part, screen);
-        const QByteArray doc = project.screenXml(screen).toUtf8();
-        QByteArray stored = doc;
-        bool packed = false;
-        if (project.packDocuments) {
-            QByteArray out(int(mui_rt_pack_bound(size_t(doc.size()))), 0);
-            const size_t n = mui_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
-                                         reinterpret_cast<uint8_t *>(out.data()), 10);
-            if (!n) {
-                rep.errors << QObject::tr("Could not pack %1.").arg(screen);
-                continue;
-            }
-            out.resize(int(n));
-            // The encoder stores a document that it can't shrink, with the header and the method set to stored.
-            stored = out;
-            packed = true;
-        }
-        pos = alignUp(pos, m.align);
-        bin.seek(pos);
-        bin.write(stored);
-        PlacedDocument d;
-        d.name = screen;
-        d.memory = m.name;
-        d.address = m.base + pos;
-        d.originalSize = quint32(doc.size());
-        d.storedSize = quint32(stored.size());
-        d.packed = packed;
-        rep.documents.append(d);
-        pos += d.storedSize;
-        originalTotal += d.originalSize;
-        savedTotal += qint64(d.originalSize) - d.storedSize;
-        rep.log << (packed ? QObject::tr("Document %1: %2 bytes packed to %3 (%4%)").arg(d.name).arg(d.originalSize).arg(d.storedSize).arg(100 * d.storedSize / qMax<quint32>(1, d.originalSize))
-                           : QObject::tr("Document %1: %2 bytes").arg(d.name).arg(d.originalSize));
-    }
-    if (project.packDocuments && originalTotal) {
-        rep.log << QObject::tr("Documents: %1 bytes packed to %2 bytes, %3 saved. The loader takes about %4 bytes of flash.")
-                       .arg(originalTotal).arg(originalTotal - savedTotal).arg(savedTotal).arg(kPackedLoaderBytes);
-        if (savedTotal <= kPackedLoaderBytes)
-            rep.warnings << QObject::tr("Packing isn't worth it here: it saves %1 bytes, and the loader that reads a packed document costs about %2 bytes of flash. "
-                                        "It pays off above about %3 bytes of documents.")
-                                .arg(savedTotal).arg(kPackedLoaderBytes).arg(kPackedBreakEvenBytes);
-    }
-    bin.close();
-    return pos;
 }
 
 QStringList bakerArguments(const Resource &r, const QString &sourcePath, const QString &bakerFormat, const QString &c, const QString &bin)
@@ -249,7 +175,6 @@ ExportReport run(const Project &project, bool mappedData)
             ++count;
         }
         packedBin.close();
-        if (m.name == project.documentMemory) end = appendDocuments(project, m, use.binPath, end, rep);
         use.used = end;
         rep.memories.append(use);
         rep.log << QObject::tr("Packed %1: %2 assets, %3 of %4 bytes → %5")
@@ -287,18 +212,6 @@ ExportReport run(const Project &project, bool mappedData)
             h << "#define MUI_ASSET_" << N << " MUI_ASSET_MEM((const uint8_t *)" << hex32(a.address) << ")\n\n";
         else
             h << "#define MUI_ASSET_" << N << " MUI_ASSET_EXT(" << hex32(a.address) << ")\n\n";
-    }
-    for (const PlacedDocument &d : rep.documents) {
-        const MemoryRegion *m = project.memory(d.memory);
-        const QString N = macroPart(d.name);
-        h << "/* The screen \"" << QString(d.name).replace("*/", "* /") << "\" as a " << (d.packed ? "packed document. Load it with mui_rt_load_packed(), and pass MUI_DOC_" + N + "_SIZE as the size." : QString("plain document, for mui_rt_load().")) << " */\n"
-          << "#define MUI_DOC_" << N << "_ADDR " << hex32(d.address) << "\n"
-          << "#define MUI_DOC_" << N << "_SIZE " << d.storedSize << "u\n"
-          << "#define MUI_DOC_" << N << "_ORIGINAL_SIZE " << d.originalSize << "u\n";
-        if (m && m->kind == MemoryRegion::Kind::Mapped)
-            h << "#define MUI_DOC_" << N << " MUI_ASSET_MEM((const uint8_t *)" << hex32(d.address) << ")\n\n";
-        else
-            h << "#define MUI_DOC_" << N << " MUI_ASSET_EXT(" << hex32(d.address) << ")\n\n";
     }
     h << "#endif\n";
     hf.close();

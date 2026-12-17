@@ -67,28 +67,23 @@ private slots:
         QVERIFY(!code.contains("(uint8_t)300"));
     }
 
-    // The memory map says what the build writes: the same address and size for every resource and screen,
-    // and the same fullness for each memory, with plain and with packed documents and with two memories.
+    // The memory map says what the build writes: the same address and size for every resource, and the same fullness
+    // for each memory, with one memory and with two.
     void memoryMapMatchesTheExport_data()
     {
-        QTest::addColumn<bool>("pack");
         QTest::addColumn<bool>("twoMemories");
-        QTest::newRow("plain, one memory") << false << false;
-        QTest::newRow("packed, one memory") << true << false;
-        QTest::newRow("packed, two memories") << true << true;
+        QTest::newRow("one memory") << false;
+        QTest::newRow("two memories") << true;
     }
 
     void memoryMapMatchesTheExport()
     {
-        QFETCH(bool, pack);
         QFETCH(bool, twoMemories);
         Project project;
         QString err;
         QVERIFY2(project.load(QStringLiteral(EXPORT_FIXTURE_DIR "/fixture.muiproj"), &err), qPrintable(err));
         QTemporaryDir out;
         project.outputDir = out.path();
-        project.documentMemory = "qspi";
-        project.packDocuments = pack;
         if (twoMemories) {
             project.memories << MemoryRegion{ "flash", MemoryRegion::Kind::Mapped, 0x08040000u, 1024 * 1024, 16 };
             for (Resource &r : project.resources)
@@ -114,25 +109,16 @@ private slots:
             QCOMPARE(plan[i].capacity, rep.memories[i].capacity);
             for (const MapEntry &e : plan[i].entries) {
                 bool found = false;
-                if (e.kind == MapEntry::Document) {
-                    for (const PlacedDocument &d : rep.documents)
-                        if (d.name == e.name && d.memory == plan[i].name) {
-                            found = true;
-                            QCOMPARE(e.address, d.address);
-                            QCOMPARE(e.size, d.storedSize);
-                        }
-                } else {
-                    for (const PlacedAsset &a : rep.assets)
-                        if (a.name == e.name && a.memory == plan[i].name) {
-                            found = true;
-                            QCOMPARE(e.address, a.address);
-                            QCOMPARE(e.size, a.size);
-                        }
-                }
+                for (const PlacedAsset &a : rep.assets)
+                    if (a.name == e.name && a.memory == plan[i].name) {
+                        found = true;
+                        QCOMPARE(e.address, a.address);
+                        QCOMPARE(e.size, a.size);
+                    }
                 QVERIFY2(found, qPrintable(e.name + " is not in the export"));
             }
         }
-        QCOMPARE(plan[0].entries.size(), (twoMemories ? 1 : 2) + 10);        // the font (and the logo), and ten screens, two with odd names
+        QCOMPARE(plan[0].entries.size(), twoMemories ? 1 : 2);             // the font, and the logo
     }
 
 

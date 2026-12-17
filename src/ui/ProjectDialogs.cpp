@@ -55,8 +55,7 @@ struct ProjectPropertiesDialog::Ui {
     QSpinBox *w, *h;
     QComboBox *format;
     QComboBox *style;
-    QCheckBox *swap, *pack;
-    QComboBox *docMemory;
+    QCheckBox *swap;
     QComboBox *bundleSplit, *bundleMemory, *sectionMemory[5];
     QTreeWidget *map;
     QLabel *mapNote;
@@ -166,21 +165,6 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *oh = new QLabel(tr("Relative to the project file. Studio writes the .bin files and assets.h here."));
     oh->setObjectName("dockHint");
     of->addRow(QString(), oh);
-    u->docMemory = new QComboBox;
-    u->docMemory->setObjectName("documentMemory");
-    u->docMemory->addItem(tr("Don't export documents"), QString());
-    if (!project->documentMemory.isEmpty()) u->docMemory->addItem(project->documentMemory, project->documentMemory);
-    u->docMemory->setCurrentIndex(qMax(0, u->docMemory->findData(project->documentMemory)));
-    of->addRow(tr("Store screens as documents in"), u->docMemory);
-    u->pack = new QCheckBox(tr("Compress the documents"));
-    u->pack->setChecked(project->packDocuments);
-    u->pack->setEnabled(!project->documentMemory.isEmpty());
-    connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { u->pack->setEnabled(!u->docMemory->currentData().toString().isEmpty()); });
-    of->addRow(QString(), u->pack);
-    auto *dh = new QLabel(tr("For a program that loads its screens at run time. Compressing saves space, but the program needs the decoder, which is about %1 bytes of flash. It pays off above about %2 KB of documents. The build output says how much it saved.").arg(kPackedLoaderBytes).arg(kPackedBreakEvenBytes / 1000.0, 0, 'f', 1));
-    dh->setObjectName("dockHint");
-    dh->setWordWrap(true);
-    of->addRow(QString(), dh);
     // The bundle of Build Bundle.
     u->bundleSplit = new QComboBox;
     u->bundleSplit->setObjectName("bundleSplit");
@@ -222,8 +206,6 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     tabs->addTab(out, tr("Output"));
     syncMemoryLists();
     connect(u->memories, &QTableWidget::itemChanged, this, [this] { syncMemoryLists(); });
-    connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
-    connect(u->pack, &QCheckBox::toggled, this, [this] { refreshMap(); });
     connect(u->format, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
     connect(u->swap, &QCheckBox::toggled, this, [this] { refreshMap(); });
     connect(add, &QPushButton::clicked, this, [this] { syncMemoryLists(); });
@@ -243,7 +225,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
 
 void ProjectPropertiesDialog::syncMemoryLists()
 {
-    QList<QComboBox *> lists{ u->docMemory, u->bundleMemory };
+    QList<QComboBox *> lists{ u->bundleMemory };
     for (QComboBox *c : u->sectionMemory) lists << c;
     for (QComboBox *c : std::as_const(lists)) {
         const int id = c->currentData(kRowId).toInt();
@@ -263,7 +245,6 @@ void ProjectPropertiesDialog::syncMemoryLists()
             c->setCurrentIndex(choice);
         }
     }
-    u->pack->setEnabled(!u->docMemory->currentData().toString().isEmpty());
     refreshMap();
 }
 
@@ -311,8 +292,6 @@ void ProjectPropertiesDialog::apply()
         p.display.style = u->style->currentData().toString();
         p.memories = mems;
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
-        p.documentMemory = u->docMemory->currentData().toString();
-        p.packDocuments = u->pack->isChecked() && !p.documentMemory.isEmpty();
         p.bundle.split = u->bundleSplit->currentIndex() == 1;
         p.bundle.memory = u->bundleMemory->currentData().toString();
         for (int i = 0; i < 5; ++i) p.bundle.sectionMemory[i] = u->sectionMemory[i]->currentData().toString();
@@ -481,8 +460,6 @@ void ProjectPropertiesDialog::refreshMap()
         if (!a || !b || !c) continue;                       // a number is still being typed
         in.memories << m;
     }
-    in.documentMemory = u->docMemory->currentData().toString();
-    in.packDocuments = u->pack->isChecked() && !in.documentMemory.isEmpty();
     const QString fmt = u->format->currentData().toString();
     in.bakerFormat = fmt == QLatin1String("rgb565") && u->swap->isChecked() ? QStringLiteral("rgb565swap") : fmt;
 
@@ -506,7 +483,7 @@ void ProjectPropertiesDialog::refreshMap()
         }
         for (const MapEntry &e : m.entries) {
             auto *row = new QTreeWidgetItem(top);
-            const QString kind = e.kind == MapEntry::Document ? tr("screen") : e.kind == MapEntry::Font ? tr("font") : e.kind == MapEntry::Data ? tr("data") : tr("image");
+            const QString kind = e.kind == MapEntry::Font ? tr("font") : e.kind == MapEntry::Data ? tr("data") : tr("image");
             row->setText(0, QStringLiteral("%1  (%2)").arg(e.name, kind));
             row->setText(1, QStringLiteral("0x%1").arg(e.address, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x"));
             if (!e.error.isEmpty()) {

@@ -29,23 +29,6 @@ struct MemoryUse {
     bool overflow() const { return used > capacity; }
 };
 
-// A screen as a runtime document in a memory.
-struct PlacedDocument {
-    QString name;               // the screen's name, such as "settings"
-    QString memory;
-    quint32 address = 0;
-    quint32 originalSize = 0;
-    quint32 storedSize = 0;     // what the memory holds: the packed size, or the original if it is not packed
-    bool packed = false;        // it starts with the packed header
-};
-
-// The flash that `mui_rt_load_packed()` and its decoder cost on a Cortex-M0+, as the runtime's size test
-// `size_ts_packed_m0` measures it. See docs/COMPRESSED_DOCUMENTS.md. If the runtime's figures change, change these two
-// numbers and nothing else: the warning, the dialog, and the tests read them.
-constexpr int kPackedLoaderBytes = 1016;
-// The size of documents above which packing saves more than the loader costs.
-constexpr int kPackedBreakEvenBytes = 2900;
-
 // What `Exporter::run()` did: whether it worked, what went wrong, and where everything is.
 struct ExportReport {
     bool ok = false;
@@ -54,7 +37,6 @@ struct ExportReport {
     QStringList warnings;
     QList<PlacedAsset> assets;
     QList<MemoryUse> memories;
-    QList<PlacedDocument> documents;
     QString headerPath;
     QString outputDir;
 };

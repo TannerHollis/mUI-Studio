@@ -21,7 +21,7 @@ EventTestDialog::EventTestDialog(const Project &project, const QString &screen, 
     auto *top = new QFormLayout;
     m_screen = new QComboBox;
     m_screen->setObjectName("testScreen");
-    for (const QString &rel : project.screens) m_screen->addItem(QFileInfo(rel).completeBaseName());
+    for (const QString &rel : project.screens) m_screen->addItem(rel);
     m_screen->setCurrentIndex(qMax(0, m_screen->findText(screen)));
     m_event = new QComboBox;
     m_event->setObjectName("testEvent");

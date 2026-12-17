@@ -14,7 +14,7 @@ extern "C" {
 #include <QTextStream>
 
 namespace {
-// The part of a macro name that a screen gives: letters, digits and underscores, in capitals. A screen file may be
+// The part of a macro name that a screen gives: letters, digits and underscores, in capitals. A screen name may be
 // called "main-menu" or "my screen", which a macro name can't hold.
 QString macroPart(const QString &screenName)
 {
@@ -73,18 +73,13 @@ quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QSt
     qint64 savedTotal = 0, originalTotal = 0;
     QHash<QString, QString> macros;                 // MUI_DOC_<name> to the screen that owns it
     for (const QString &screen : project.screens) {
-        const QString part = macroPart(QFileInfo(screen).completeBaseName());
+        const QString part = macroPart(screen);
         if (macros.contains(part)) {
             rep.errors << QObject::tr("The screens “%1” and “%2” would both be MUI_DOC_%3. Rename one of them, using different letters or digits.").arg(macros.value(part), screen, part);
             continue;
         }
         macros.insert(part, screen);
-        QFile f(project.resolve(screen));
-        if (!f.open(QIODevice::ReadOnly)) {
-            rep.errors << QObject::tr("Could not read the screen %1.").arg(screen);
-            continue;
-        }
-        const QByteArray doc = f.readAll();
+        const QByteArray doc = project.screenXml(screen).toUtf8();
         QByteArray stored = doc;
         bool packed = false;
         if (project.packDocuments) {
@@ -104,7 +99,7 @@ quint32 appendDocuments(const Project &project, const MemoryRegion &m, const QSt
         bin.seek(pos);
         bin.write(stored);
         PlacedDocument d;
-        d.name = QFileInfo(screen).completeBaseName();
+        d.name = screen;
         d.memory = m.name;
         d.address = m.base + pos;
         d.originalSize = quint32(doc.size());

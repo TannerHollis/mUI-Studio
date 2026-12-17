@@ -1,6 +1,6 @@
 // A project: the hardware description, the screens, and the resources.
 //
-// It lives in a `.muiproj` file next to the screens. The display and the
+// It lives in one `.muiproj` file, with the screens. The display and the
 // memories tell the exporter how to bake assets and where to place them.
 #pragma once
 
@@ -94,7 +94,7 @@ public:
     // Renames the project and marks it as changed.
     void setName(const QString &name) { m_name = name; touch(); }
     // True if there are changes that `save()` hasn't written.
-    bool isModified() const { return m_modified; }
+    bool isModified() const;
 
     // Everything in a project that a person edits, as one value. A project edit is the change from
     // one State to another.
@@ -104,6 +104,7 @@ public:
         QList<MemoryRegion> memories;
         QList<Resource> resources;
         QStringList screens;
+        QHash<QString, QString> screenText;
         QString outputDir;
         QString documentMemory;
         bool packDocuments = false;
@@ -124,8 +125,10 @@ public:
     DisplayConfig display;
     QList<MemoryRegion> memories;
     QList<Resource> resources;
-    QStringList screens;                    // relative to the project file
-    QMap<QString, QList<ScreenGuide>> guides;   // the guides of each screen, by the path in `screens`
+    // The names of the screens, in order, and the `mui` element of each one. The project file holds them both.
+    QStringList screens;
+    QHash<QString, QString> screenText;
+    QMap<QString, QList<ScreenGuide>> guides;   // the guides of each screen, by name
     QString outputDir = QStringLiteral("build");
 
     // Runtime documents. When `documentMemory` names a memory, the build puts each screen in it as a
@@ -139,6 +142,22 @@ public:
 
     BundleSettings bundle;
 
+    // The document of a screen, as a device reads it: the settings of the display, then the `mui` element.
+    QString screenXml(const QString &name) const;
+    // The `mui` element of a screen with nothing on it.
+    static QString blankScreen();
+    // A name that no screen has, without regard to case: `base`, or `base` and a number.
+    QString freeScreenName(const QString &base) const;
+    // Gives a screen another name, as one undo step, and points `goto` in every screen at the new name.
+    void renameScreen(const QString &from, const QString &to);
+    // Makes the `goto` attributes under `root` that name `from` name `to`. Returns true if it changed one.
+    static bool retarget(Node *root, const QString &from, const QString &to);
+    // A program that edits screens sets this. It writes what it has open into `screenText`, before the project reads it.
+    std::function<void()> flush;
+    void collect() { if (flush) flush(); }
+    // Reads the screens of a project of an older version, which listed a file for each, into the project. The files stay.
+    bool inlineScreenFiles(QString *error);
+
     // Starts a project in `path` with sensible defaults: a 320 x 240 RGB565
     // display and one external memory.
     void create(const QString &path, const QString &name);
@@ -148,6 +167,7 @@ public:
     bool save(QString *error);
     // Forgets the project, and emits `opened()`.
     void close();
+    // True if the project or a screen differs from what was saved or loaded last.
     // Marks the project as changed and emits `changed()`.
     void touch() { m_modified = true; emit changed(); }
 
@@ -172,10 +192,14 @@ public:
 signals:
     void changed();                         // anything in the project
     void opened();                          // a project was created, loaded or closed
+    void screenRenamed(const QString &from, const QString &to);
 
 private:
     QString m_path;
     QString m_name;
+    void applyRename(const QString &from, const QString &to);
+    friend class RenameScreenCommand;
+    QHash<QString, QString> m_savedText;
     bool m_modified = false;
     QUndoStack m_undo;
 };

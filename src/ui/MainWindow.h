@@ -39,7 +39,7 @@ public:
     MainWindow();
     // The undo stacks go before the actions do. Stop their last signals from reaching a window that is half gone.
     ~MainWindow() override { m_undoGroup.disconnect(this); m_session.disconnect(this); m_project.disconnect(this); }
-    // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
+    // Opens a screen of the project in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
     // Opens a project (`.muiproj`).
     bool openFile(const QString &path);
     // The filters of the Open dialog: projects first, which is the default, then screens, then every file.
@@ -79,7 +79,6 @@ public:
     void exportCCode();
     void testBoardEvents();
     void buildBundle();
-    bool saveScreenForBuild(const QString &title);
     // Writes the size of the window and the place of every pane to the settings. The window does it when it closes.
     void saveLayout();
     // Puts every pane back where it starts, and forgets the saved layout.
@@ -99,17 +98,26 @@ private:
     void refreshIcons();
     void applyTheme(int mode);
 
-    bool maybeSave();
-    bool maybeSaveAll();                    // the shown screen, and every other screen with unsaved edits
     Document *adopt(const QString &key, Document *d);
     void showDoc(const QString &key);
     void release(Document *d);
-    Document *loadDocument(const QString &path);
+    Document *loadDocument(const QString &name);
+    void collectScreens();
+    void reconcileScreens();
+    void screenRenamed(const QString &from, const QString &to);
+    bool checkScreenName(const QString &name, const QString &title);
+    bool hasUnsavedChanges() const;
+    // True while the documents don't belong to the project yet, so that nothing writes them into it.
+    bool m_replacing = false;
     int tabFor(const QString &key) const;
     void switchTo(int index);
     void closeTab(int index);
     void newProject();
     // True while the project has no folder that you chose.
+    // Renames a screen, or says why not. It can be undone.
+    bool renameScreen(const QString &from, const QString &to);
+    // Adds a copy of a screen after it, opens it, and returns its name.
+    QString duplicateScreen(const QString &name);
     bool isUntitled() const { return m_draft != nullptr; }
     void open();
     bool save();
@@ -189,7 +197,7 @@ private:
     void showProject();
     QString addBlankScreen();
     QMap<QString, QByteArray> draftFiles() const;
-    bool hasUntitledWork() const;
+    bool hasUntitledWork();
     bool confirmLeave();
     bool requireSaved();
     Session m_session;

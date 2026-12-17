@@ -53,7 +53,7 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
 QList<Problem> check(const QString &script, const QStringList &ids,
                     const QHash<QString, QString> &otherScreens = {});
 
-// The ids of the elements of the other screens of the project, as id -> screen name. It reads the saved files and
+// The ids of the elements of the other screens of the project, as id -> screen name. It reads the project, and
 // remembers what it read until a file changes. `currentPath` is the screen that you are editing, which it skips.
 QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString &currentPath);
 

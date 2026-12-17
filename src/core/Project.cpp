@@ -80,10 +80,19 @@ public:
     {
         setText(text);
     }
-    void undo() override { m_p->restore(m_before); }
+    // The text of a screen is not a setting: a screen that stays keeps what it has. A screen that goes away is kept
+    // as it is at that moment, so that it comes back the same.
+    void undo() override
+    {
+        m_p->collect();
+        m_after.screenText = m_p->screenText;
+        m_p->restore(m_before);
+    }
     void redo() override
     {
         if (m_first) { m_first = false; return; }      // the change is already made
+        m_p->collect();
+        m_before.screenText = m_p->screenText;
         m_p->restore(m_after);
     }
 
@@ -104,7 +113,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile, bundle }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, screenText, outputDir, documentMemory, packDocuments, guides, globalScript, boardFile, bundle }; }
 
 void Project::restore(const State &s)
 {
@@ -112,7 +121,11 @@ void Project::restore(const State &s)
     display = s.display;
     memories = s.memories;
     resources = s.resources;
+    QHash<QString, QString> text;
+    for (const QString &name : s.screens)
+        text.insert(name, screens.contains(name) && screenText.contains(name) ? screenText.value(name) : s.screenText.value(name, blankScreen()));
     screens = s.screens;
+    screenText = text;
     outputDir = s.outputDir;
     documentMemory = s.documentMemory;
     packDocuments = s.packDocuments;
@@ -125,6 +138,7 @@ void Project::restore(const State &s)
 
 void Project::edit(const QString &text, const std::function<void(Project &)> &change)
 {
+    collect();
     const State before = state();
     change(*this);
     m_undo.push(new ProjectEditCommand(this, text, before, state()));
@@ -139,6 +153,8 @@ void Project::create(const QString &path, const QString &name)
     memories = { MemoryRegion{ QStringLiteral("qspi"), MemoryRegion::Kind::External, 0x90000000u, 8u * 1024 * 1024, 4096 } };
     resources.clear();
     screens.clear();
+    screenText.clear();
+    m_savedText.clear();
     guides.clear();
     globalScript.clear();
     boardFile.clear();
@@ -163,6 +179,8 @@ void Project::close()
     memories.clear();
     resources.clear();
     screens.clear();
+    screenText.clear();
+    m_savedText.clear();
     guides.clear();
     globalScript.clear();
     boardFile.clear();
@@ -184,6 +202,109 @@ QString DisplayConfig::styleFunction() const
     return QStringLiteral("mui_style_") + QString(styles().contains(style) ? style : styles().first()).replace('-', '_');
 }
 
+bool Project::isModified() const
+{
+    if (m_modified) return true;
+    for (const QString &s : screens)
+        if (screenText.value(s) != m_savedText.value(s)) return true;
+    return false;
+}
+
+QString Project::blankScreen() { return XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 0); }
+
+QString Project::screenXml(const QString &name) const
+{
+    const XmlResult r = XmlIO::parse(screenText.value(name, blankScreen()));
+    if (!r.ok()) return screenText.value(name);              // whoever reads it says what is wrong
+    return XmlIO::write(r.root.get(), { display.width, display.height, display.format });
+}
+
+QString Project::freeScreenName(const QString &base) const
+{
+    QString name = base;
+    for (int n = 2; screens.contains(name, Qt::CaseInsensitive); ++n) name = base + QString::number(n);
+    return name;
+}
+
+bool Project::retarget(Node *root, const QString &from, const QString &to)
+{
+    bool found = false;
+    if (root->isElement())
+        for (Attr &a : root->attrs)
+            if (a.name == QLatin1String("goto") && a.value == from) {
+                a.value = to;
+                found = true;
+            }
+    for (Node *c : root->children) found = retarget(c, from, to) || found;
+    return found;
+}
+
+void Project::applyRename(const QString &from, const QString &to)
+{
+    collect();
+    const int at = screens.indexOf(from);
+    if (at < 0) return;
+    screens[at] = to;
+    screenText.insert(to, screenText.take(from));
+    if (guides.contains(from)) guides.insert(to, guides.take(from));
+    for (QString &text : screenText) {
+        XmlResult r = XmlIO::parse(text);
+        if (r.ok() && retarget(r.root.get(), from, to)) text = XmlIO::writeFragment(r.root.get(), 0);
+    }
+    emit screenRenamed(from, to);
+    emit changed();
+}
+
+class RenameScreenCommand : public QUndoCommand {
+public:
+    RenameScreenCommand(Project *p, const QString &from, const QString &to) : m_p(p), m_from(from), m_to(to)
+    {
+        setText(QObject::tr("Rename screen"));
+    }
+    void redo() override { m_p->applyRename(m_from, m_to); }
+    void undo() override { m_p->applyRename(m_to, m_from); }
+
+private:
+    Project *m_p;
+    QString m_from, m_to;
+};
+
+void Project::renameScreen(const QString &from, const QString &to) { m_undo.push(new RenameScreenCommand(this, from, to)); }
+
+bool Project::inlineScreenFiles(QString *error)
+{
+    QStringList names;
+    QHash<QString, QString> text;
+    QMap<QString, QList<ScreenGuide>> lines;
+    for (const QString &entry : std::as_const(screens)) {
+        QString name = entry;
+        if (entry.endsWith(QLatin1String(".xml"), Qt::CaseInsensitive)) {
+            QFile f(resolve(entry));
+            if (!f.open(QIODevice::ReadOnly)) {
+                if (error) *error = QObject::tr("Couldn't read the screen file %1: %2").arg(entry, f.errorString());
+                return false;
+            }
+            const XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
+            if (!r.ok()) {
+                if (error) *error = QObject::tr("%1, line %2: %3").arg(entry).arg(r.errorLine).arg(r.error);
+                return false;
+            }
+            const QString base = QFileInfo(entry).completeBaseName();
+            name = base;
+            for (int n = 2; names.contains(name, Qt::CaseInsensitive); ++n) name = base + QString::number(n);
+            text.insert(name, XmlIO::writeFragment(r.root.get(), 0));
+        } else {
+            text.insert(name, screenText.value(entry, blankScreen()));
+        }
+        names << name;
+        if (guides.contains(entry)) lines.insert(name, guides.value(entry));
+    }
+    screens = names;
+    screenText = text;
+    guides = lines;
+    return true;
+}
+
 QString Project::toXml(const Project &p)
 {
     QString o;
@@ -197,10 +318,10 @@ QString Project::toXml(const Project &p)
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
                  .arg(m.size).arg(m.align);
     for (const QString &s : p.screens) {
-        const QList<ScreenGuide> g = p.guides.value(s);
-        if (g.isEmpty()) { o += QStringLiteral("  <screen src=\"%1\"/>\n").arg(esc(s)); continue; }
-        o += QStringLiteral("  <screen src=\"%1\">\n").arg(esc(s));
-        for (const ScreenGuide &sg : g) o += QStringLiteral("    <guide %1=\"%2\"/>\n").arg(sg.vertical ? "x" : "y").arg(sg.pos);
+        o += QStringLiteral("  <screen name=\"%1\">\n").arg(esc(s));
+        for (const ScreenGuide &sg : p.guides.value(s)) o += QStringLiteral("    <guide %1=\"%2\"/>\n").arg(sg.vertical ? "x" : "y").arg(sg.pos);
+        const XmlResult r = XmlIO::parse(p.screenText.value(s, blankScreen()));
+        o += r.ok() ? XmlIO::writeFragment(r.root.get(), 2) : XmlIO::writeFragment(std::make_unique<Node>(QStringLiteral("mui")).get(), 2);
         o += QStringLiteral("  </screen>\n");
     }
     if (!p.documentMemory.isEmpty())
@@ -235,12 +356,14 @@ QString Project::toXml(const Project &p)
 
 bool Project::save(QString *error)
 {
+    collect();
     QSaveFile f(m_path);
     if (!f.open(QIODevice::WriteOnly) || (f.write(toXml(*this).toUtf8()), !f.commit())) {
         if (error) *error = f.errorString();
         return false;
     }
     m_modified = false;
+    m_savedText = screenText;
     m_undo.setClean();
     emit changed();
     return true;
@@ -259,6 +382,16 @@ bool Project::load(const QString &path, QString *error)
                                    : QObject::tr("Line %1: %2").arg(r.errorLine).arg(r.error);
         return false;
     }
+    // An older project lists a file for each screen. Read them all before anything changes, so that one that is missing
+    // leaves the open project as it is.
+    for (const Node *n : r.root->children) {
+        if (!n->isElement() || n->tag != "screen" || !n->has("src")) continue;
+        QFile s(QFileInfo(path).absoluteDir().filePath(n->attr("src")));
+        if (!s.open(QIODevice::ReadOnly) || !XmlIO::parse(QString::fromUtf8(s.readAll())).ok()) {
+            if (error) *error = QObject::tr("Couldn't read the screen file %1.").arg(n->attr("src"));
+            return false;
+        }
+    }
     m_path = path;
     m_name = r.root->attr("name");
     outputDir = r.root->attr("output", "build");
@@ -269,6 +402,8 @@ bool Project::load(const QString &path, QString *error)
     memories.clear();
     resources.clear();
     screens.clear();
+    screenText.clear();
+    m_savedText.clear();
     guides.clear();
     globalScript.clear();
     boardFile.clear();
@@ -299,15 +434,18 @@ bool Project::load(const QString &path, QString *error)
             m.align = qMax<quint32>(1, parseNumber(n->attr("align"), 4));
             memories.append(m);
         } else if (n->tag == "screen") {
-            screens << n->attr("src");
+            const QString key = n->has("src") ? n->attr("src") : n->attr("name");
+            screens << key;
             for (const Node *g : n->children) {
                 if (!g->isElement() || g->tag != "guide") continue;
                 bool ok = false;
                 ScreenGuide sg;
                 sg.vertical = g->has("x");
                 sg.pos = g->attr(sg.vertical ? "x" : "y").toInt(&ok);
-                if (ok) guides[n->attr("src")] << sg;
+                if (ok) guides[key] << sg;
             }
+            for (const Node *c : n->children)
+                if (c->isElement() && c->tag == "mui") screenText.insert(key, XmlIO::writeFragment(c, 0));
         } else if (n->tag == "resource") {
             Resource res;
             res.name = n->attr("name");
@@ -323,8 +461,10 @@ bool Project::load(const QString &path, QString *error)
             resources.append(res);
         }
     }
+    if (!inlineScreenFiles(error)) return false;
     m_modified = false;
-    m_undo.setClean();
+    m_savedText = screenText;
+    m_undo.clear();
     emit opened();
     emit changed();
     return true;

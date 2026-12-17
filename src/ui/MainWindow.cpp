@@ -180,7 +180,9 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         if (m_explorer->isAncestorOf(now) || now == m_explorer) m_undoGroup.setActiveStack(m_project.undo());
         else if (m_doc && !qobject_cast<QMenuBar *>(now) && m_scriptPanel && !m_scriptPanel->isAncestorOf(now)) m_undoGroup.setActiveStack(m_doc->undo());
     });
-    connect(&m_project, &Project::changed, this, [this] { syncDeviceFromProject(); updateTitle(); });
+    m_project.flush = [this] { collectScreens(); };
+    connect(&m_project, &Project::changed, this, [this] { reconcileScreens(); syncDeviceFromProject(); updateTitle(); });
+    connect(&m_project, &Project::screenRenamed, this, &MainWindow::screenRenamed);
     connect(&m_project, &Project::opened, this, [this] { syncDeviceFromProject(); });
 
     refreshIcons();
@@ -218,7 +220,7 @@ void MainWindow::createActions()
     });
     connect(aOpen, &QAction::triggered, this, &MainWindow::open);
     connect(aSave, &QAction::triggered, this, [this] {
-        if (save() && m_project.isModified()) saveProject();
+        save();
     });
     connect(aSaveAs, &QAction::triggered, this, [this] { saveAs(); });
     connect(aExit, &QAction::triggered, this, &QWidget::close);
@@ -616,12 +618,14 @@ void MainWindow::createDocks()
             statusBar()->showMessage(tr("A project has at least one screen."), 8000);
             return;
         }
-        const int open = tabFor(s);
-        if (open >= 0 && m_tabs->count() == 1) openScreen(m_project.screens.value(m_project.screens.first() == s ? 1 : 0));
-        if (open >= 0) closeTab(tabFor(s));
-        if (tabFor(s) >= 0) return;                   // you cancelled
         m_project.edit(tr("Remove screen"), [&](Project &p) { p.screens.removeAll(s); p.guides.remove(s); });
     });
+    connect(m_explorer, &ProjectExplorer::askRenameScreen, this, [this](const QString &s) {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Rename Screen"), tr("Screen name"), QLineEdit::Normal, s, &ok).trimmed();
+        if (ok) renameScreen(s, name);
+    });
+    connect(m_explorer, &ProjectExplorer::duplicateScreen, this, &MainWindow::duplicateScreen);
     connect(m_explorer, &ProjectExplorer::removeResource, this, [this](const QString &n) {
         m_project.edit(tr("Remove resource"), [&](Project &p) { p.resources.removeIf([&](const Resource &r) { return r.name == n; }); });
     });
@@ -758,7 +762,7 @@ void MainWindow::updateTitle()
     m_deviceLabel->setToolTip(reduced ? tr("The canvas draws in full color and then reduces the colors to this format. Where a pixel blends two colors, such as the edge of a letter, the device can differ by one step. Export the code to see the exact result.") : QString());
     const bool closable = m_tabs->count() > 1;          // a project always shows a screen
     if (m_tabs->tabsClosable() != closable) m_tabs->setTabsClosable(closable);
-    setWindowTitle(QStringLiteral("%1%2 — %3mUI Studio").arg(m_doc->title(), m_doc->isModified() ? "*" : "",
+    setWindowTitle(QStringLiteral("%1%2 — %3mUI Studio").arg(m_doc->title(), hasUnsavedChanges() ? "*" : "",
                                                              m_project.isOpen() ? m_project.name() + " — " : QString()));
 }
 
@@ -1193,15 +1197,6 @@ void MainWindow::stepAndRepeat(int count, int dx, int dy)
 
 // --------------------------------------------------------------------- files
 
-bool MainWindow::maybeSave()
-{
-    if (!m_doc->isModified()) return true;
-    const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to %1?").arg(m_doc->title()),
-                                         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (r == QMessageBox::Cancel) return false;
-    return r == QMessageBox::Discard || save();
-}
-
 // ---------------------------------------------------------------------- tabs
 //
 // Each open screen is a Document of its own, with its own undo history. The undo
@@ -1249,32 +1244,42 @@ void MainWindow::release(Document *d)
     delete d;
 }
 
-Document *MainWindow::loadDocument(const QString &path)
+// A document for one screen of the project.
+Document *MainWindow::loadDocument(const QString &name)
 {
-    auto d = std::make_unique<Document>();
-    QString err;
-    if (!XmlIO::load(*d, path, &err)) {
-        QMessageBox::warning(this, tr("Open"), tr("Couldn't open %1.\n\n%2").arg(path, err));
+    XmlResult r = XmlIO::parse(m_project.screenXml(name));
+    if (!r.ok()) {
+        QMessageBox::warning(this, tr("Open Screen"), tr("Couldn't open %1.\n\n%2").arg(name, tr("Line %1: %2").arg(r.errorLine).arg(r.error)));
         return nullptr;
     }
-    return d.release();
+    auto *d = new Document;
+    d->reset(r.root.release(), r.device);
+    d->setPath(name);                      // a screen's path is its name
+    d->markSaved();
+    return d;
 }
 
-// Closes every document and shows the first screen of the project that can be read, or a new one.
+// Writes the open documents into the project, which asks for this before it reads its screens.
+void MainWindow::collectScreens()
+{
+    if (m_replacing) return;                     // the documents belong to the project that is closing
+    for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it)
+        if (m_project.screens.contains(it.key())) m_project.screenText.insert(it.key(), XmlIO::writeFragment(it.value()->root(), 0));
+}
+
+// Closes every document and shows the first screen of the project.
 void MainWindow::showProject()
 {
     const QList<Document *> old = m_docs.values();
     Document *d = nullptr;
     QString key;
     for (const QString &s : std::as_const(m_project.screens)) {
-        const QString path = m_project.resolve(s);
-        if (!QFileInfo::exists(path)) QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
-        else d = loadDocument(path);
+        d = loadDocument(s);
         if (d) { key = s; break; }
     }
     if (!d) {
         key = addBlankScreen();
-        if (!key.isEmpty()) d = loadDocument(m_project.resolve(key));
+        d = loadDocument(key);
         if (!d) d = blankDocument();
     }
     m_docs.clear();
@@ -1282,16 +1287,69 @@ void MainWindow::showProject()
     while (m_tabs->count()) m_tabs->removeTab(0);
     adopt(key, d);
     showDoc(key);
-    const int i = m_tabs->addTab(QFileInfo(key).completeBaseName());
+    const int i = m_tabs->addTab(key);
     m_tabs->setTabData(i, key);
-    m_tabs->setTabToolTip(i, key);
     m_switching = false;
     for (Document *o : old) release(o);
+    m_replacing = false;
     syncDeviceFromProject();
     m_explorer->setCurrentScreen(key);
     updateTitle();
     updateStatus();
     QTimer::singleShot(150, this, [this] { fit(); });
+}
+
+// After a change to the project: the documents of screens that are gone close, and one screen stays shown.
+void MainWindow::reconcileScreens()
+{
+    if (m_replacing || !m_explorer || m_project.screens.isEmpty()) return;     // a project always has one
+    QList<Document *> gone;
+    m_switching = true;
+    for (const QString &key : m_docs.keys()) {
+        if (m_project.screens.contains(key)) continue;
+        const int tab = tabFor(key);
+        if (tab >= 0) m_tabs->removeTab(tab);
+        gone << m_docs.take(key);
+    }
+    m_switching = false;
+    if (gone.isEmpty()) return;
+    if (!m_docs.contains(m_screen)) {
+        if (m_tabs->count()) {
+            showDoc(m_tabs->tabData(m_tabs->currentIndex()).toString());
+        } else {
+            const QString first = m_project.screens.value(0);
+            Document *d = m_docs.value(first);
+            if (!d) {
+                d = loadDocument(first);
+                if (!d) d = blankDocument();
+                adopt(first, d);
+            }
+            showDoc(first);
+            m_switching = true;
+            m_tabs->setTabData(m_tabs->addTab(first), first);
+            m_switching = false;
+        }
+        m_explorer->setCurrentScreen(m_screen);
+    }
+    for (Document *d : gone) release(d);
+    syncDeviceFromProject();
+    updateStatus();
+}
+
+// The documents and tabs take the new name of a screen.
+void MainWindow::screenRenamed(const QString &from, const QString &to)
+{
+    for (Document *d : std::as_const(m_docs)) Project::retarget(d->root(), from, to);
+    Document *d = m_docs.take(from);
+    if (!d) return;
+    m_docs.insert(to, d);
+    const int tab = tabFor(from);
+    if (tab >= 0) m_tabs->setTabData(tab, to);
+    if (m_screen == from) m_screen = to;
+    d->setPath(to);
+    m_explorer->setCurrentScreen(m_screen);
+    if (d == m_doc) m_session.select(m_doc->root());
+    updateTitle();
 }
 
 void MainWindow::switchTo(int index)
@@ -1306,66 +1364,75 @@ void MainWindow::switchTo(int index)
     QTimer::singleShot(0, this, [this] { fit(); });
 }
 
+// Closing a tab only puts the screen away. Its changes are part of the project, and Save writes them.
 void MainWindow::closeTab(int index)
 {
     if (index < 0 || m_tabs->count() < 2) return;            // a project always shows a screen
-    const QString key = m_tabs->tabData(index).toString();
-    if (key != m_screen) m_tabs->setCurrentIndex(index);     // so that you see what the question is about
-    if (!maybeSave()) return;
-    const int at = tabFor(m_screen);                         // the first save of a project can rename the key
-    const QString shown = m_screen;
     m_switching = true;
-    m_tabs->removeTab(at);
-    m_tabs->setCurrentIndex(qMin(at, m_tabs->count() - 1));
+    m_tabs->removeTab(index);
     m_switching = false;
-    Document *old = m_docs.take(shown);
     showDoc(m_tabs->tabData(m_tabs->currentIndex()).toString());
-    release(old);
-    syncDeviceFromProject();
     m_explorer->setCurrentScreen(m_screen);
     updateTitle();
     updateStatus();
 }
 
-// Asks about the shown screen, and about every other screen that has changes.
-bool MainWindow::maybeSaveAll()
+bool MainWindow::hasUnsavedChanges() const
 {
-    if (!maybeSave()) return false;
-    for (Document *d : m_docs) {
-        if (d == m_doc || !d->isModified()) continue;
-        const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to %1?").arg(d->title()),
-                                             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-        if (r == QMessageBox::Cancel) return false;
-        QString err;
-        if (r == QMessageBox::Save && !XmlIO::save(*d, d->path(), &err)) {
-            QMessageBox::warning(this, tr("Save"), tr("Couldn't save %1.\n\n%2").arg(d->title(), err));
-            return false;
-        }
-    }
-    return true;
+    for (const Document *d : m_docs)
+        if (d->isModified()) return true;
+    return m_project.isModified();
 }
 
 // ------------------------------------------------------------------- untitled projects
 
-// Writes a screen with no elements, under a name that is free, and lists it in the project.
+// Adds a screen with no elements, under a name that is free.
 QString MainWindow::addBlankScreen()
 {
-    QString rel = QStringLiteral("main.xml");
-    for (int n = 2; QFileInfo::exists(m_project.resolve(rel)) || m_project.screens.contains(rel); ++n) rel = QStringLiteral("main%1.xml").arg(n);
-    QFile f(m_project.resolve(rel));
-    const Node root("mui");
-    if (!f.open(QIODevice::WriteOnly)
-        || f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8()) < 0) {
-        QMessageBox::warning(this, tr("New Screen"), f.errorString());
-        return QString();
-    }
-    m_project.screens << rel;
-    return rel;
+    const QString name = m_project.freeScreenName(QStringLiteral("main"));
+    m_project.screens << name;
+    m_project.screenText.insert(name, Project::blankScreen());
+    return name;
+}
+
+// A name for a screen is a word for people: no path characters or dots, and no other screen has it.
+bool MainWindow::checkScreenName(const QString &name, const QString &title)
+{
+    static const QRegularExpression bad(QStringLiteral("[\\\\/:*?\"<>|.]"));
+    QString problem;
+    if (name.isEmpty()) problem = tr("Give the screen a name.");
+    else if (name.contains(bad)) problem = tr("A screen name can't contain \\ / : * ? \" < > | or a period.");
+    else if (m_project.screens.contains(name, Qt::CaseInsensitive)) problem = tr("A screen with this name already exists.");
+    if (!problem.isEmpty()) QMessageBox::warning(this, title, problem);
+    return problem.isEmpty();
+}
+
+bool MainWindow::renameScreen(const QString &from, const QString &to)
+{
+    if (from == to || !m_project.screens.contains(from)) return false;
+    // A change of case only is not another screen.
+    if (from.compare(to, Qt::CaseInsensitive) != 0 && !checkScreenName(to, tr("Rename Screen"))) return false;
+    m_project.renameScreen(from, to);
+    m_undoGroup.setActiveStack(m_project.undo());
+    return true;
+}
+
+QString MainWindow::duplicateScreen(const QString &name)
+{
+    if (!m_project.screens.contains(name)) return QString();
+    const QString copy = m_project.freeScreenName(name);
+    m_project.edit(tr("Duplicate screen"), [&](Project &p) {
+        p.screens.insert(p.screens.indexOf(name) + 1, copy);
+        p.screenText.insert(copy, p.screenText.value(name));
+    });
+    openScreen(copy);
+    return copy;
 }
 
 // A new project: one screen and the global script, in a temporary folder until you save it.
 void MainWindow::createUntitled()
 {
+    m_replacing = true;                 // showProject() ends it
     auto dir = std::make_unique<QTemporaryDir>();
     m_project.create(dir->filePath(QStringLiteral("untitled.muiproj")), tr("Untitled"));
     addBlankScreen();
@@ -1391,17 +1458,16 @@ QMap<QString, QByteArray> MainWindow::draftFiles() const
     return files;
 }
 
-bool MainWindow::hasUntitledWork() const
+bool MainWindow::hasUntitledWork()
 {
-    for (const Document *d : m_docs)
-        if (d->isModified()) return true;
-    return m_project.isModified() || draftFiles() != m_draftStart;
+    m_project.collect();
+    return hasUnsavedChanges() || draftFiles() != m_draftStart;
 }
 
 // Asks about unsaved work before the project closes. False means that you cancelled.
 bool MainWindow::confirmLeave()
 {
-    if (!isUntitled()) return maybeSaveAll() && maybeSaveProject();
+    if (!isUntitled()) return maybeSaveProject();
     if (!hasUntitledWork()) return true;
     const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save the untitled project?"),
                                          QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
@@ -1510,17 +1576,7 @@ void MainWindow::open()
     openFile(path);
 }
 
-bool MainWindow::save()
-{
-    if (isUntitled()) return saveAs();
-    if (m_doc->path().isEmpty()) return false;
-    QString err;
-    if (!XmlIO::save(*m_doc, m_doc->path(), &err)) {
-        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
-        return false;
-    }
-    return true;
-}
+bool MainWindow::save() { return isUntitled() ? saveAs() : saveProject(); }
 
 bool MainWindow::saveAs()
 {
@@ -1531,8 +1587,8 @@ bool MainWindow::saveAs()
     return saveProjectTo(withProjectSuffix(p));
 }
 
-// Saves the project, its screens, and its files in the folder of `projectPath`. Files outside the old project folder
-// stay where they are. The open screens keep their Documents, so their undo histories go on.
+// Saves the project, which holds its screens, and its files in the folder of `projectPath`. Files outside the old project folder
+// stay where they are.
 bool MainWindow::saveProjectTo(const QString &projectPath)
 {
     const QDir from(m_project.dir()), to = QFileInfo(projectPath).absoluteDir();
@@ -1543,8 +1599,8 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
         return to.relativeFilePath(QDir::cleanPath(from.filePath(rel)));
     };
 
-    QStringList files = m_project.screens;
-    files << m_project.globalScript << m_project.boardFile;
+    m_project.collect();
+    QStringList files{ m_project.globalScript, m_project.boardFile };
     for (const Resource &r : std::as_const(m_project.resources)) files << r.source;
     files.removeDuplicates();
     files.removeIf([&](const QString &f) { return !moving || !inside(f) || !QFileInfo::exists(from.filePath(f)); });
@@ -1575,37 +1631,12 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
         renamed = renamed || next != rel;
         rel = next;
     };
-    QMap<QString, QList<ScreenGuide>> guides;
-    for (auto it = m_project.guides.cbegin(); it != m_project.guides.cend(); ++it) guides.insert(mapped(it.key()), it.value());
-    for (QString &s : m_project.screens) move(s);
     move(m_project.globalScript);
     move(m_project.boardFile);
     for (Resource &r : m_project.resources) move(r.source);
-    m_project.guides = guides;
     m_project.moveTo(QFileInfo(projectPath).absoluteFilePath());
     if (renamed) m_project.undo()->clear();           // its steps hold the old paths
 
-    QHash<QString, Document *> docs;
-    for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it) {
-        const QString key = mapped(it.key());
-        const int tab = tabFor(it.key());
-        docs.insert(key, it.value());
-        if (tab >= 0) {
-            m_tabs->setTabData(tab, key);
-            m_tabs->setTabToolTip(tab, key);
-        }
-        if (it.key() == m_screen) m_screen = key;
-    }
-    m_docs = docs;
-    for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it) {
-        Document *d = it.value();
-        d->setPath(m_project.resolve(it.key()));
-        QString err;
-        if (d->isModified() && !XmlIO::save(*d, d->path(), &err)) {
-            QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
-            return false;
-        }
-    }
     m_draft.reset();
     if (!saveProject()) return false;
     m_explorer->setCurrentScreen(m_screen);
@@ -1915,7 +1946,8 @@ void MainWindow::syncDeviceFromProject()
 
 bool MainWindow::maybeSaveProject()
 {
-    if (!m_project.isOpen() || !m_project.isModified()) return true;
+    m_project.collect();
+    if (!hasUnsavedChanges()) return true;
     const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to the project %1?").arg(m_project.name()),
                                          QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (r == QMessageBox::Cancel) return false;
@@ -1929,13 +1961,17 @@ bool MainWindow::saveProject()
         QMessageBox::warning(this, tr("Save Project"), tr("Couldn't save the project.\n\n%1").arg(err));
         return false;
     }
+    for (Document *d : std::as_const(m_docs)) d->markSaved();
+    updateTitle();
     return true;
 }
 
 bool MainWindow::openProjectFile(const QString &path)
 {
     QString err;
+    m_replacing = true;
     if (!m_project.load(path, &err)) {
+        m_replacing = false;
         QMessageBox::warning(this, tr("Open Project"), tr("Couldn't open %1.\n\n%2").arg(path, err));
         return false;
     }
@@ -1959,6 +1995,7 @@ bool MainWindow::openProjectFile(const QString &path)
 
 void MainWindow::projectProperties(int page)
 {
+    m_project.collect();
     ProjectPropertiesDialog dlg(&m_project, page, this);
     if (dlg.exec() == QDialog::Accepted) QTimer::singleShot(0, this, [this] { fit(); });
 }
@@ -1970,18 +2007,16 @@ void MainWindow::openScreen(const QString &relative)
         m_tabs->setCurrentIndex(existing);           // switchTo() does the rest
         return;
     }
-    const QString path = m_project.resolve(relative);
-    if (!QFileInfo::exists(path)) {
-        QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
-        return;
+    if (!m_project.screens.contains(relative)) return;
+    Document *d = m_docs.value(relative);          // a closed tab keeps its document
+    if (!d) {
+        d = loadDocument(relative);
+        if (!d) return;
+        adopt(relative, d);
     }
-    Document *d = loadDocument(path);
-    if (!d) return;
-    adopt(relative, d);
     m_switching = true;
-    const int i = m_tabs->addTab(QFileInfo(relative).completeBaseName());
+    const int i = m_tabs->addTab(relative);
     m_tabs->setTabData(i, relative);
-    m_tabs->setTabToolTip(i, relative);
     m_tabs->setCurrentIndex(tabFor(relative));
     m_switching = false;
     showDoc(relative);
@@ -1997,23 +2032,12 @@ void MainWindow::newScreen()
     bool ok = false;
     QString name = QInputDialog::getText(this, tr("Add New Screen"), tr("Screen name"), QLineEdit::Normal, tr("settings"), &ok).trimmed();
     if (!ok || name.isEmpty()) return;
-    name.remove(QRegularExpression("[\\\\/:*?\"<>|]"));
-    const QString rel = name + ".xml";
-    const QString path = m_project.resolve(rel);
-    if (QFileInfo::exists(path) || m_project.screens.contains(rel)) {
-        QMessageBox::warning(this, tr("Add New Screen"), tr("A screen with this name already exists."));
-        return;
-    }
-    Node root("mui");
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) {
-        QMessageBox::warning(this, tr("Add New Screen"), f.errorString());
-        return;
-    }
-    f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
-    f.close();
-    m_project.edit(tr("Add screen"), [&](Project &p) { p.screens << rel; });
-    openScreen(rel);
+    if (!checkScreenName(name, tr("Add New Screen"))) return;
+    m_project.edit(tr("Add screen"), [&](Project &p) {
+        p.screens << name;
+        p.screenText.insert(name, Project::blankScreen());
+    });
+    openScreen(name);
 }
 
 void MainWindow::addResource()
@@ -2046,6 +2070,7 @@ void MainWindow::editResource(const QString &name)
 void MainWindow::buildResources()
 {
     if (!requireSaved()) return;
+    m_project.collect();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const ExportReport rep = Exporter::run(m_project);
     QApplication::restoreOverrideCursor();
@@ -2054,20 +2079,10 @@ void MainWindow::buildResources()
     statusBar()->showMessage(rep.ok ? tr("Build succeeded") : tr("Build failed"), 6000);
 }
 
-// Builds read the screens from disk, so this saves the open one first.
-bool MainWindow::saveScreenForBuild(const QString &title)
-{
-    if (!m_doc->isModified() || m_doc->path().isEmpty()) return true;
-    QString error;
-    if (XmlIO::save(*m_doc, m_doc->path(), &error)) return true;
-    QMessageBox::warning(this, title, tr("Couldn't save %1: %2").arg(m_doc->title(), error));
-    return false;
-}
-
 void MainWindow::buildBundle()
 {
     if (!requireSaved()) return;
-    if (!saveScreenForBuild(tr("Build Bundle"))) return;
+    m_project.collect();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const BundleReport rep = BundleBuilder::run(m_project);
     QApplication::restoreOverrideCursor();
@@ -2079,15 +2094,15 @@ void MainWindow::buildBundle()
 void MainWindow::testBoardEvents()
 {
     if (!requireSaved()) return;
-    if (!saveScreenForBuild(tr("Test Board Events"))) return;
-    EventTestDialog dialog(m_project, QFileInfo(m_doc->path()).completeBaseName(), this);
+    m_project.collect();
+    EventTestDialog dialog(m_project, m_screen, this);
     dialog.exec();
 }
 
 void MainWindow::exportCCode()
 {
     if (!requireSaved()) return;
-    if (!saveScreenForBuild(tr("Export C Code"))) return;
+    m_project.collect();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     StaticExportOptions options;
     const StaticExportReport rep = StaticExporter::run(m_project, options);
@@ -2147,6 +2162,7 @@ void MainWindow::showGridForPicture(int size)
 void MainWindow::sharedScripts()
 {
     if (!m_project.isOpen()) return;
+    m_project.collect();
     SharedScriptDialog(&m_project, this).exec();
 }
 

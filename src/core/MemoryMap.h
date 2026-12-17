@@ -15,7 +15,8 @@
 struct MapInput {
     QList<MemoryRegion> memories;
     QList<Resource> resources;
-    QStringList screens;                // paths, relative to `baseDir` or absolute
+    QStringList screens;                // names
+    QHash<QString, QString> screenDocs; // the document of each screen
     QString documentMemory;
     bool packDocuments = false;
     QString bakerFormat;

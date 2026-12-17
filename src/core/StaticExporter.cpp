@@ -532,10 +532,11 @@ private:
         QSet<QString> names;
         for (const QString &rel : m_p.screens) {
             auto s = std::make_unique<Screen>();
-            s->file = m_p.resolve(rel);
-            s->name = QFileInfo(s->file).completeBaseName();
-            QString err;
-            if (!XmlIO::load(s->doc, s->file, &err)) { m_r.errors << QStringLiteral("%1: %2").arg(rel, err); continue; }
+            s->name = rel;
+            s->file = rel;
+            XmlResult parsed = XmlIO::parse(m_p.screenXml(rel));
+            if (!parsed.ok()) { m_r.errors << QObject::tr("%1, line %2: %3").arg(rel).arg(parsed.errorLine).arg(parsed.error); continue; }
+            s->doc.reset(parsed.root.release(), parsed.device);
             // The device has no rules, so the classes and the style element become attributes, as the runtime merges them.
             StyleRules::fold(s->doc.root());
             if (names.contains(ident(s->name))) { m_r.errors << QObject::tr("Two screens are named “%1”.").arg(s->name); continue; }
@@ -564,7 +565,7 @@ private:
                         TsToC::ScriptSource src;
                         src.screen = s->name;
                         src.text = c->text;
-                        src.file = QFileInfo(s->file).fileName();
+                        src.file = s->file;
                         m_scripts.append(src);
                     } else {
                         walk(c);

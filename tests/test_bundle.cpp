@@ -25,6 +25,11 @@ class BundleTest : public QObject {
         QFile f(m_dir.filePath(name));
         return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
     }
+    void reread(Project &p)
+    {
+        p.screens = QStringList{ "main.xml", "menu.xml" };
+        p.inlineScreenFiles(nullptr);
+    }
     // A project with two screens and two memories, and no resources, so it needs no baker.
     void make(Project &p)
     {
@@ -32,6 +37,7 @@ class BundleTest : public QObject {
         file("menu.xml", "<screen/>");
         p.create(m_dir.filePath("t.muiproj"), "T");
         p.screens = QStringList{ "main.xml", "menu.xml" };
+        QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         p.memories = { { "flash", MemoryRegion::Kind::Mapped, 0x08000000u, 65536, 4 },
                        { "qspi", MemoryRegion::Kind::External, 0, 65536, 4096 } };
         p.resources.clear();
@@ -153,6 +159,7 @@ private slots:
                          "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></screen>");
         p.globalScript = "global.muis";
         p.boardFile = "board.muis";
+        reread(p);
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
         QVERIFY(read("build/bundle/board_api.h").contains("board_adc_read"));
@@ -190,6 +197,7 @@ private slots:
         Project p;
         make(p);
         file("menu.xml", "<screen><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
+        reread(p);
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY(!r.ok);
         QVERIFY2(r.errors.join(' ').contains("menu, script “logic”, line 1"), qPrintable(r.errors.join('\n')));

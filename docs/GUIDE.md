@@ -106,10 +106,12 @@ them back where they start, choose **View > Reset Layout**.
 
 A project holds your screens, your scripts, your fonts and images, and a
 description of the hardware that they run on. Studio always has a project open,
-and every screen belongs to one.
+and every screen belongs to one. The project is one file, `.muiproj`, which
+holds all its screens. Scripts that every screen shares, fonts, and images are
+files of their own, next to it.
 
 When Studio starts, it opens an untitled project with one empty screen,
-`main.xml`, and the root script.
+`main`, and the root script.
 
 1. Choose **File > New Project** (Ctrl+N), or keep the untitled project that
    Studio started with.
@@ -120,7 +122,7 @@ When Studio starts, it opens an untitled project with one empty screen,
 3. On the **Memories** tab, add each memory that holds data: its kind (memory
    mapped, or external with a storage hook), its base address, and its size.
 4. Choose **File > Save** (Ctrl+S), and pick a name and a folder. Studio writes
-   the `.muiproj` file, the screens, and the root script there.
+   the `.muiproj` file and the root script there. Save writes every screen.
 
 Studio asks before it closes an untitled project that you changed. Building and
 exporting also ask you to save it first, because they write next to the project.
@@ -136,6 +138,10 @@ last ten projects. A project that is no longer on disk shows in italics with
 "(missing)"; choose it to remove it from the list, or choose **Clear Recent** to
 empty the list.
 
+A project from an older version lists a file for each screen. Studio opens it,
+and the next save puts the screens in the project file. The old files stay where
+they are, and Studio doesn't read them again.
+
 If your display isn't 32-bit color, the status bar shows **preview**. The canvas
 draws in 32-bit color and then reduces the colors, so a blended pixel can differ
 by one step from the device. See
@@ -144,7 +150,10 @@ by one step from the device. See
 ## Design a screen
 
 1. Choose **Project > Add New Screen**, or double-click a screen in the Project
-   Explorer.
+   Explorer. To rename, duplicate, or remove a screen, right-click it there.
+   Renaming a screen also changes each **Go to screen** that names it, but not
+   scripts that name it. Undo brings back a removed screen. Closing a tab keeps
+   the screen's changes until you save or close the project.
 2. Drag an element from the toolbox onto the canvas. Click an element to select
    it.
 3. Move the element by dragging it. Drag a handle to resize it. Press the arrow

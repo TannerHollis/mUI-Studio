@@ -33,6 +33,7 @@ MapInput MapInput::of(const Project &p)
     in.memories = p.memories;
     in.resources = p.resources;
     in.screens = p.screens;
+    for (const QString &s : p.screens) in.screenDocs.insert(s, p.screenXml(s));
     in.documentMemory = p.documentMemory;
     in.packDocuments = p.packDocuments;
     in.bakerFormat = p.display.bakerFormat();
@@ -131,17 +132,10 @@ QList<MapMemory> MemoryMap::plan(const MapInput &in)
         }
         if (m.name == in.documentMemory) {
             for (const QString &screen : in.screens) {
-                QFile f(absolute(in, screen));
                 MapEntry e;
                 e.kind = MapEntry::Document;
-                e.name = QFileInfo(screen).completeBaseName();
-                if (!f.open(QIODevice::ReadOnly)) {
-                    e.error = tr("The screen file is missing.");
-                    e.pending = true;
-                    put(e);
-                    continue;
-                }
-                const QByteArray doc = f.readAll();
+                e.name = screen;
+                const QByteArray doc = in.screenDocs.value(screen).toUtf8();
                 e.size = quint32(doc.size());
                 if (in.packDocuments) {
                     QByteArray packed(int(mui_rt_pack_bound(size_t(doc.size()))), 0);

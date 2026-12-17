@@ -79,32 +79,25 @@ namespace ScriptCheck {
 QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString &currentPath)
 {
     struct Entry {
-        qint64 mtime = 0, size = -1;
+        QString text;
         QStringList ids;
     };
     static QHash<QString, Entry> cache;
     QHash<QString, QString> out;
-    const QString current = QDir::cleanPath(currentPath);
-    for (const QString &rel : project.screens) {
-        const QString path = project.resolve(rel);
-        if (QDir::cleanPath(path) == current) continue;
-        const QFileInfo fi(path);
-        Entry &e = cache[path];
-        if (e.mtime != fi.lastModified().toMSecsSinceEpoch() || e.size != fi.size()) {
+    for (const QString &name : project.screens) {
+        if (name == currentPath) continue;
+        const QString text = project.screenText.value(name);
+        Entry &e = cache[name];
+        if (e.text != text) {
             e = Entry();
-            e.mtime = fi.lastModified().toMSecsSinceEpoch();
-            e.size = fi.size();
-            QFile f(path);
-            if (f.open(QIODevice::ReadOnly)) {
-                const XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
-                std::function<void(const Node *)> walk = [&](const Node *n) {
-                    if (n->isElement() && n->has(QStringLiteral("id"))) e.ids << n->attr(QStringLiteral("id"));
-                    for (const Node *c : n->children) walk(c);
-                };
-                if (r.ok()) walk(r.root.get());
-            }
+            e.text = text;
+            std::function<void(const Node *)> walk = [&](const Node *n) {
+                if (n->isElement() && n->has(QStringLiteral("id"))) e.ids << n->attr(QStringLiteral("id"));
+                for (const Node *c : n->children) walk(c);
+            };
+            const XmlResult r = XmlIO::parse(text);
+            if (r.ok()) walk(r.root.get());
         }
-        const QString name = fi.completeBaseName();
         for (const QString &id : e.ids)
             if (!out.contains(id)) out.insert(id, name);
     }

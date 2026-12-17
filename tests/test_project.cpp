@@ -133,7 +133,7 @@ private slots:
         const ExportReport rep = exportDocuments(p, dir, false, names);
         QVERIFY(!rep.ok);
         const QString all = rep.errors.join("\n");
-        QVERIFY2(all.contains("my screen.xml") && all.contains("my-screen.xml") && all.contains("MUI_DOC_MY_SCREEN"), qPrintable(all));
+        QVERIFY2(all.contains("my screen") && all.contains("my-screen") && all.contains("MUI_DOC_MY_SCREEN"), qPrintable(all));
     }
 
     // The C export names the symbols of a screen from its file name too: they are made safe, and a clash is reported.
@@ -146,6 +146,7 @@ private slots:
         p.create(dir.filePath("c.muiproj"), "c");
         p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
         p.screens = names;
+        QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         StaticExportOptions options;
         options.exportAssets = false;
         const StaticExportReport rep = StaticExporter::run(p, options);
@@ -159,6 +160,7 @@ private slots:
 
         writeScreens(dir, { "other-one.xml", "other one.xml" });
         p.screens = { "other-one.xml", "other one.xml" };
+        QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         const StaticExportReport clash = StaticExporter::run(p, options);
         QVERIFY(!clash.ok);
         QVERIFY2(clash.errors.join("\n").contains("Two screens"), qPrintable(clash.errors.join("\n")));
@@ -178,6 +180,8 @@ private slots:
             if (!f.open(QIODevice::WriteOnly)) return QString("no file");
             f.write(xml);
             f.close();
+            p.screens = QStringList{ "a.xml" };
+            p.inlineScreenFiles(nullptr);
             return StaticExporter::run(p, options).errors.join('\n');
         };
         const QByteArray typed = "<script type=\"muis\">void two(int a, int b) { }</script>";
@@ -200,6 +204,7 @@ private slots:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("<mui/>");
         f.close();
+        QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
         p.edit("style", [](Project &q) { q.display.style = "mui-light"; });
         QString error;
         QVERIFY2(p.save(&error), qPrintable(error));
@@ -239,17 +244,17 @@ private slots:
                 "  <scripts global=\"global.mgs\"/>\n"
                 "</mguiproj>\n");
         f.close();
+        QFile s(dir.filePath("old.xml"));
+        QVERIFY(s.open(QIODevice::WriteOnly));
+        s.write("<mgui>\n  <label id=\"a\" text=\"Hello\" onclick=\"go\"/>\n"
+                "  <script type=\"mgs\">void go() { count++; a->text = \"Hi\"; }</script>\n</mgui>\n");
+        s.close();
         Project p;
         QString err;
         QVERIFY2(p.load(dir.filePath("old.mguiproj"), &err), qPrintable(err));
         QCOMPARE(p.name(), QString("Old"));
         QCOMPARE(p.globalScript, QString("global.mgs"));
 
-        QFile s(dir.filePath("old.xml"));
-        QVERIFY(s.open(QIODevice::WriteOnly));
-        s.write("<mgui>\n  <label id=\"a\" text=\"Hello\" onclick=\"go\"/>\n"
-                "  <script type=\"mgs\">void go() { count++; a->text = \"Hi\"; }</script>\n</mgui>\n");
-        s.close();
         Document doc;
         QVERIFY2(XmlIO::load(doc, dir.filePath("old.xml"), &err), qPrintable(err));
         QCOMPARE(doc.root()->tag, QString("mui"));
@@ -273,7 +278,7 @@ private slots:
         QTemporaryDir dir;
         Project p;
         fill(p, dir);
-        p.screens << "main.xml" << "settings.xml";
+        p.screens << "main" << "settings";
         p.display.swapBytes = true;
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
@@ -283,7 +288,7 @@ private slots:
         QCOMPARE(Project::toXml(q), Project::toXml(p));
         QCOMPARE(q.memories.size(), 2);
         QCOMPARE(q.memories[1].base, 0x90000000u);
-        QCOMPARE(q.screens, QStringList({ "main.xml", "settings.xml" }));
+        QCOMPARE(q.screens, QStringList({ "main", "settings" }));
         QCOMPARE(q.display.bakerFormat(), QString("rgb565swap"));
     }
 
@@ -297,7 +302,7 @@ private slots:
         QVERIFY(!p.isModified());
         QSignalSpy changed(&p, &Project::changed);
 
-        p.edit("Add screen", [](Project &q) { q.screens << "a.xml"; });
+        p.edit("Add screen", [](Project &q) { q.screens << "a"; });
         p.edit("Change project properties", [](Project &q) { q.display.width = 480; q.display.format = "argb8888"; q.setName("renamed"); });
         p.edit("Remove resource", [](Project &q) { q.resources.removeIf([](const Resource &r) { return r.name == "logo"; }); });
         QVERIFY(p.isModified());
@@ -313,7 +318,7 @@ private slots:
         QCOMPARE(p.display.width, 320);
         QCOMPARE(p.display.format, QString("rgb565"));
         QCOMPARE(p.name(), QString("demo"));
-        QCOMPARE(p.screens, QStringList({ "a.xml" }));
+        QCOMPARE(p.screens, QStringList({ "a" }));
         p.undo()->undo();
         QVERIFY(p.screens.isEmpty());
         QVERIFY2(!p.isModified(), "undoing back to the saved project leaves it unmodified");
@@ -344,6 +349,7 @@ private slots:
         p.display.width = 320; p.display.height = 240; p.display.format = "argb8888";
         p.memories = { { "qspi", MemoryRegion::Kind::External, 0x90000000u, 1024 * 1024, 16 } };
         p.screens = screens;
+        p.inlineScreenFiles(nullptr);
         p.documentMemory = "qspi";
         p.packDocuments = pack;
         return Exporter::run(p);

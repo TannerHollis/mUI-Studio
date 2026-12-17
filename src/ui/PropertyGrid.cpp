@@ -538,7 +538,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
             c->addItem(tr("(none)"), QString());
             bool found = now.isEmpty();
             for (const QString &s : m_session->project()->screens) {
-                const QString name = QFileInfo(s).completeBaseName();
+                const QString &name = s;
                 c->addItem(name, name);
                 found = found || name == now;
             }

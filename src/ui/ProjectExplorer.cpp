@@ -106,11 +106,10 @@ void ProjectExplorer::rebuild()
     global->setToolTip(0, tr("global.muis: variables and functions for every screen. Double-click to edit."));
     auto *screens = folder(root, tr("Screens"), TScreens);
     for (const QString &s : m_project->screens) {
-        auto *it = new QTreeWidgetItem(screens, { QFileInfo(s).completeBaseName() });
+        auto *it = new QTreeWidgetItem(screens, { s });
         it->setIcon(0, Icons::get("panel"));
         it->setData(0, RoleType, TScreen);
         it->setData(0, RoleKey, s);
-        it->setToolTip(0, s);
         if (s == m_current) {
             QFont f = it->font(0);
             f.setBold(true);
@@ -121,12 +120,9 @@ void ProjectExplorer::rebuild()
         std::unique_ptr<Node> read;
         const Node *tree = open ? open->root() : nullptr;
         if (!tree) {
-            QFile file(m_project->resolve(s));
-            if (file.open(QIODevice::ReadOnly)) {
-                XmlResult r = XmlIO::parse(QString::fromUtf8(file.readAll()));
-                if (r.ok()) read = std::move(r.root);
-                tree = read.get();
-            }
+            XmlResult r = XmlIO::parse(m_project->screenText.value(s));
+            if (r.ok()) read = std::move(r.root);
+            tree = read.get();
         }
         QList<const Node *> scripts;
         findScripts(tree, scripts);
@@ -197,6 +193,8 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *e)
         setCurrentItem(it);
     } else if (t == TScreen) {
         m.addAction(tr("Open"), this, [=] { emit screenActivated(key); });
+        m.addAction(tr("Rename…"), this, [=] { emit askRenameScreen(key); });
+        m.addAction(tr("Duplicate"), this, [=] { emit duplicateScreen(key); });
         m.addAction(tr("Add Script"), this, [=] { emit addScript(key); });
         m.addAction(tr("Remove from Project"), this, [=] { emit removeScreen(key); });
         m.addSeparator();

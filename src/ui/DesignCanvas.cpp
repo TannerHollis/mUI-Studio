@@ -711,8 +711,7 @@ QString DesignCanvas::screenKey() const
     const Project *project = m_session->project();
     const Document *doc = m_session->doc();
     if (!project || !project->isOpen() || !doc || doc->path().isEmpty()) return QString();
-    const QString rel = project->relativeTo(doc->path());
-    return project->screens.contains(rel) ? rel : QString();
+    return project->screens.contains(doc->path()) ? doc->path() : QString();       // a screen's path is its name
 }
 
 QList<ScreenGuide> DesignCanvas::guides() const

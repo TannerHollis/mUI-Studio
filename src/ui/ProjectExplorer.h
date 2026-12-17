@@ -29,6 +29,8 @@ public:
 signals:
     void screenActivated(const QString &relative);
     void resourceActivated(const QString &name);
+    void askRenameScreen(const QString &name);
+    void duplicateScreen(const QString &name);
     void removeScreen(const QString &relative);
     void removeResource(const QString &name);
     void addScreen();

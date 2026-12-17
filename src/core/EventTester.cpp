@@ -129,9 +129,14 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
 
     int number = 0;
     for (const QString &rel : project.screens) {
-        const QString name = QFileInfo(rel).completeBaseName();
+        const QString &name = rel;
         auto doc = std::make_unique<Document>();
-        if (!XmlIO::load(*doc, project.resolve(rel), error)) return false;
+        XmlResult parsed = XmlIO::parse(project.screenXml(rel));
+        if (!parsed.ok()) {
+            if (error) *error = QObject::tr("%1, line %2: %3").arg(rel).arg(parsed.errorLine).arg(parsed.error);
+            return false;
+        }
+        doc->reset(parsed.root.release(), parsed.device);
         const int n = program.addScreen(name, typedScriptsOf(doc->root()), XmlIO::write(doc->root(), doc->device()).toUtf8(), error);
         if (n < 0) return false;
         if (name == screen) {

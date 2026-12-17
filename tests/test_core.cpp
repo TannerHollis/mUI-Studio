@@ -537,23 +537,23 @@ private slots:
         QTemporaryDir dir;
         Project p;
         p.create(dir.filePath("p.muiproj"), "p");
-        p.screens = { "a.xml", "b.xml" };
+        p.screens = { "a", "b" };
         p.edit("Add guides", [](Project &q) {
-            q.guides["a.xml"] = { { true, 80 }, { false, 40 } };
+            q.guides["a"] = { { true, 80 }, { false, 40 } };
         });
         QString error;
         QVERIFY(p.save(&error));
         Project q;
         QVERIFY2(q.load(dir.filePath("p.muiproj"), &error), qPrintable(error));
-        QCOMPARE(q.screens, QStringList({ "a.xml", "b.xml" }));
-        QCOMPARE(q.guides.value("a.xml"), QList<ScreenGuide>({ { true, 80 }, { false, 40 } }));
-        QVERIFY(!q.guides.contains("b.xml"));                   // a screen with none writes no <guide>
+        QCOMPARE(q.screens, QStringList({ "a", "b" }));
+        QCOMPARE(q.guides.value("a"), QList<ScreenGuide>({ { true, 80 }, { false, 40 } }));
+        QVERIFY(!q.guides.contains("b"));                   // a screen with none writes no <guide>
         QVERIFY(Project::toXml(p).contains("<guide x=\"80\"/>"));
         QVERIFY(Project::toXml(p).contains("<guide y=\"40\"/>"));
         p.undo()->undo();
         QVERIFY(p.guides.isEmpty());
         p.undo()->redo();
-        QCOMPARE(p.guides.value("a.xml").size(), 2);
+        QCOMPARE(p.guides.value("a").size(), 2);
     }
 
     void zStepsMoveTheSelectionOnePlace()
@@ -1385,13 +1385,13 @@ private slots:
         Project project;
         project.create(dir.filePath("p.muiproj"), "p");
         project.screens = { "home.xml", "menu.xml" };
-        QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
+        QVERIFY2(project.inlineScreenFiles(nullptr), "the screens of the test");
+        QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, "home");
         QCOMPARE(ids.value("cap"), QString("menu"));
         QVERIFY(!ids.contains("go"));
-        // An edit on disk shows at once (the answer is cached by the file's time and size).
-        QTest::qWait(20);
-        write("menu.xml", "<mui><label id='cap2' x='0' y='0'>Hi there</label></mui>");
-        ids = ScriptCheck::idsOfOtherScreens(project, dir.filePath("home.xml"));
+        // An edit shows at once.
+        project.screenText["menu"] = "<mui><label id='cap2' x='0' y='0'>Hi there</label></mui>";
+        ids = ScriptCheck::idsOfOtherScreens(project, "home");
         QVERIFY(ids.contains("cap2") && !ids.contains("cap"));
     }
 

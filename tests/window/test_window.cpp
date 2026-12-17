@@ -127,12 +127,13 @@ private slots:
         p.create(m_dir->filePath("demo.muiproj"), "demo");
         p.screens = { "a.xml", "b.xml", "c.xml" };
         QString err;
+        QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));      // the screens are named a, b, and c
         QVERIFY2(p.save(&err), qPrintable(err));
         m_win = std::make_unique<MainWindow>();
         m_win->show();
         QVERIFY(m_win->openProjectFile(p.path()));
-        m_win->openScreen("b.xml");
-        m_win->openScreen("c.xml");
+        m_win->openScreen("b");
+        m_win->openScreen("c");
         m_answers.clear();
         m_asked = m_unexpected = 0;
         m_poll.start(5);                // a test that stopped it may have failed before it started it again
@@ -145,8 +146,8 @@ private slots:
         w.show();
         QVERIFY(w.openProjectFile(m_dir->filePath("demo.muiproj")));
         QCOMPARE(w.m_tabs->count(), 1);
-        QVERIFY2(w.m_doc->path().endsWith("a.xml"), qPrintable(w.m_doc->path()));
-        QCOMPARE(w.m_tabs->tabData(0).toString(), QString("a.xml"));
+        QCOMPARE(w.m_doc->path(), QString("a"));
+        QCOMPARE(w.m_tabs->tabData(0).toString(), QString("a"));
         for (Document *d : w.m_docs) d->markSaved();
     }
 
@@ -211,22 +212,22 @@ private slots:
     void editSwitchAndUndo()
     {
         QCOMPARE(m_win->m_tabs->count(), 3);
-        select("a.xml");
+        select("a");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
         QCOMPARE(elements(m_win->m_doc->root()), 2);
-        QVERIFY(m_win->m_tabs->tabText(m_win->tabFor("a.xml")).contains(QStringLiteral("●")));
+        QVERIFY(m_win->m_tabs->tabText(m_win->tabFor("a")).contains(QStringLiteral("●")));
 
-        select("b.xml");
-        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("b.xml")).contains(QStringLiteral("●")));
+        select("b");
+        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("b")).contains(QStringLiteral("●")));
         QVERIFY(!m_win->aUndo->isEnabled());               // b has nothing to undo
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "button", QPoint(5, 5));
 
-        select("a.xml");
+        select("a");
         QVERIFY(m_win->aUndo->isEnabled());
         m_win->aUndo->trigger();
         QCOMPARE(elements(m_win->m_doc->root()), 1);
-        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("a.xml")).contains(QStringLiteral("●")));
-        QCOMPARE(elements(m_win->m_docs["b.xml"]->root()), 2);   // b kept its edit
+        QVERIFY(!m_win->m_tabs->tabText(m_win->tabFor("a")).contains(QStringLiteral("●")));
+        QCOMPARE(elements(m_win->m_docs["b"]->root()), 2);   // b kept its edit
         QVERIFY(!m_win->aUndo->isEnabled());
         QVERIFY(m_win->aRedo->isEnabled());
     }
@@ -235,34 +236,34 @@ private slots:
 
     void reorderKeepsDocumentsApart()
     {
-        select("a.xml");
+        select("a");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
         m_win->m_tabs->moveTab(0, 2);                       // b, c, a
-        QCOMPARE(m_win->m_tabs->tabData(0).toString(), QString("b.xml"));
-        QCOMPARE(m_win->m_tabs->tabData(2).toString(), QString("a.xml"));
-        QCOMPARE(m_win->m_screen, QString("a.xml"));        // the shown screen didn't change
+        QCOMPARE(m_win->m_tabs->tabData(0).toString(), QString("b"));
+        QCOMPARE(m_win->m_tabs->tabData(2).toString(), QString("a"));
+        QCOMPARE(m_win->m_screen, QString("a"));        // the shown screen didn't change
         QCOMPARE(elements(m_win->m_doc->root()), 2);
 
         m_win->m_tabs->setCurrentIndex(0);
-        QCOMPARE(m_win->m_screen, QString("b.xml"));
+        QCOMPARE(m_win->m_screen, QString("b"));
         QCOMPARE(elements(m_win->m_doc->root()), 1);
         m_win->closeTab(0);                                  // closes b, and not a
         QCOMPARE(m_win->m_tabs->count(), 2);
-        QVERIFY(!m_win->m_docs.contains("b.xml"));
-        QVERIFY(m_win->m_docs.contains("a.xml"));
-        QVERIFY(m_win->m_docs["a.xml"]->isModified());
+        QVERIFY(m_win->tabFor("b") < 0);
+        QVERIFY(m_win->m_docs.contains("a"));
+        QVERIFY(m_win->m_docs["a"]->isModified());
     }
 
     void reorderByDragging()
     {
         QTabBar *bar = m_win->m_tabs;
-        QCOMPARE(bar->tabData(0).toString(), QString("a.xml"));
+        QCOMPARE(bar->tabData(0).toString(), QString("a"));
         const QPoint from = bar->tabRect(0).center();
         const QPoint to = bar->tabRect(2).center() + QPoint(10, 0);
         QTest::mousePress(bar, Qt::LeftButton, {}, from);
         for (int i = 1; i <= 10; ++i) QTest::mouseMove(bar, from + (to - from) * i / 10);
         QTest::mouseRelease(bar, Qt::LeftButton, {}, to);
-        QCOMPARE(bar->tabData(2).toString(), QString("a.xml"));
+        QCOMPARE(bar->tabData(2).toString(), QString("a"));
         // Each tab still names its own document.
         for (int i = 0; i < 3; ++i) {
             bar->setCurrentIndex(i);
@@ -273,52 +274,93 @@ private slots:
 
     // ---- close a tab that has changes
 
-    void closeDirtyShownTab_data()
+    void closingATabKeepsItsChanges()
     {
-        QTest::addColumn<int>("button");
-        QTest::addColumn<bool>("tabCloses");
-        QTest::addColumn<int>("elementsOnDisk");
-        QTest::newRow("save") << int(QMessageBox::Save) << true << 2;
-        QTest::newRow("discard") << int(QMessageBox::Discard) << true << 1;
-        QTest::newRow("cancel") << int(QMessageBox::Cancel) << false << 1;
+        select("b");
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
+        select("c");
+        m_win->closeTab(m_win->tabFor("b"));                    // a tab that isn't shown
+        QCOMPARE(m_asked, 0);
+        QVERIFY(m_win->tabFor("b") < 0);
+        QCOMPARE(m_win->m_screen, QString("c"));
+        QVERIFY(m_win->windowTitle().contains("*"));
+        QCOMPARE(onDisk("b"), 1);                               // nothing is written until you save
+        m_win->openScreen("b");
+        QCOMPARE(elements(m_win->m_doc->root()), 2);
+        QVERIFY(m_win->aUndo->isEnabled());                     // with its history
+        QVERIFY(m_win->save());
+        QCOMPARE(onDisk("b"), 2);
+        QVERIFY(!m_win->windowTitle().contains("*"));
     }
 
-    void closeDirtyShownTab()
+    // Removing, renaming, and duplicating a screen are edits of the project. None of them loses what a screen holds.
+    void screensAreRemovedRenamedAndDuplicatedWithUndo()
     {
-        QFETCH(int, button);
-        QFETCH(bool, tabCloses);
-        QFETCH(int, elementsOnDisk);
-        select("b.xml");
+        select("b");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        answer({ QMessageBox::StandardButton(button) });
-        m_win->closeTab(m_win->tabFor("b.xml"));
-        QCOMPARE(m_asked, 1);
+        emit m_win->m_explorer->removeScreen("b");
+        QCOMPARE(m_asked, 0);
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "c" }));
+        QVERIFY(m_win->tabFor("b") < 0);
+        QVERIFY(QFile::exists(path("b.xml")));                  // files of an older project stay
+        m_win->m_project.undo()->undo();
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "c" }));
+        m_win->openScreen("b");
+        QCOMPARE(elements(m_win->m_doc->root()), 2);
+
+        Edit::setAttr(m_win->m_doc, m_win->m_doc->root()->children[0], "goto", QString("c"));
+        QVERIFY(m_win->renameScreen("c", "settings"));
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "settings" }));
+        QCOMPARE(m_win->m_doc->root()->children[0]->attr("goto"), QString("settings"));
+        QCOMPARE(m_win->m_tabs->tabText(m_win->tabFor("settings")), QString("settings"));
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(25, 25));
+        m_win->m_project.undo()->undo();
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "c" }));
+        QCOMPARE(m_win->m_doc->root()->children[0]->attr("goto"), QString("c"));
+        QCOMPARE(elements(m_win->m_doc->root()), 3);            // the later edit stays
+
+        const QString copy = m_win->duplicateScreen("b");
+        QCOMPARE(copy, QString("b2"));
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "b2", "c" }));
+        QCOMPARE(elements(m_win->m_doc->root()), 3);
+        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(45, 45));
+        m_win->m_project.undo()->undo();                        // the copy goes, and comes back with the later edit
+        QCOMPARE(m_win->m_project.screens, QStringList({ "a", "b", "c" }));
+        m_win->m_project.undo()->redo();
+        m_win->openScreen("b2");
+        QCOMPARE(elements(m_win->m_doc->root()), 4);
+
+        answer({ QMessageBox::Ok, QMessageBox::Ok });
+        QVERIFY(!m_win->renameScreen("a", "B"));                // taken, without regard to case
+        QVERIFY(!m_win->renameScreen("a", "my.screen"));
         QCOMPARE(m_unexpected, 0);
-        QCOMPARE(m_win->tabFor("b.xml") < 0, tabCloses);
-        QCOMPARE(m_win->m_docs.contains("b.xml"), !tabCloses);
-        QCOMPARE(onDisk("b.xml"), elementsOnDisk);
-        if (!tabCloses) QVERIFY(m_win->m_docs["b.xml"]->isModified());
-        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
     }
 
-    void closeDirtyOtherTab_data() { closeDirtyShownTab_data(); }
-
-    void closeDirtyOtherTab()
+    // The project file holds the screens. A project that listed a file for each opens, and is saved in one file.
+    void theProjectFileHoldsItsScreens()
     {
-        QFETCH(int, button);
-        QFETCH(bool, tabCloses);
-        QFETCH(int, elementsOnDisk);
-        select("a.xml");
-        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        select("c.xml");
-        answer({ QMessageBox::StandardButton(button) });
-        m_win->closeTab(m_win->tabFor("a.xml"));            // a tab that isn't shown
-        QCOMPARE(m_asked, 1);
-        QCOMPARE(m_unexpected, 0);
-        QCOMPARE(m_win->tabFor("a.xml") < 0, tabCloses);
-        QCOMPARE(onDisk("a.xml"), elementsOnDisk);
-        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
-        QVERIFY(m_win->m_tabs->count() >= 2);
+        select("a");
+        const QString code = "func f() {\n    # two  spaces <&>\n}\n";
+        loadForProperties(("<mui><button id='a'/><script><![CDATA[" + code + "]]></script></mui>").toUtf8());
+        QVERIFY(m_win->save());
+        QFile f(m_dir->filePath("demo.muiproj"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray saved = f.readAll();
+        QVERIFY(saved.contains("<screen name=\"a\">"));
+        QVERIFY(!saved.contains(".xml"));
+        QCOMPARE(onDisk("c"), 1);
+        QVERIFY(QFile::exists(path("a.xml")));
+        QVERIFY(m_win->openProjectFile(m_dir->filePath("demo.muiproj")));
+        QVERIFY(!m_win->m_project.isModified());
+        std::function<const Node *(const Node *)> find = [&](const Node *n) -> const Node * {
+            if (n->tag == "script") return n;
+            for (const Node *c : n->children)
+                if (const Node *s = find(c)) return s;
+            return nullptr;
+        };
+        const Node *again = find(m_win->m_doc->root());
+        QVERIFY(again);
+        QCOMPARE(again->text, code);
     }
 
     void theLastTabAndTheLastScreenStay()
@@ -328,9 +370,9 @@ private slots:
         QVERIFY(!m_win->m_tabs->tabsClosable());
         QVERIFY(m_win->m_project.screens.contains(m_win->m_screen));
         // Removing the shown screen shows another one, and the last screen can't be removed.
-        for (const char *n : { "a.xml", "b.xml", "c.xml" }) emit m_win->m_explorer->removeScreen(n);
-        QCOMPARE(m_win->m_project.screens, QStringList({ "c.xml" }));
-        QCOMPARE(m_win->m_screen, QString("c.xml"));
+        for (const char *n : { "a", "b", "c" }) emit m_win->m_explorer->removeScreen(n);
+        QCOMPARE(m_win->m_project.screens, QStringList({ "c" }));
+        QCOMPARE(m_win->m_screen, QString("c"));
         QCOMPARE(m_win->m_tabs->count(), 1);
         m_win->m_project.undo()->setClean();
         QVERIFY(m_win->saveProject());
@@ -338,42 +380,11 @@ private slots:
 
     // ---- remove a screen from the project
 
-    void removeCleanScreen()
-    {
-        emit m_win->m_explorer->removeScreen("b.xml");
-        QCOMPARE(m_asked, 0);
-        QVERIFY(m_win->tabFor("b.xml") < 0);
-        QVERIFY(!m_win->m_project.screens.contains("b.xml"));
-        QVERIFY(QFile::exists(path("b.xml")));               // the file stays
-    }
-
-    void removeDirtyScreen_data()
-    {
-        QTest::addColumn<int>("button");
-        QTest::addColumn<bool>("removed");
-        QTest::newRow("discard") << int(QMessageBox::Discard) << true;
-        QTest::newRow("cancel") << int(QMessageBox::Cancel) << false;
-    }
-
-    void removeDirtyScreen()
-    {
-        QFETCH(int, button);
-        QFETCH(bool, removed);
-        select("b.xml");
-        Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        answer({ QMessageBox::StandardButton(button) });
-        emit m_win->m_explorer->removeScreen("b.xml");
-        QCOMPARE(m_asked, 1);
-        QCOMPARE(m_win->m_project.screens.contains("b.xml"), !removed);
-        QCOMPARE(m_win->tabFor("b.xml") < 0, removed);
-        QCOMPARE(m_win->m_doc, m_win->m_docs.value(m_win->m_screen));
-    }
-
     // ---- drag each new tag onto the canvas, edit it, save, reopen, and export
 
     void newTagsSurviveDroppingEditingSavingAndExporting()
     {
-        select("a.xml");
+        select("a");
         Document *doc = m_win->m_doc;
         m_win->m_canvas->renderNow();
 
@@ -432,17 +443,19 @@ private slots:
 
         // Save, and read the file again.
         QVERIFY(m_win->save());
-        Document again;
+        Project saved;
         QString err;
-        QVERIFY2(XmlIO::load(again, path("a.xml"), &err), qPrintable(err));
+        QVERIFY2(saved.load(m_dir->filePath("demo.muiproj"), &err), qPrintable(err));
+        const XmlResult again = XmlIO::parse(saved.screenText.value("a"));
+        QVERIFY(again.ok());
         std::function<QStringList(const Node *)> shape = [&](const Node *n) {
             QStringList out;
             for (const Node *c : n->children)
                 if (c->isElement()) out << c->tag + "[" + c->attr("title") + c->attr("selected") + c->attr("buttons") + "](" + shape(c).join(",") + ")";
             return out;
         };
-        QCOMPARE(shape(again.root()), shape(doc->root()));
-        QVERIFY(shape(again.root()).join(",").contains("tab[Settings]"));
+        QCOMPARE(shape(again.root.get()), shape(doc->root()));
+        QVERIFY(shape(again.root.get()).join(",").contains("tab[Settings]"));
 
         // Export once. Without a project font the export may say so, but not about these tags.
         StaticExportOptions options;
@@ -728,7 +741,7 @@ private slots:
 
     void scriptProblemsAreMarkedAndSummarized()
     {
-        select("a.xml");
+        select("a");
         ScriptPanel *panel = m_win->m_scriptPanel;
         if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
         ScriptEdit *edit = panel->editor();
@@ -1526,6 +1539,7 @@ private slots:
         f.close();
         p.screens << "main.xml";
         QString err;
+        QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));
         QVERIFY2(p.save(&err), qPrintable(err));
         StaticExportOptions o;
         StaticExportReport r = StaticExporter::run(p, o);
@@ -2018,15 +2032,9 @@ private slots:
 
     void elementsSnapToGuidesAndTheProjectSavesThem()
     {
-        QTemporaryDir dir;
-        const QString shot = dir.filePath("s.xml");
         XmlResult parsed = XmlIO::parse("<mui><button id='a' x='10' y='100' w='60' h='30'>A</button></mui>");
         QVERIFY(parsed.ok());
         m_win->m_doc->reset(parsed.root.release(), m_win->m_doc->device());
-        QVERIFY(XmlIO::save(*m_win->m_doc, shot, nullptr));
-        m_win->m_project.create(dir.filePath("p.muiproj"), "p");
-        m_win->m_project.screens = { "s.xml" };
-        m_win->m_doc->setPath(shot);
         DesignCanvas *cv = m_win->m_canvas;
         cv->setSnapEnabled(true);
         cv->setGridShown(false);
@@ -2036,7 +2044,7 @@ private slots:
         const QPoint o = cv->toWidget(QRect(0, 0, 1, 1)).topLeft();
         pointerDrag(QPoint(o.x() - 8, o.y() + 20), QPoint(o.x() + 150 * 2, o.y() + 20));      // a guide at x = 150
         QCOMPARE(cv->guides().size(), 1);
-        QCOMPARE(m_win->m_project.guides.value("s.xml").size(), 1);          // it is in the project, so the project file keeps it
+        QCOMPARE(m_win->m_project.guides.value(m_win->m_screen).size(), 1);          // it is in the project, so the project file keeps it
         QVERIFY(m_win->m_project.isModified());
         dragStart("a", 77, 0);                                  // the right edge would be at 147
         dragEnd();
@@ -2415,7 +2423,7 @@ private slots:
         m_win->newProject();
         QVERIFY(m_win->isUntitled());
         QVERIFY(m_win->m_project.isOpen());
-        QCOMPARE(m_win->m_project.screens, QStringList({ "main.xml" }));
+        QCOMPARE(m_win->m_project.screens, QStringList({ "main" }));
         QCOMPARE(m_win->m_project.globalScript, QString("global.muis"));
         QVERIFY(QFile::exists(m_win->m_project.resolve("global.muis")));
         QCOMPARE(m_win->m_tabs->count(), 1);
@@ -2442,20 +2450,19 @@ private slots:
         QVERIFY(m_win->m_doc->find(uid));
         QVERIFY(m_win->m_doc->undo()->canUndo());
         QVERIFY(!m_win->m_doc->isModified());
-        QVERIFY(QFileInfo::exists(dir.filePath("main.xml")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("main.xml")));       // the screen is in the project file
         QVERIFY(QFileInfo::exists(dir.filePath("global.muis")));
         Project p;
         QString err;
         QVERIFY2(p.load(proj, &err), qPrintable(err));
         QCOMPARE(p.name(), QString("fresh"));
-        QCOMPARE(p.screens, QStringList({ "main.xml" }));
+        QCOMPARE(p.screens, QStringList({ "main" }));
         QCOMPARE(p.globalScript, QString("global.muis"));
 
         // Save As copies the project. A folder with other files of the same names is left alone.
         QTemporaryDir other;
         QVERIFY(m_win->saveProjectTo(other.filePath("copy.muiproj")));
         QCOMPARE(m_win->m_project.name(), QString("copy"));
-        QVERIFY(QFileInfo::exists(other.filePath("main.xml")));
         QVERIFY(QFileInfo::exists(proj));
     }
 
@@ -2926,8 +2933,8 @@ private slots:
             MainWindow fresh;
             QVERIFY(fresh.isUntitled());
             QCOMPARE(fresh.m_tabs->count(), 1);
-            QCOMPARE(fresh.m_tabs->tabData(0).toString(), QString("main.xml"));
-            QCOMPARE(fresh.m_project.screens, QStringList({ "main.xml" }));
+            QCOMPARE(fresh.m_tabs->tabData(0).toString(), QString("main"));
+            QCOMPARE(fresh.m_project.screens, QStringList({ "main" }));
         }
         m_win->clearRecent();
         QVERIFY(MainWindow::recentProjects().isEmpty());
@@ -2948,10 +2955,11 @@ private slots:
         p.create(dir.filePath("other.muiproj"), "other");
         p.screens = { "s.xml" };
         QString err;
+        QVERIFY2(p.inlineScreenFiles(&err), qPrintable(err));
         QVERIFY2(p.save(&err), qPrintable(err));
         QVERIFY(m_win->openFile(dir.filePath("other.muiproj")));
         QCOMPARE(m_win->m_project.name(), QString("other"));
-        QCOMPARE(m_win->m_project.screens, QStringList({ "s.xml" }));
+        QCOMPARE(m_win->m_project.screens, QStringList({ "s" }));
     }
 
     // A progress bar without a value draws 0 in the runtime, so the grid shows 0 and not another number.
@@ -3429,6 +3437,7 @@ private slots:
                        "void reading(int value, const char who[]) { total += value; out->text = \"hot\"; report(total, who); navigate(\"a\"); }\n"
                        "void many(const int v[]) { print(len(v) + v[1]); v[9]; }</script></mui>");
 
+        QVERIFY(p.inlineScreenFiles(nullptr));
         EventTester t;
         QString error;
         QVERIFY2(t.load(p, "a", &error), qPrintable(error));
@@ -3619,7 +3628,7 @@ private slots:
 
     void findAndReplaceUndoWithTheDocument()
     {
-        select("a.xml");
+        select("a");
         ScriptPanel *panel = m_win->m_scriptPanel;
         if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
         ScriptEdit *edit = panel->editor();
@@ -3668,7 +3677,7 @@ private slots:
 
     void undoActsOnTheHistoryThatChangedLast()
     {
-        select("a.xml");
+        select("a");
         Document *doc = m_win->m_doc;
         Project &project = m_win->m_project;
         const int docSteps = doc->undo()->count();
@@ -3732,7 +3741,7 @@ private slots:
     // The panel sends each edit to the document's undo stack.
     void scriptEditsUndoWithTheDocument()
     {
-        select("a.xml");
+        select("a");
         Document *doc = m_win->m_doc;
         ScriptPanel *panel = m_win->m_scriptPanel;
         QVERIFY(!panel->script());                          // a.xml has no script
@@ -3761,9 +3770,9 @@ private slots:
         // Selecting another element keeps the script on show. Another screen has its own.
         m_win->m_session.select(doc->root()->children[0]);
         QCOMPARE(panel->script(), script);
-        select("b.xml");
+        select("b");
         QVERIFY(!panel->script());
-        select("a.xml");
+        select("a");
         QCOMPARE(panel->editor()->toPlainText(), QString("var n = 1"));
     }
 
@@ -3771,41 +3780,39 @@ private slots:
 
     void closeWithTwoDirtyScreens()
     {
-        select("a.xml");
+        select("a");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        select("b.xml");
+        select("b");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
 
-        // Cancel on the second question keeps the window open, and keeps both edits.
-        answer({ QMessageBox::Discard, QMessageBox::Cancel });
+        // One question for the project. Cancel keeps the window open, and keeps both edits.
+        answer({ QMessageBox::Cancel });
         QVERIFY(!m_win->close());
         QVERIFY(m_win->isVisible());
-        QCOMPARE(m_asked, 2);
-        QVERIFY(m_win->m_docs["a.xml"]->isModified());
-        QVERIFY(m_win->m_docs["b.xml"]->isModified());
-        QCOMPARE(onDisk("a.xml"), 1);
+        QCOMPARE(m_asked, 1);
+        QVERIFY(m_win->m_docs["a"]->isModified());
+        QVERIFY(m_win->m_docs["b"]->isModified());
+        QCOMPARE(onDisk("a"), 1);
 
-        // Save both.
-        m_asked = 0;
-        answer({ QMessageBox::Save, QMessageBox::Save });
+        // Save writes both.
+        answer({ QMessageBox::Save });
         QVERIFY(m_win->close());
         QCOMPARE(m_unexpected, 0);
-        QVERIFY(m_asked >= 2);
-        QCOMPARE(onDisk("a.xml"), 2);
-        QCOMPARE(onDisk("b.xml"), 2);
+        QCOMPARE(onDisk("a"), 2);
+        QCOMPARE(onDisk("b"), 2);
     }
 
     void closeWithTwoDirtyScreensDiscarding()
     {
-        select("a.xml");
+        select("a");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        select("b.xml");
+        select("b");
         Edit::add(m_win->m_doc, m_win->m_doc->root(), "label", QPoint(5, 5));
-        answer({ QMessageBox::Discard, QMessageBox::Discard });
+        answer({ QMessageBox::Discard });
         QVERIFY(m_win->close());
-        QCOMPARE(m_asked, 2);
-        QCOMPARE(onDisk("a.xml"), 1);
-        QCOMPARE(onDisk("b.xml"), 1);
+        QCOMPARE(m_asked, 1);
+        QCOMPARE(onDisk("a"), 1);
+        QCOMPARE(onDisk("b"), 1);
     }
 
 private:
@@ -3818,11 +3825,13 @@ private:
         QCOMPARE(m_win->m_doc, m_win->m_docs.value(key));
     }
 
+    // How many elements a screen has in the project file.
     int onDisk(const QString &name) const
     {
-        QFile f(path(name));
-        if (!f.open(QIODevice::ReadOnly)) return -1;
-        XmlResult r = XmlIO::parse(QString::fromUtf8(f.readAll()));
+        Project p;
+        QString err;
+        if (!p.load(m_dir->filePath("demo.muiproj"), &err) || !p.screens.contains(name)) return -1;
+        const XmlResult r = XmlIO::parse(p.screenText.value(name));
         return r.ok() ? elements(r.root.get()) : -2;
     }
 

@@ -2,7 +2,31 @@
   <display width="320" height="240" format="rgb565"/>
   <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
   <memory name="qspi" kind="external" base="0x90000000" size="8388608" align="4096"/>
-  <screen src="demo.xml"/>
+  <screen name="demo">
+<mui>
+  <style>button { bg: #3e7cb1; color: #f5f7fa; radius: 6 }
+toggle { bg: #52606d }
+slider { bg: #52606d }
+progress { bg: #52606d }
+.dim { color: #7b8794 }
+</style>
+  <panel id="card" x="12" y="12" w="296" h="216" bg="#1f2933" radius="8" border="1" border-color="#3e4c59">
+    <label id="title" x="14" y="12" color="#f5f7fa">Thermostat</label>
+    <label id="reading" x="14" y="36" class="dim">Living room</label>
+    <slider id="target" x="14" y="72" w="268" h="16" min="10" max="30" value="21"/>
+    <progress id="heat" x="14" y="104" w="268" h="12" value="62"/>
+    <checkbox id="eco" x="14" y="132" text="Eco mode" checked/>
+    <toggle id="power" x="14" y="160" on/>
+    <button id="ok" x="198" y="170" w="84" h="30" onclick="on_ok">Apply</button>
+  </panel>
+  <script type="tinyscript"><![CDATA[# Apply copies the target to the heating bar.
+func on_ok(who, ev) {
+    heat.value = target.value * 3
+    print "target ", target.value
+}
+]]></script>
+</mui>
+  </screen>
   <resource name="ui_font" kind="font" src="../../resources/fonts/Ubuntu-Regular.ttf" memory="flash" size="14" bpp="4" ranges="ascii,latin1" kerning="true"/>
   <resource name="logo" kind="image" src="../../resources/test_image.png" memory="qspi" type="native"/>
   <resource name="logo_mask" kind="image" src="../../resources/test_image.png" memory="qspi" type="a8" rle="true"/>

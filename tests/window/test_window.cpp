@@ -489,7 +489,7 @@ private slots:
             const double la = luminance(a), lb = luminance(b);
             return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
         };
-        for (Theme::Mode mode : { Theme::Mode::Dark, Theme::Mode::Light }) {
+        for (Theme::Mode mode : { Theme::Mode::Dark, Theme::Mode::Light, Theme::Mode::MuiDark, Theme::Mode::MuiLight }) {
             ThemeManager::instance().setMode(mode, false);
             const ThemeColors &c = ThemeManager::instance().colors();
             const QList<std::pair<const char *, QColor>> onEditor = {

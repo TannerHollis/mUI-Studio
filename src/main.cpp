@@ -23,7 +23,7 @@ int main(int argc, char **argv)
     parser.addHelpOption();
     parser.addPositionalArgument("file", "A document to open.");
     QCommandLineOption grab("grab", "Save a picture of the window to <png>, then exit.", "png");
-    QCommandLineOption theme("theme", "Use the dark or light theme for this run.", "dark|light");
+    QCommandLineOption theme("theme", "Use a theme for this run.", "dark|light|mui-dark|mui-light");
     QCommandLineOption project("project", "Open a project.", "file");
     QCommandLineOption build("build", "Build the project resources after opening it.");
     QCommandLineOption screen("screen", "Open a screen of the project in a tab. Repeat it for more. The last one shows.", "file");
@@ -68,8 +68,7 @@ int main(int argc, char **argv)
     }
 
     Theme::Mode mode = Theme::load();
-    if (parser.value(theme) == "dark") mode = Theme::Mode::Dark;
-    else if (parser.value(theme) == "light") mode = Theme::Mode::Light;
+    if (parser.isSet(theme) && Theme::fromName(parser.value(theme)) != Theme::Mode::System) mode = Theme::fromName(parser.value(theme));
     ThemeManager::instance().setMode(mode, false);      // a --theme choice is for this run only
 
     MainWindow w;

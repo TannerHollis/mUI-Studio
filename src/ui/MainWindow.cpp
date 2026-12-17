@@ -432,16 +432,19 @@ void MainWindow::createActions()
     aThemeSystem = act(tr("Follow &System"));
     aThemeDark = act(tr("&Dark"));
     aThemeLight = act(tr("&Light"));
+    aThemeMuiDark = act(tr("&mUI Dark"));
+    aThemeMuiLight = act(tr("m&UI Light"));
     auto *group = new QActionGroup(this);
     int i = 0;
-    for (QAction *a : { aThemeSystem, aThemeDark, aThemeLight }) {
+    const QList<QAction *> themes{ aThemeSystem, aThemeDark, aThemeLight, aThemeMuiDark, aThemeMuiLight };   // in the order of Theme::Mode
+    for (QAction *a : themes) {
         a->setCheckable(true);
         group->addAction(a);
         const int mode = i++;
         connect(a, &QAction::triggered, this, [this, mode] { applyTheme(mode); });
     }
     const Theme::Mode m = ThemeManager::instance().mode();
-    (m == Theme::Mode::Dark ? aThemeDark : m == Theme::Mode::Light ? aThemeLight : aThemeSystem)->setChecked(true);
+    themes[int(m)]->setChecked(true);
 }
 
 void MainWindow::createMenus()
@@ -498,7 +501,7 @@ void MainWindow::createMenus()
     view->addActions({ aZoomIn, aZoomOut, aZoom100, aFit });
     view->addSeparator();
     QMenu *theme = view->addMenu(tr("&Theme"));
-    theme->addActions({ aThemeSystem, aThemeDark, aThemeLight });
+    theme->addActions({ aThemeSystem, aThemeDark, aThemeLight, aThemeMuiDark, aThemeMuiLight });
     view->addSeparator();
     view->addAction(aPalette);
     view->addAction(aResetLayout);
@@ -728,8 +731,7 @@ void MainWindow::refreshIcons()
 
 void MainWindow::applyTheme(int mode)
 {
-    const Theme::Mode m = mode == 1 ? Theme::Mode::Dark : mode == 2 ? Theme::Mode::Light : Theme::Mode::System;
-    ThemeManager::instance().setMode(m);          // the window redraws when it emits themeChanged()
+    ThemeManager::instance().setMode(Theme::Mode(mode));          // the window redraws when it emits themeChanged()
 }
 
 // -------------------------------------------------------------------- status

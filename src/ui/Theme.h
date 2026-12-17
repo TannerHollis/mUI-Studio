@@ -1,4 +1,4 @@
-// Visual Studio style themes: flat panes, thin dividers, and one blue accent.
+// Visual Studio style themes: flat panes, thin dividers, and one blue accent, plus two in the colors of the icon.
 // ThemeManager (ui/ThemeManager.h) switches them at run time.
 #pragma once
 
@@ -20,6 +20,7 @@ struct ThemeColors {
     QColor selection;       // a selected row
     QColor accent;
     QColor accentText;
+    QColor highlight;       // the line over the open tab
     bool dark = true;
 
     // Status colors, for messages and meters.
@@ -46,9 +47,11 @@ struct ThemeColors {
 
 namespace Theme {
 
-enum class Mode { System, Dark, Light };
+// The mUI themes use the colors of the icon: blue and magenta on cream, or on a deep blue gray.
+enum class Mode { System, Dark, Light, MuiDark, MuiLight };
 
 const ThemeColors &colors();
+Mode fromName(const QString &name);      // System for a name that isn't a theme's
 void apply(QApplication &app, Mode mode);
 Mode load();
 void save(Mode mode);

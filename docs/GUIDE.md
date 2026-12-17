@@ -496,7 +496,8 @@ image, or a setting, so you see an overflow before you build.
 
 ## Choose a theme
 
-Choose **View > Theme**, and then **Follow System**, **Dark**, or **Light**.
+Choose **View > Theme**, and then **Follow System**, **Dark**, **Light**, **mUI Dark**, or
+**mUI Light**. The mUI themes use the colors of the Studio icon.
 Studio remembers your choice.
 
 ![The Studio window in the light theme, with a button selected](images/window-light.png)

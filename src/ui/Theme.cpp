@@ -26,6 +26,7 @@ ThemeColors darkColors()
     c.selection = "#094771";
     c.accent = "#007acc";
     c.accentText = "#ffffff";
+    c.highlight = c.accent;
     c.dark = true;
     c.error = "#f14c4c";
     c.warning = "#cca700";
@@ -58,6 +59,7 @@ ThemeColors lightColors()
     c.selection = "#cce8ff";
     c.accent = "#0066b8";
     c.accentText = "#ffffff";
+    c.highlight = c.accent;
     c.dark = false;
     c.error = "#c72e2e";
     c.warning = "#946b00";
@@ -74,6 +76,74 @@ ThemeColors lightColors()
     c.syntaxComment = "#008000";
     c.syntaxElement = "#267f99";
     c.syntaxMember = "#001080";
+    return c;
+}
+
+// The icon's cream, magenta (#d33682) and blue (#268bd2). The two brand colors are too light for text on cream, so
+// text and filled controls use darker or lighter values of the same hues.
+ThemeColors muiLightColors()
+{
+    ThemeColors c;
+    c.window = "#f4ecd6";
+    c.editor = "#fdf6e3";
+    c.workspace = "#ebe2c8";
+    c.border = "#d9cfb4";
+    c.text = "#1c2b33";
+    c.textDim = "#55666e";
+    c.hover = "#ede4cb";
+    c.selection = "#cfe3ee";
+    c.accent = "#1a6da8";
+    c.accentText = "#ffffff";
+    c.highlight = "#b4246b";
+    c.error = "#b3261e";
+    c.warning = "#7a5600";
+    c.success = "#2c6b2f";
+    c.gutter = "#f6efdb";
+    c.gutterText = "#5e6e74";
+    c.currentLine = "#f7efd9";
+    c.matchingBracket = "#c4dbe8";
+    c.errorUnderline = "#b3261e";
+    c.syntaxKeyword = "#b4246b";
+    c.syntaxBuiltin = "#1a6da8";
+    c.syntaxString = "#8a4b0f";
+    c.syntaxNumber = "#0f6e6a";
+    c.syntaxComment = "#5e6e74";
+    c.syntaxElement = "#6a4fb3";
+    c.syntaxMember = "#1c4f73";
+    c.dark = false;
+    return c;
+}
+
+ThemeColors muiDarkColors()
+{
+    ThemeColors c;
+    c.window = "#13232c";
+    c.editor = "#0e1b22";
+    c.workspace = "#182c36";
+    c.border = "#2b424e";
+    c.text = "#f2ead3";
+    c.textDim = "#9fb0b6";
+    c.hover = "#1a2f3a";
+    c.selection = "#1d4a63";
+    c.accent = "#1f7ab8";
+    c.accentText = "#ffffff";
+    c.highlight = "#f06bab";
+    c.error = "#ff6b6b";
+    c.warning = "#e0b040";
+    c.success = "#8fce7a";
+    c.gutter = "#0e1b22";
+    c.gutterText = "#7f949c";
+    c.currentLine = "#142630";
+    c.matchingBracket = "#35586b";
+    c.errorUnderline = "#ff6b6b";
+    c.syntaxKeyword = "#f06bab";
+    c.syntaxBuiltin = "#4aa8e8";
+    c.syntaxString = "#e8a26a";
+    c.syntaxNumber = "#6fd3c8";
+    c.syntaxComment = "#7f949c";
+    c.syntaxElement = "#b9a6f2";
+    c.syntaxMember = "#a9d4f2";
+    c.dark = true;
     return c;
 }
 
@@ -155,7 +225,7 @@ QLabel#propHelp { background: %window%; border-top: 1px solid %border%; padding:
 QLabel#propHelp b { color: %text%; }
 QTabBar#docTabs { background: %window%; }
 QTabBar#docTabs::tab { background: %window%; color: %textdim%; border-top: 2px solid transparent; border-right: 1px solid %border%; padding: 5px 12px; }
-QTabBar#docTabs::tab:selected { background: %editor%; color: %text%; border-top: 2px solid %accent%; }
+QTabBar#docTabs::tab:selected { background: %editor%; color: %text%; border-top: 2px solid %highlight%; }
 QTabBar#docTabs::tab:hover:!selected { background: %editor%; }
 QWidget#tabStrip { background: %window%; border-bottom: 1px solid %border%; }
 QFrame#palette { background: %editor%; border: 1px solid %border%; }
@@ -163,12 +233,12 @@ QFrame#palette QLineEdit { border: 0; border-bottom: 1px solid %border%; padding
 QFrame#palette QListWidget { background: %editor%; }
 )";
     const QColor scroll = c.dark ? QColor("#4b4b4f") : QColor("#c2c3c9");
-    const QColor accentHover = c.dark ? QColor("#1c8ad6") : QColor("#0a78d1");
+    const QColor accentHover = c.accent.lighter(112);
     const QPair<QString, QString> repl[] = {
         { "%window%", s(c.window) }, { "%editor%", s(c.editor) }, { "%border%", s(c.border) },
         { "%textdim%", s(c.textDim) }, { "%text%", s(c.text) }, { "%dim%", s(c.textDim) },
         { "%mode%", c.dark ? "dark" : "light" }, { "%hover%", s(c.hover) }, { "%selection%", s(c.selection) }, { "%accenthover%", s(accentHover) },
-        { "%accenttext%", s(c.accentText) }, { "%warning%", s(c.warning) }, { "%accent%", s(c.accent) }, { "%scroll%", s(scroll) },
+        { "%accenttext%", s(c.accentText) }, { "%warning%", s(c.warning) }, { "%accent%", s(c.accent) }, { "%highlight%", s(c.highlight) }, { "%scroll%", s(scroll) },
     };
     for (const auto &r : repl) css.replace(r.first, r.second);
     return css;
@@ -180,27 +250,32 @@ namespace Theme {
 
 const ThemeColors &colors() { return g_colors; }
 
-Mode load()
+// The names in the settings and after --theme, in the order of Mode.
+const char *const kModeNames[] = { "system", "dark", "light", "mui-dark", "mui-light" };
+
+Mode fromName(const QString &name)
 {
-    const QString v = QSettings().value("theme", "system").toString();
-    return v == "dark" ? Mode::Dark : v == "light" ? Mode::Light : Mode::System;
+    for (int i = 0; i < int(std::size(kModeNames)); ++i)
+        if (name == QLatin1String(kModeNames[i])) return Mode(i);
+    return Mode::System;
 }
 
-void save(Mode m)
-{
-    QSettings().setValue("theme", m == Mode::Dark ? "dark" : m == Mode::Light ? "light" : "system");
-}
+Mode load() { return fromName(QSettings().value("theme", "system").toString()); }
+
+void save(Mode m) { QSettings().setValue("theme", QLatin1String(kModeNames[int(m)])); }
 
 void apply(QApplication &app, Mode mode)
 {
-    QGuiApplication::styleHints()->setColorScheme(mode == Mode::Dark    ? Qt::ColorScheme::Dark
-                                                  : mode == Mode::Light ? Qt::ColorScheme::Light
-                                                                        : Qt::ColorScheme::Unknown);
+    const bool wantsDark = mode == Mode::Dark || mode == Mode::MuiDark, wantsLight = mode == Mode::Light || mode == Mode::MuiLight;
+    QGuiApplication::styleHints()->setColorScheme(wantsDark    ? Qt::ColorScheme::Dark
+                                                  : wantsLight ? Qt::ColorScheme::Light
+                                                               : Qt::ColorScheme::Unknown);
     // A choice wins over what the platform reports, because some platforms ignore the override.
-    const bool dark = mode == Mode::Dark    ? true
-                      : mode == Mode::Light ? false
-                                            : QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-    g_colors = dark ? darkColors() : lightColors();
+    const bool dark = wantsDark ? true : wantsLight ? false : QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    g_colors = mode == Mode::MuiDark    ? muiDarkColors()
+               : mode == Mode::MuiLight ? muiLightColors()
+               : dark                   ? darkColors()
+                                        : lightColors();
     const ThemeColors &c = g_colors;
 
     app.setStyle("Fusion");

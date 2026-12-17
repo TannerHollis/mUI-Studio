@@ -226,6 +226,6 @@ private:
     QAction *aForward = nullptr, *aBackward = nullptr;
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
-    QAction *aThemeSystem, *aThemeDark, *aThemeLight;
+    QAction *aThemeSystem, *aThemeDark, *aThemeLight, *aThemeMuiDark, *aThemeMuiLight;
     QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aSharedScripts, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aBundle, *aExportC;
 };

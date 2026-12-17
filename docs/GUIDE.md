@@ -16,32 +16,67 @@ see the [script language reference](../../docs/RUNTIME_LANGUAGE.md) and the
 
 ## Before you begin
 
-You need Windows, Visual Studio 2022 with the C++ workload, and Qt 6.9 for
-MSVC 2022 64-bit. Studio also builds with Qt 6.5 or later.
+You need a C and C++ compiler, CMake, Ninja, and Qt 6.5 or later with the SVG
+module. Studio is developed and tested with these:
+
+- **Windows:** Visual Studio 2022 or later with the C++ workload, and Qt 6.9 for
+  MSVC 64-bit.
+- **Linux:** untested. The steps for Linux below haven't been run yet. The Qt
+  that Ubuntu 24.04 packages is 6.4, which is older than Studio needs, so
+  install a newer one.
 
 ## Build and start Studio
 
-1. Open a command prompt in the `studio` folder.
-2. If Qt isn't in `C:\Qt\6.9.0\msvc2022_64`, set `QT_DIR` to your Qt kit:
+Run the commands from the repository root.
+
+### Windows
+
+1. If Qt isn't in `C:\Qt\6.9.0\msvc2022_64`, set `QT_DIR` to your Qt kit:
 
    ```bat
    set QT_DIR=D:\Qt\6.9.0\msvc2022_64
    ```
 
-3. Run the build. It configures, builds, and runs the tests:
+2. Run the build. It configures, builds, and runs the tests:
 
    ```bat
-   build.bat
+   studio\build.bat
    ```
 
    The build ends with the line `STUDIO_OK`.
-4. Start `out\studio\mui-studio.exe`. The build copies the Qt DLLs next to it,
-   so it starts with a double-click.
+3. Start `out\studio\mui-studio.exe`. The build copies the Qt libraries next to
+   it, so it starts with a double-click.
 
-To open the example from the command line:
+### Linux (untested)
+
+1. Set `QT_DIR` to your Qt kit:
+
+   ```sh
+   export QT_DIR="$HOME/Qt/6.9.0/gcc_64"
+   ```
+
+2. Configure, build, and test:
+
+   ```sh
+   cmake -S studio -B out/studio -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DIR"
+   cmake --build out/studio
+   QT_QPA_PLATFORM=offscreen ctest --test-dir out/studio --output-on-failure
+   ```
+
+3. Start `out/studio/mui-studio`.
+
+### Open the example
+
+On Windows:
 
 ```bat
 out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
+```
+
+On Linux:
+
+```sh
+out/studio/mui-studio --project studio/examples/thermostat.muiproj
 ```
 
 ## The window
@@ -528,7 +563,9 @@ On Windows, Studio draws its own title bar, with the menus in it, in the colors 
 the theme. It works as any other: drag it to move the window or to snap it,
 double-click it to maximize, resize at the edges, and point at the maximize button
 for the snap layouts of Windows 11. Dialogs have the same bar. The dialogs to open
-and save files, and the color picker, belong to Windows and keep its frame.
+and save files, and the color picker, belong to Windows and keep its frame. On
+other systems, windows keep the title bar of the system, and the menu bar is
+inside the window.
 
 ## Choose a theme
 
@@ -600,18 +637,18 @@ Studio, run:
 powershell -File studio\docs\screenshots.ps1
 ```
 
-The script opens the thermostat example three times with the options `--theme`,
+The script is for Windows. It opens the thermostat example three times with the options `--theme`,
 `--select`, `--script`, and `--size`, and saves each window with `--grab`.
 Close other Studio windows first, and keep the desktop at 100% scaling so that
 the pictures keep their size.
 
 ## Troubleshooting
 
-**The build says it can't find Visual Studio.** Install Visual Studio 2022 with
+**On Windows, the build says it can't find Visual Studio.** Install Visual Studio 2022 with
 the **Desktop development with C++** workload. `build.bat` finds it with
 `vswhere`.
 
-**Studio doesn't start, and Qt DLLs are missing.** Build with the default
+**On Windows, Studio doesn't start, and Qt DLLs are missing.** Build with the default
 `-DSTUDIO_DEPLOY_QT=ON`, which copies the DLLs next to the program, or add the
 `bin` folder of your Qt kit to the `PATH`.
 

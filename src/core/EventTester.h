@@ -66,6 +66,9 @@ private:
     static bool set(const char *id, const char *property, int32_t number, const char *text, void *user);
     static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user);
     static void print(const char *text, void *user);
+    static int32_t assetFind(const char *name, void *user);
+    static int32_t assetSize(int32_t handle, void *user);
+    static bool assetRead(int32_t handle, uint32_t offset, void *data, uint32_t len, void *user);
     static bool loadValue(uint32_t key, void *data, uint32_t size, void *user);
     static void saveValue(uint32_t key, const void *data, uint32_t size, void *user);
     template <int N> static mui_sc_value_t boardCall(mui_sc_vm_t *vm, const mui_sc_value_t *args, void *user);
@@ -74,6 +77,7 @@ private:
     template <int... N> static std::array<BoardFn, sizeof...(N)> boardCalls(std::integer_sequence<int, N...>);
     void called(int board, mui_sc_vm_t *vm, const mui_sc_value_t *args);
 
+    QList<QPair<QByteArray, QByteArray>> m_assets;      // the name and the bytes of each data asset
     std::unique_ptr<Document> m_doc;
     QByteArray m_image, m_memory, m_text;
     QList<Event> m_events;

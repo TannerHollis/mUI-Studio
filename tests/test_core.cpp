@@ -1371,6 +1371,21 @@ private slots:
         QVERIFY(p[1].exportOnly);           // may be an element that the script adds, which the runtime allows
     }
 
+    void theEditorKnowsTheDataAssets()
+    {
+        const ScriptCheck::TypedBlock block{ "void f() { asset(\"tabel\"); }" };
+        const QList<QByteArray> names{ "table" };
+        QVERIFY(ScriptCheck::checkTyped({ block }).isEmpty());
+        QCOMPARE(ScriptCheck::checkTyped({ block }, {}, {}, &names).size(), 1);
+        const QString text = "void f() { asset(\"ta";
+        const ScriptIntel::Context ctx = ScriptIntel::typedContextAt(text, int(text.size()));
+        QCOMPARE(ctx.kind, ScriptIntel::Context::AssetName);
+        QCOMPARE(ctx.prefix, QString("ta"));
+        ScriptIntel::Scope scope;
+        scope.assets << "table";
+        QCOMPARE(ScriptIntel::completeTyped(text, int(text.size()), scope).size(), 1);
+    }
+
     void idsOfOtherScreensSkipsTheOpenOneAndFollowsEdits()
     {
         QTemporaryDir dir;

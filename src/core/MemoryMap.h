@@ -28,7 +28,7 @@ struct MapInput {
 
 // One resource or document in a memory.
 struct MapEntry {
-    enum Kind { Image, Font, Document } kind = Image;
+    enum Kind { Image, Font, Document, Data } kind = Image;
     QString name;
     quint32 address = 0;
     quint32 size = 0;                   // 0 while it is pending

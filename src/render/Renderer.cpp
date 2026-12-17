@@ -276,6 +276,7 @@ QStringList Renderer::refreshAssets()
         QSet<QString> wanted;
         for (const Resource &r : m_project->resources) {
             if (!haveBaker) break;
+            if (r.kind == Resource::Kind::Data) continue;
             const QString key = resourceKey(r);
             wanted.insert(key);
             if (auto hit = m_cache.value(key)) { next.push_back(hit); continue; }

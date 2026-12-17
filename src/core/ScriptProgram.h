@@ -31,6 +31,8 @@ public:
     // Adds the scripts of a screen, and the ids of its elements. Returns the screen's number, or 0 if it has no
     // script. Returns -1, and says why in `error`, if there are too many screens or the XML is wrong.
     int addScreen(const QString &name, const QList<QPair<QString, QByteArray>> &scripts, const QByteArray &xml, QString *error);
+    // The names of the data assets, so that `asset()` with another name is a mistake.
+    void setAssets(const QList<QByteArray> &names) { m_assets = names; }
     bool isEmpty() const { return m_units.isEmpty(); }
 
     // What the compiler takes. It is valid until the program changes.
@@ -45,6 +47,8 @@ private:
     };
     QList<Unit> m_units;
     QByteArray m_board;
+    QList<QByteArray> m_assets;
+    QList<const char *> m_assetNames;
     int m_screens = 0;
     mui_sc_elements_t m_elements{};
     QList<mui_sc_source_t> m_sources;

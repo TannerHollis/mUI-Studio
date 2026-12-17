@@ -57,7 +57,7 @@ struct ProjectPropertiesDialog::Ui {
     QComboBox *style;
     QCheckBox *swap, *pack;
     QComboBox *docMemory;
-    QComboBox *bundleSplit, *bundleMemory, *sectionMemory[4];
+    QComboBox *bundleSplit, *bundleMemory, *sectionMemory[5];
     QTreeWidget *map;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -198,8 +198,8 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->bundleMemory = memoryCombo("bundleMemory", tr("Not set"), project->bundle.memory);
     u->bundleMemory->setToolTip(tr("Where ui.bin goes. With one file for each section, where the table of the sections goes, and each section that is set to The bundle memory."));
     of->addRow(tr("Bundle memory"), u->bundleMemory);
-    const QString sectionLabels[4] = { tr("Screens"), tr("Scripts"), tr("Fonts"), tr("Images") };
-    for (int i = 0; i < 4; ++i) {
+    const QString sectionLabels[5] = { tr("Screens"), tr("Scripts"), tr("Fonts"), tr("Images"), tr("Data") };
+    for (int i = 0; i < 5; ++i) {
         u->sectionMemory[i] = memoryCombo(QStringLiteral("sectionMemory%1").arg(i), tr("The bundle memory"), project->bundle.sectionMemory[i]);
         of->addRow(sectionLabels[i], u->sectionMemory[i]);
         u->sectionMemory[i]->setEnabled(project->bundle.split);
@@ -315,7 +315,7 @@ void ProjectPropertiesDialog::apply()
         p.packDocuments = u->pack->isChecked() && !p.documentMemory.isEmpty();
         p.bundle.split = u->bundleSplit->currentIndex() == 1;
         p.bundle.memory = u->bundleMemory->currentData().toString();
-        for (int i = 0; i < 4; ++i) p.bundle.sectionMemory[i] = u->sectionMemory[i]->currentData().toString();
+        for (int i = 0; i < 5; ++i) p.bundle.sectionMemory[i] = u->sectionMemory[i]->currentData().toString();
     });
     accept();
 }
@@ -405,8 +405,8 @@ ResourceDialog::ResourceDialog(Project *project, const Resource &initial, bool i
     connect(u->name, &QLineEdit::textEdited, this, [this] { m_nameEdited = true; });
     connect(u->source, &QLineEdit::textChanged, this, &ResourceDialog::sourceChanged);
     connect(browse, &QPushButton::clicked, this, [this] {
-        const QString p = QFileDialog::getOpenFileName(this, tr("Choose a font or an image"), m_project->dir(),
-                                                       tr("Fonts and images (*.ttf *.otf *.png);;All files (*)"));
+        const QString p = QFileDialog::getOpenFileName(this, tr("Choose a file"), m_project->dir(),
+                                                       tr("All files (*);;Fonts and images (*.ttf *.otf *.png)"));
         if (!p.isEmpty()) u->source->setText(m_project->relativeTo(p));
     });
     m_nameEdited = !isNew;
@@ -415,11 +415,12 @@ ResourceDialog::ResourceDialog(Project *project, const Resource &initial, bool i
 
 void ResourceDialog::sourceChanged()
 {
-    const QString ext = QFileInfo(u->source->text()).suffix().toLower();
-    const bool font = ext == "ttf" || ext == "otf";
+    const Resource::Kind kind = Project::kindOf(u->source->text());
+    const bool font = kind == Resource::Kind::Font, data = kind == Resource::Kind::Data;
     u->fontBox->setVisible(font);
-    u->imageBox->setVisible(!font);
-    u->kindLabel->setText(u->source->text().isEmpty() ? QString() : font ? tr("This is a font.") : tr("This is an image."));
+    u->imageBox->setVisible(!font && !data);
+    u->kindLabel->setText(u->source->text().isEmpty() ? QString() : font ? tr("This is a font.")
+                          : data ? tr("This is data, which scripts read with asset(\"%1\").").arg(u->name->text()) : tr("This is an image."));
     if (!m_nameEdited) {
         QString n = QFileInfo(u->source->text()).completeBaseName();
         n.replace(QRegularExpression("[^A-Za-z0-9_]"), "_");
@@ -434,8 +435,7 @@ Resource ResourceDialog::resource() const
     r.source = u->source->text().trimmed();
     r.name = u->name->text().trimmed();
     r.memory = u->memory->currentText();
-    const QString ext = QFileInfo(r.source).suffix().toLower();
-    r.kind = ext == "ttf" || ext == "otf" ? Resource::Kind::Font : Resource::Kind::Image;
+    r.kind = Project::kindOf(r.source);
     r.imageType = u->imageType->currentData().toString();
     r.rle = u->rle->isChecked();
     r.fontSize = u->size->value();
@@ -506,7 +506,7 @@ void ProjectPropertiesDialog::refreshMap()
         }
         for (const MapEntry &e : m.entries) {
             auto *row = new QTreeWidgetItem(top);
-            const QString kind = e.kind == MapEntry::Document ? tr("screen") : e.kind == MapEntry::Font ? tr("font") : tr("image");
+            const QString kind = e.kind == MapEntry::Document ? tr("screen") : e.kind == MapEntry::Font ? tr("font") : e.kind == MapEntry::Data ? tr("data") : tr("image");
             row->setText(0, QStringLiteral("%1  (%2)").arg(e.name, kind));
             row->setText(1, QStringLiteral("0x%1").arg(e.address, 8, 16, QLatin1Char('0')).toUpper().replace("0X", "0x"));
             if (!e.error.isEmpty()) {

@@ -137,7 +137,7 @@ QStringList bakerArguments(const Resource &r, const QString &sourcePath, const Q
     return args;
 }
 
-ExportReport run(const Project &project)
+ExportReport run(const Project &project, bool data)
 {
     ExportReport rep;
     rep.errors = project.validate();
@@ -155,8 +155,20 @@ ExportReport run(const Project &project)
     // 1. Bake every resource.
     QHash<QString, QString> baked;          // resource name -> baked file
     for (const Resource &r : project.resources) {
+        if (r.kind == Resource::Kind::Data && !data) continue;
         const QString bin = QDir(objDir).filePath(r.name + QStringLiteral(".bin"));
         const QString c = QDir(objDir).filePath(r.name + QStringLiteral(".c"));
+        if (r.kind == Resource::Kind::Data) {                 // as it is
+            QFile::remove(bin);
+            if (!QFile::copy(project.resolve(r.source), bin)) {
+                rep.errors << QObject::tr("Could not read %1.").arg(r.source);
+                continue;
+            }
+            QFile::setPermissions(bin, QFile::permissions(bin) | QFileDevice::WriteOwner);
+            baked.insert(r.name, bin);
+            rep.log << QObject::tr("Copied %1 (data, %2 bytes)").arg(r.name).arg(QFileInfo(bin).size());
+            continue;
+        }
         const Run run = runBaker(baker, bakerArguments(r, project.resolve(r.source), project.display.bakerFormat(), c, bin));
         if (!run.ok) {
             rep.errors << QObject::tr("Baking “%1” failed: %2").arg(r.name, run.out);
@@ -183,7 +195,7 @@ ExportReport run(const Project &project)
         if (mf.open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream ts(&mf);
             for (const Resource &r : project.resources)
-                if (r.memory == m.name) { ts << r.name << " \"" << baked.value(r.name) << "\"\n"; ++count; }
+                if (r.memory == m.name && (data || r.kind != Resource::Kind::Data)) { ts << r.name << " \"" << baked.value(r.name) << "\"\n"; ++count; }
         }
         mf.close();
 

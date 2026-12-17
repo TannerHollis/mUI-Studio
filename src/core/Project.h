@@ -24,12 +24,13 @@ struct MemoryRegion {
     quint32 align = 4;                      // assets start on multiples of this, such as a flash sector
 };
 
-// A font or an image that the project bakes into a memory.
+// A file that the project puts into a memory: a font or an image, which it bakes, or a data file, which scripts read
+// as it is.
 struct Resource {
-    enum class Kind { Image, Font };
+    enum class Kind { Image, Font, Data };
     QString name;                           // a C identifier, and the name that a document uses
     Kind kind = Kind::Image;
-    QString source;                         // a .png or .ttf, relative to the project file
+    QString source;                         // a .png, a .ttf or any other file, relative to the project file
     QString memory;                         // the region that holds it
 
     // Images
@@ -70,7 +71,7 @@ struct DisplayConfig {
 struct BundleSettings {
     bool split = false;                     // one file for each section, in place of one ui.bin
     QString memory;                         // where ui.bin, or the table of a split bundle, goes. Empty: not said.
-    QString sectionMemory[4];               // for a split bundle: screens, scripts, fonts, images. Empty: `memory`.
+    QString sectionMemory[5];               // for a split bundle: screens, scripts, fonts, images, data. Empty: `memory`.
 };
 
 // The open project: its settings, screens, and resources. Create it and use it from the GUI thread only. The
@@ -170,6 +171,11 @@ public:
     // True if the project or a screen differs from what was saved or loaded last.
     // Marks the project as changed and emits `changed()`.
     void touch() { m_modified = true; emit changed(); }
+
+    // What a file becomes: by its extension, a font, an image, or else data.
+    static Resource::Kind kindOf(const QString &file);
+    // The names of the data resources, which a script gives to `asset()`.
+    QList<QByteArray> dataNames() const;
 
     // The files of the project's `assets` folder, which is next to the project file, as paths that are relative to it.
     // Files that your system makes, such as Thumbs.db, aren't in the list.

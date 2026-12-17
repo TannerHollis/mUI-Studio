@@ -102,7 +102,7 @@ void ScriptAssist::showCompletion(bool force)
     const QTextCursor c = m_edit->textCursor();
     const QString text = m_edit->toPlainText();
     const ScriptIntel::Context ctx = m_typed ? ScriptIntel::typedContextAt(text, c.position()) : ScriptIntel::contextAt(text, c.position());
-    if (ctx.kind == ScriptIntel::Context::None || (!force && ctx.prefix.isEmpty() && ctx.kind != ScriptIntel::Context::Member && ctx.kind != ScriptIntel::Context::FindId)) {
+    if (ctx.kind == ScriptIntel::Context::None || (!force && ctx.prefix.isEmpty() && ctx.kind != ScriptIntel::Context::Member && ctx.kind != ScriptIntel::Context::FindId && ctx.kind != ScriptIntel::Context::AssetName)) {
         hideList();
         return;
     }

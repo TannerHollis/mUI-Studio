@@ -1,6 +1,7 @@
 // The screen bundle that Build Bundle writes: its settings, its files, and what stops it.
 #include <QtTest>
 
+#include "core/StaticExporter.h"
 #include "core/BundleBuilder.h"
 #include "core/Project.h"
 
@@ -183,13 +184,84 @@ private slots:
         const mui_asset_t again = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(plain.constData()));
         QVERIFY(mui_bundle_open(&b, &again));
         QVERIFY(mui_bundle_find(&b, "main", MUI_BUNDLE_SCRIPT, &code, &size));
+        // "main" is the first part of the image. The VM asks for the code of a screen, which is the entry "@<number>".
+        mui_sc_hooks_t hooks{};
+        hooks.user = &b;
+        hooks.screen = [](unsigned screen, uint32_t length, void *user) -> const void * {
+            const QByteArray name = "@" + QByteArray::number(screen);
+            mui_asset_t a;
+            uint32_t n = 0;
+            return mui_bundle_find(static_cast<mui_bundle_t *>(user), name.constData(), MUI_BUNDLE_SCRIPT, &a, &n) && n == length ? a.mem : nullptr;
+        };
         mui_sc_vm_t vm;
         quint32 memory[256];
-        QCOMPARE(mui_sc_init(&vm, code.mem, size, memory, sizeof memory, nullptr, 0, nullptr), MUI_SC_OK);
+        QCOMPARE(mui_sc_init(&vm, code.mem, size, memory, sizeof memory, nullptr, 0, &hooks), MUI_SC_OK);
         QCOMPARE(mui_sc_enter(&vm, mui_bundle_screen(&b, "menu")), MUI_SC_OK);
         mui_sc_value_t out;
         QCOMPARE(mui_sc_call(&vm, "answer", "i", nullptr, &out), MUI_SC_OK);
         QCOMPARE(out.i, 42);
+    }
+
+    // A data file is an asset as it is: an entry of the bundle with its CRC, and const arrays with a table in the C export.
+    void dataFilesAreAssets()
+    {
+        Project p;
+        make(p);
+        const QByteArray bytes("\x01\x02\x03\x04\x05", 5);
+        file("table.bin", bytes);
+        Resource r;
+        r.name = "table";
+        r.kind = Project::kindOf("table.bin");
+        QCOMPARE(r.kind, Resource::Kind::Data);
+        r.source = "table.bin";
+        r.memory = "flash";
+        p.resources = { r };
+        p.bundle.split = true;
+        p.bundle.memory = "flash";
+        p.bundle.sectionMemory[4] = "qspi";
+        QString error;
+        QVERIFY2(p.save(&error), qPrintable(error));
+        Project again;
+        QVERIFY2(again.load(p.path(), &error), qPrintable(error));
+        QCOMPARE(again.resources.first().kind, Resource::Kind::Data);
+        QCOMPARE(again.bundle.sectionMemory[4], QString("qspi"));
+        const QString code = "<mui><label id='out'/><script type='muis'>int n; void go() { n = asset_size(asset(\"table\")); }</script></mui>";
+        p.screenText["main"] = "<mui/>";                        // the C export reads the screens strictly
+        p.screenText["menu"] = code;
+        const BundleReport b = BundleBuilder::run(p);
+        QVERIFY2(b.ok, qPrintable(b.errors.join('\n')));
+        const QByteArray table = read("build/bundle/bin/ui_table.bin");
+        QVERIFY(table.size() > 0 && !read("build/bundle/bin/ui_scripts.bin").isEmpty());
+        const QByteArray data = read("build/bundle/bin/ui_data.bin");
+        QVERIFY(data.startsWith(bytes) && data.size() >= bytes.size() + 4);
+        const StaticExportReport c = StaticExporter::run(p, StaticExportOptions());
+        QVERIFY2(c.ok, qPrintable(c.errors.join('\n')));
+        const QString assets = QString::fromUtf8(read("build/c/ui_assets.c"));
+        QVERIFY2(assets.contains("ui_data_table[9]") && assets.contains("muis_asset_read") && assets.contains("{ \"table\", ui_data_table, 5u }"), qPrintable(assets));
+        QVERIFY(read("build/c/ui_assets.h").contains("UI_DATA_TABLE_SIZE 5u"));
+
+        p.screenText["menu"] = QString(code).replace("asset(\"table\")", "asset(\"tabel\")");
+        const BundleReport wrong = BundleBuilder::run(p);
+        QVERIFY(!wrong.ok);
+        QVERIFY2(wrong.errors.join(' ').contains("tabel"), qPrintable(wrong.errors.join('\n')));
+    }
+
+    // The code of each screen is a script entry of its own, next to the shared one.
+    void theScriptsOfAScreenAreTheirOwnAsset()
+    {
+        Project p;
+        make(p);
+        p.screenText["menu"] = "<mui><label id='out'/><script type='muis'>int n; void go() { n++; }</script></mui>";
+        const BundleReport r = BundleBuilder::run(p);
+        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
+        const QByteArray bin = read("build/bundle/bin/ui.bin");
+        mui_bundle_t b;
+        const mui_asset_t file = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
+        QVERIFY(mui_bundle_open(&b, &file));
+        mui_asset_t a;
+        uint32_t size = 0;
+        QVERIFY(mui_bundle_find(&b, "main", MUI_BUNDLE_SCRIPT, &a, &size) && size > 0);
+        QVERIFY(mui_bundle_find(&b, "@1", MUI_BUNDLE_SCRIPT, &a, &size) && size > 0);
     }
 
     void aScriptMistakeNamesTheScriptAndWritesNothing()

@@ -154,12 +154,20 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
     return out;
 }
 
-QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml)
+QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
+                          const QList<QByteArray> *assets)
 {
     QList<Problem> out;
     withInput(blocks, board, screenXml, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
     mui_sc_input_t in = input;
     in.check_only = true;
+    QList<const char *> names;
+    static const char *const none[] = { nullptr };
+    if (assets) {
+        for (const QByteArray &a : *assets) names.append(a.constData());
+        in.assets = names.isEmpty() ? none : names.constData();
+        in.asset_count = size_t(names.size());
+    }
     mui_sc_result_t result{};
     mui_sc_compile(&in, &result);
 

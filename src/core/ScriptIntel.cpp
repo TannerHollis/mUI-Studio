@@ -266,6 +266,16 @@ Context typedContextAt(const QString &text, int position)
 {
     Context ctx;
     position = qBound(0, position, int(text.size()));
+    // The argument of asset() is a string, and it names a data asset.
+    static const QRegularExpression assetCall(QStringLiteral("\\basset\\s*\\(\\s*\"([A-Za-z0-9_]*)$"));
+    const int lineAt = position ? int(text.lastIndexOf(QLatin1Char('\n'), position - 1)) + 1 : 0;
+    const QRegularExpressionMatch m = assetCall.match(text.mid(lineAt, position - lineAt));
+    if (m.hasMatch() && typedCodeAt(text, lineAt + int(m.capturedStart()), nullptr)) {
+        ctx.kind = Context::AssetName;
+        ctx.prefix = m.captured(1);
+        ctx.prefixStart = position - int(ctx.prefix.size());
+        return ctx;
+    }
     if (!typedCodeAt(text, position, nullptr)) return ctx;
     int start = position;
     while (start > 0 && isPart(text[start - 1])) --start;
@@ -297,7 +307,9 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
         i.kind = kind;
         out << i;
     };
-    if (ctx.kind == Context::Member) {
+    if (ctx.kind == Context::AssetName) {
+        for (const QString &name : scope.assets) add(name, QObject::tr("data"), ItemKind::Constant);
+    } else if (ctx.kind == Context::Member) {
         if (scope.elements.contains(ctx.base))
             for (const QString &m : membersOf(scope.elements.value(ctx.base))) add(m, QString(), ItemKind::Member);
         if (scope.elements.contains(ctx.base)) {
@@ -321,7 +333,8 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
                                              "switch", "case", "default", "struct", "bind", "NULL" };
         for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
         add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
-        for (const char *f : { "after", "every", "cancel", "navigate", "find", "format", "parse_int" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
+        for (const char *f : { "after", "every", "cancel", "navigate", "find", "format", "parse_int", "asset", "asset_size", "asset_read",
+                                "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16", "asset_i32" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
         for (const char *f : { "back", "event_source", "event_stop" }) add(QLatin1String(f), QString(), ItemKind::Function, true);
     }
     const auto order = [&](const Item &i) { return (i.label.startsWith(ctx.prefix) ? 0 : 10) + (i.kind == ItemKind::Keyword ? 1 : 0); };
@@ -581,6 +594,12 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "back", "", "bool", false },                 { "find", "\"id\"", "element", false },
         { "event_source", "", "element", false },      { "event_stop", "", "", false },
         { "print", "value", "", false },               { "format", "char dst[], \"format\", values...", "", false },
+        { "asset", "\"name\"", "int", false },           { "asset_size", "int asset", "int", false },
+        { "asset_read", "int asset, int offset, dst[]", "int", false },
+        { "asset_text", "int asset, int offset, char dst[]", "int", false },
+        { "asset_u8", "int asset, int offset", "int", false },  { "asset_i8", "int asset, int offset", "int", false },
+        { "asset_u16", "int asset, int offset", "int", false }, { "asset_i16", "int asset, int offset", "int", false },
+        { "asset_i32", "int asset, int offset", "int", false },
         { "len", "array", "int", false },              { "parse_int", "const char s[]", "int", false },
         { "strlen", "const char s[]", "int", false },
         { "strcmp", "const char a[], const char b[]", "int", false },

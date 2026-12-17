@@ -220,8 +220,10 @@ void ScriptPanel::checkTypedScript()
     const QHash<int, QByteArray> xml{ { 1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8() } };
     ScriptIntel::Scope scope = m_scope;
     scope.names = ScriptCheck::typedNames(blocks, board, xml);
+    const QList<QByteArray> assets = project->dataNames();
+    for (const QByteArray &a : assets) scope.assets << QString::fromUtf8(a);
     m_edit->setScope(scope);
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, board, xml))
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped(blocks, board, xml, &assets))
         if (p.block == shown) mine.append(p);
     m_edit->setProblems(mine);
 }

@@ -470,8 +470,22 @@ file there: a different file with the same name gets a number.
 
 You can also put files into `assets` yourself. The Project Explorer shows each
 one that isn't a resource yet as **not set up**, and a build leaves it out and
-warns you. Double-click it to set it up. Studio can use `.png` images and
-`.ttf` and `.otf` fonts.
+warns you. Double-click it to set it up.
+
+A `.png` file is an image and a `.ttf` or `.otf` file is a font. Any other file
+is a **data** asset, which the build holds as it is. A script reads it by the
+name of the resource, with `asset("name")` and the `asset_` functions, and the
+editor completes the name and reports one that doesn't exist. **Test Board
+Events** reads the file from your project.
+
+In a bundle, data has its own section, which you can put in a memory of its
+own. Each data asset is followed by its CRC-32. The C export writes each one as
+a `const` array in `ui_assets.c`; define `UI_DATA_<NAME>_SECTION` to place it.
+The memory of the resource applies to **Build Resources** only.
+
+Compiled scripts are assets too. A bundle holds what every screen shares in one
+entry and the code of each screen in its own, and the C export marks them with
+`MUIS_CODE` and `MUIS_DATA`, which you can define to place them.
 
 **Remove from Project** removes the resource, and keeps the file. A resource
 whose file is gone shows **file missing**. A resource of an older project can
@@ -547,8 +561,8 @@ documents** setting doesn't apply to it. If your firmware loads only compiled
 screens, set `MUI_RT_XML` to 0 to leave out the XML parser. Studio compiles with
 the default `MUI_XML_*` limits, so don't set lower ones on the board.
 
-To run the scripts, build `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c` into your
-firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
+To run the scripts, build `rt/sc/mui_rt_sc.c`, `rt/sc/mui_sc_vm.c`, and
+`rt/src/mui_rt_assets.c` into your firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
 
 The bundle has two limits:
 

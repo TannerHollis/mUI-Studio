@@ -53,6 +53,12 @@ mui_sc_input_t ScriptProgram::input()
     in.board = m_board.isEmpty() ? nullptr : &m_boardSource;
     in.elements = m_elements.list;
     in.element_count = m_elements.count;
+    // NULL would accept every name, so an empty list points at something too.
+    m_assetNames.clear();
+    for (const QByteArray &a : std::as_const(m_assets)) m_assetNames.append(a.constData());
+    static const char *const none[] = { nullptr };
+    in.assets = m_assetNames.isEmpty() ? none : m_assetNames.constData();
+    in.asset_count = size_t(m_assetNames.size());
     return in;
 }
 

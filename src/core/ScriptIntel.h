@@ -27,6 +27,7 @@ struct Scope {
         bool isFunction = false;
     };
     QList<Name> names;                      // of a script in the typed language: what it declares
+    QStringList assets;                     // the names of the data assets
 };
 
 // What an entry in the completion list is, which decides its icon and its order.
@@ -50,6 +51,7 @@ struct Context {
         Word,                   // a name, which may be empty
         Member,                 // a name after a dot
         FindId,                 // the id in `find("`, inside the string
+        AssetName,              // the name in `asset("`, inside the string
     } kind = None;
     QString prefix;             // what you typed of the name
     int prefixStart = 0;        // where it starts in the text

@@ -122,6 +122,14 @@ QList<MapMemory> MemoryMap::plan(const MapInput &in)
             MapEntry e;
             e.kind = r.kind == Resource::Kind::Font ? MapEntry::Font : MapEntry::Image;
             e.name = r.name;
+            if (r.kind == Resource::Kind::Data) {             // nothing to bake: the file is the asset
+                e.kind = MapEntry::Data;
+                const QFileInfo file(QDir(in.baseDir).absoluteFilePath(r.source));
+                e.size = quint32(file.size());
+                if (!file.exists()) e.error = QObject::tr("The file is missing.");
+                put(e);
+                continue;
+            }
             const QString k = key(in, r);
             if (!m_sizes.contains(k) && !m_pending.contains(k)) start(in, r, k);
             const Size s = m_sizes.value(k);

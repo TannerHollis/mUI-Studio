@@ -12,7 +12,7 @@
 
 namespace {
 
-const char *const kBundleSections[4] = { "screens", "scripts", "fonts", "images" };
+const char *const kBundleSections[5] = { "screens", "scripts", "fonts", "images", "data" };
 
 QString esc(const QString &s)
 {
@@ -330,7 +330,7 @@ QString Project::toXml(const Project &p)
     QString bundle;
     if (p.bundle.split) bundle += QStringLiteral(" split=\"true\"");
     if (!p.bundle.memory.isEmpty()) bundle += QStringLiteral(" memory=\"%1\"").arg(esc(p.bundle.memory));
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
         if (!p.bundle.sectionMemory[i].isEmpty())
             bundle += QStringLiteral(" %1=\"%2\"").arg(QLatin1String(kBundleSections[i]), esc(p.bundle.sectionMemory[i]));
     if (!bundle.isEmpty()) o += QStringLiteral("  <bundle%1/>\n").arg(bundle);
@@ -342,10 +342,10 @@ QString Project::toXml(const Project &p)
     }
     for (const Resource &r : p.resources) {
         o += QStringLiteral("  <resource name=\"%1\" kind=\"%2\" src=\"%3\" memory=\"%4\"")
-                 .arg(esc(r.name), r.kind == Resource::Kind::Image ? "image" : "font", esc(r.source), esc(r.memory));
+                 .arg(esc(r.name), r.kind == Resource::Kind::Image ? "image" : r.kind == Resource::Kind::Font ? "font" : "data", esc(r.source), esc(r.memory));
         if (r.kind == Resource::Kind::Image) {
             o += QStringLiteral(" type=\"%1\"%2").arg(r.imageType, r.rle ? QStringLiteral(" rle=\"true\"") : QString());
-        } else {
+        } else if (r.kind == Resource::Kind::Font) {
             o += QStringLiteral(" size=\"%1\" bpp=\"%2\" ranges=\"%3\"%4")
                      .arg(r.fontSize).arg(r.bpp).arg(esc(r.ranges), r.kerning ? QStringLiteral(" kerning=\"true\"") : QString());
         }
@@ -416,7 +416,7 @@ bool Project::load(const QString &path, QString *error)
         } else if (n->tag == "bundle") {
             bundle.split = n->attr("split") == "true";
             bundle.memory = n->attr("memory");
-            for (int i = 0; i < 4; ++i) bundle.sectionMemory[i] = n->attr(QLatin1String(kBundleSections[i]));
+            for (int i = 0; i < 5; ++i) bundle.sectionMemory[i] = n->attr(QLatin1String(kBundleSections[i]));
         } else if (n->tag == "documents") {
             documentMemory = n->attr("memory");
             packDocuments = n->attr("pack") == "true";
@@ -450,7 +450,7 @@ bool Project::load(const QString &path, QString *error)
         } else if (n->tag == "resource") {
             Resource res;
             res.name = n->attr("name");
-            res.kind = n->attr("kind") == "font" ? Resource::Kind::Font : Resource::Kind::Image;
+            res.kind = n->attr("kind") == "font" ? Resource::Kind::Font : n->attr("kind") == "data" ? Resource::Kind::Data : Resource::Kind::Image;
             res.source = n->attr("src");
             res.memory = n->attr("memory");
             res.imageType = n->attr("type", "native");
@@ -469,6 +469,21 @@ bool Project::load(const QString &path, QString *error)
     emit opened();
     emit changed();
     return true;
+}
+
+Resource::Kind Project::kindOf(const QString &file)
+{
+    const QString ext = QFileInfo(file).suffix().toLower();
+    if (ext == QLatin1String("ttf") || ext == QLatin1String("otf")) return Resource::Kind::Font;
+    return ext == QLatin1String("png") ? Resource::Kind::Image : Resource::Kind::Data;
+}
+
+QList<QByteArray> Project::dataNames() const
+{
+    QList<QByteArray> out;
+    for (const Resource &r : resources)
+        if (r.kind == Resource::Kind::Data) out << r.name.toUtf8();
+    return out;
 }
 
 static QString sameFileKey(const QString &path)
@@ -565,7 +580,7 @@ QStringList Project::validate() const
         }
     if (!documentMemory.isEmpty() && !memory(documentMemory))
         p << QObject::tr("The documents are in a memory that doesn't exist: %1").arg(documentMemory);
-    for (const QString &m : { bundle.memory, bundle.sectionMemory[0], bundle.sectionMemory[1], bundle.sectionMemory[2], bundle.sectionMemory[3] })
+    for (const QString &m : { bundle.memory, bundle.sectionMemory[0], bundle.sectionMemory[1], bundle.sectionMemory[2], bundle.sectionMemory[3], bundle.sectionMemory[4] })
         if (!m.isEmpty() && !memory(m)) p << QObject::tr("The bundle is in a memory that doesn't exist: %1").arg(m);
     QSet<QString> res;
     for (const Resource &r : resources) {

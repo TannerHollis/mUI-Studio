@@ -2052,7 +2052,7 @@ void MainWindow::addResource()
         return;
     }
     const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add Resource"), m_project.dir(),
-                                                            tr("Fonts and images (*.ttf *.otf *.png);;All files (*)"));
+                                                            tr("All files (*);;Fonts and images (*.ttf *.otf *.png)"));
     for (const QString &f : files) {
         Resource r;
         r.source = m_project.relativeTo(f);
@@ -2073,11 +2073,6 @@ void MainWindow::editResource(const QString &name)
 
 void MainWindow::configureAsset(const QString &relative)
 {
-    const QString ext = QFileInfo(relative).suffix().toLower();
-    if (ext != QLatin1String("png") && ext != QLatin1String("ttf") && ext != QLatin1String("otf")) {
-        QMessageBox::information(this, tr("Add Resource"), tr("Studio can't use this kind of file yet. A resource is a .png image or a .ttf or .otf font."));
-        return;
-    }
     if (m_project.memories.isEmpty()) {
         addResource();                              // says why, and opens the settings
         return;

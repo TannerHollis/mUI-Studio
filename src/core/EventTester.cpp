@@ -126,6 +126,13 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
     if (!readFile(project, project.globalScript, &global, error) || !readFile(project, project.boardFile, &board, error)) return false;
     program.setGlobal(global);
     program.setBoard(board);
+    program.setAssets(project.dataNames());
+    m_assets.clear();
+    for (const Resource &r : project.resources) {
+        if (r.kind != Resource::Kind::Data) continue;
+        QFile f(project.resolve(r.source));
+        if (f.open(QIODevice::ReadOnly)) m_assets.append({ r.name.toUtf8(), f.readAll() });
+    }
 
     int number = 0;
     for (const QString &rel : project.screens) {
@@ -200,6 +207,9 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
     hooks.get = get;
     hooks.set = set;
     hooks.sys = sys;
+    hooks.asset_find = assetFind;
+    hooks.asset_size = assetSize;
+    hooks.asset_read = assetRead;
     m_memory.resize(256 * 1024);
     mui_sc_status_t status = mui_sc_init(&m_vm, reinterpret_cast<const uint8_t *>(m_image.constData()), size_t(m_image.size()), m_memory.data(),
                                          size_t(m_memory.size()), m_tablePointers.constData(), size_t(m_tablePointers.size()), &hooks);
@@ -414,6 +424,31 @@ void EventTester::print(const char *text, void *user)
 }
 
 // `persist` variables last as long as the test does.
+// A handle is the place in the list, from 1.
+int32_t EventTester::assetFind(const char *name, void *user)
+{
+    const auto &assets = static_cast<EventTester *>(user)->m_assets;
+    for (int i = 0; i < assets.size(); ++i)
+        if (assets[i].first == name) return i + 1;
+    return 0;
+}
+
+int32_t EventTester::assetSize(int32_t handle, void *user)
+{
+    const auto &assets = static_cast<EventTester *>(user)->m_assets;
+    return handle > 0 && handle <= assets.size() ? int32_t(assets[handle - 1].second.size()) : -1;
+}
+
+bool EventTester::assetRead(int32_t handle, uint32_t offset, void *data, uint32_t len, void *user)
+{
+    const auto &assets = static_cast<EventTester *>(user)->m_assets;
+    if (handle <= 0 || handle > assets.size()) return false;
+    const QByteArray &bytes = assets[handle - 1].second;
+    if (quint64(offset) + len > quint64(bytes.size())) return false;
+    std::memcpy(data, bytes.constData() + offset, len);
+    return true;
+}
+
 bool EventTester::loadValue(uint32_t key, void *data, uint32_t size, void *user)
 {
     const QByteArray v = static_cast<EventTester *>(user)->m_stored.value(key);

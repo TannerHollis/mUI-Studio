@@ -70,6 +70,7 @@ QStringList bakerArguments(const Resource &resource, const QString &sourcePath, 
 
 // Bakes every resource, places them, and writes the `.bin` files and `assets.h` to the output folder. It blocks the
 // calling thread while each baker runs. Studio calls it from the GUI thread, and the project must not change meanwhile.
-ExportReport run(const Project &project);
+// With `data` false, data resources are left out, as the C export needs: it makes arrays of them.
+ExportReport run(const Project &project, bool data = true);
 
 }  // namespace Exporter

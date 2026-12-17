@@ -173,7 +173,7 @@ void ProjectExplorer::rebuild()
     for (const Resource &r : m_project->resources) {
         const bool missing = !QFileInfo::exists(m_project->resolve(r.source));
         auto *it = new QTreeWidgetItem(res, { QStringLiteral("%1   ·   %2").arg(r.name, missing ? tr("file missing") : r.memory) });
-        it->setIcon(0, Icons::get(r.kind == Resource::Kind::Font ? "label" : "image"));
+        it->setIcon(0, Icons::get(r.kind == Resource::Kind::Font ? "label" : r.kind == Resource::Kind::Data ? "textfield" : "image"));
         it->setData(0, RoleType, TResource);
         it->setData(0, RoleKey, r.name);
         it->setToolTip(0, r.source);

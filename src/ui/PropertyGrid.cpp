@@ -454,7 +454,7 @@ QWidget *PropertyGrid::makeEditor(Row &row)
             c->addItem(font ? tr("(default font)") : tr("(none)"), QString());
             bool found = now.isEmpty();
             for (const Resource &r : m_session->project()->resources)
-                if ((r.kind == Resource::Kind::Font) == font) {
+                if (r.kind == (font ? Resource::Kind::Font : Resource::Kind::Image)) {
                     c->addItem(r.name, r.name);
                     found = found || r.name == now;
                 }

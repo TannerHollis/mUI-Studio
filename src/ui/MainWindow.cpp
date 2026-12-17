@@ -186,7 +186,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
 
     QSettings s;
     if (s.contains("geometry")) {
-        restoreGeometry(s.value("geometry").toByteArray());
+        restorePlace(s.value("geometry").toByteArray());
         restoreState(s.value("state").toByteArray());
     }
     QTimer::singleShot(150, this, [this] { fit(); });
@@ -449,7 +449,7 @@ void MainWindow::createActions()
 
 void MainWindow::createMenus()
 {
-    QMenu *file = menuBar()->addMenu(tr("&File"));
+    QMenu *file = menus()->addMenu(tr("&File"));
     file->addActions({ aNew, aOpen });
     file->addSeparator();
     file->addActions({ aNewProject, aOpenProject });
@@ -463,7 +463,7 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(aExit);
 
-    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    QMenu *edit = menus()->addMenu(tr("&Edit"));
     edit->addActions({ aUndo, aRedo });
     edit->addSeparator();
     edit->addActions({ aCut, aCopy, aPaste, aDuplicate, aDelete });
@@ -472,7 +472,7 @@ void MainWindow::createMenus()
     edit->addSeparator();
     edit->addActions({ aFront, aBack });
 
-    QMenu *arrange = menuBar()->addMenu(tr("&Arrange"));
+    QMenu *arrange = menus()->addMenu(tr("&Arrange"));
     arrange->setObjectName("arrangeMenu");
     QMenu *alignMenu = arrange->addMenu(tr("&Align"));
     alignMenu->addActions(m_alignActions);
@@ -490,7 +490,7 @@ void MainWindow::createMenus()
     arrange->addSeparator();
     arrange->addActions({ aForward, aBackward, aFront, aBack });
 
-    QMenu *view = menuBar()->addMenu(tr("&View"));
+    QMenu *view = menus()->addMenu(tr("&View"));
     m_viewMenu = view;
     view->addAction(aSnap);
     view->addAction(aGrid);
@@ -506,7 +506,7 @@ void MainWindow::createMenus()
     view->addAction(aPalette);
     view->addAction(aResetLayout);
 
-    QMenu *project = menuBar()->addMenu(tr("&Project"));
+    QMenu *project = menus()->addMenu(tr("&Project"));
     project->addActions({ aNewScreen, aAddScreen, aAddResource });
     project->addSeparator();
     project->addAction(aBuild);
@@ -516,10 +516,10 @@ void MainWindow::createMenus()
     project->addAction(aSharedScripts);
     project->addAction(aProjectProps);
 
-    QMenu *design = menuBar()->addMenu(tr("&Design"));
+    QMenu *design = menus()->addMenu(tr("&Design"));
     design->addAction(aDevice);
 
-    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    QMenu *help = menus()->addMenu(tr("&Help"));
     help->addAction(aAbout);
 }
 
@@ -691,7 +691,7 @@ void MainWindow::resetLayout()
 void MainWindow::saveLayout()
 {
     QSettings s;
-    s.setValue("geometry", saveGeometry());
+    s.setValue("geometry", savePlace());
     s.setValue("state", saveState());
 }
 
@@ -1789,7 +1789,7 @@ void MainWindow::showPalette()
             else if (!name.isEmpty()) entries.append({ a, path + name });
         }
     };
-    for (QAction *top : menuBar()->actions())
+    for (QAction *top : menus()->actions())
         if (top->menu()) walk(top->menu(), QString());
 
     auto *frame = new QFrame(this, Qt::Popup);

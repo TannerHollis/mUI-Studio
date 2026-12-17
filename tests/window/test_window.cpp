@@ -41,6 +41,10 @@
 #include <QSpinBox>
 #include <QLabel>
 #include <QMainWindow>
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include <QMimeData>
 #include <QDropEvent>
 #include <cmath>
@@ -1224,7 +1228,7 @@ private slots:
         QList<QAction *> all = m_win->m_alignActions + m_win->m_distributeActions + m_win->m_sizeActions;
         QCOMPARE(all.size(), 11);
         QMenu *arrange = nullptr;
-        for (QAction *a : m_win->menuBar()->actions())
+        for (QAction *a : m_win->menus()->actions())
             if (a->text() == "&Arrange") arrange = a->menu();
         QVERIFY(arrange);
         for (QAction *a : all) {
@@ -3261,6 +3265,110 @@ private slots:
         QApplication::setFont(normal);
         QVERIFY2(rows > 100, "the check looked at too few editors");
         QVERIFY2(clipped.isEmpty(), qPrintable(clipped.mid(0, 6).join("\n") + QString("\n(%1 clipped of %2)").arg(clipped.size()).arg(rows)));
+    }
+
+    // ---- the title bars
+    // Run these with QT_QPA_PLATFORM=windows to check what Windows is told about the frame. Offscreen, only the
+    // widgets are checked.
+
+    void theTitleBarHoldsTheMenusAndSaysWhatIsWhere()
+    {
+        auto *bar = qobject_cast<chrome::TitleBar *>(m_win->menuWidget());
+        QVERIFY(bar);
+        QCOMPARE(bar->menus(), m_win->menus());
+        QCOMPARE(m_win->menus()->actions().size(), 7);
+        QVERIFY(QTest::qWaitForWindowExposed(m_win.get()));
+        const QPoint file = m_win->menus()->mapTo(bar, m_win->menus()->actionGeometry(m_win->menus()->actions().first()).center());
+        QCOMPARE(bar->partAt(file), chrome::TitleBar::Part::Control);
+        QCOMPARE(bar->partAt(QPoint(18, bar->height() / 2)), chrome::TitleBar::Part::Icon);
+        const QPoint empty(bar->maximizeButton()->x() - 60, bar->height() / 2);
+        QCOMPARE(bar->partAt(empty), chrome::TitleBar::Part::Empty);
+        QCOMPARE(bar->partAt(bar->maximizeButton()->geometry().center()), chrome::TitleBar::Part::Control);
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() != "windows") return;
+        const HWND handle = reinterpret_cast<HWND>(m_win->winId());
+        RECT outer, inner;
+        GetWindowRect(handle, &outer);
+        GetClientRect(handle, &inner);
+        QCOMPARE(inner.right, outer.right - outer.left);        // no frame of Windows's own
+        QCOMPARE(inner.bottom, outer.bottom - outer.top);
+        const LONG style = GetWindowLongW(handle, GWL_STYLE);
+        QVERIFY((style & WS_THICKFRAME) && (style & WS_MAXIMIZEBOX) && (style & WS_MINIMIZEBOX) && (style & WS_SYSMENU));
+        const double dpr = m_win->devicePixelRatioF();
+        auto hit = [&](const QPoint &inWindow) {
+            POINT p{ LONG(inWindow.x() * dpr), LONG(inWindow.y() * dpr) };
+            ClientToScreen(handle, &p);
+            return int(SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(p.x, p.y)));
+        };
+        QCOMPARE(hit(bar->mapTo(m_win.get(), empty)), HTCAPTION);
+        QCOMPARE(hit(bar->mapTo(m_win.get(), file)), HTCLIENT);
+        QCOMPARE(hit(bar->mapTo(m_win.get(), QPoint(18, bar->height() / 2))), HTSYSMENU);
+        QCOMPARE(hit(bar->maximizeButton()->mapTo(m_win.get(), bar->maximizeButton()->rect().center())), HTMAXBUTTON);  // snap layouts
+        QCOMPARE(hit(QPoint(1, 1)), HTTOPLEFT);
+        QCOMPARE(hit(QPoint(m_win->width() - 2, m_win->height() / 2)), HTRIGHT);
+        QCOMPARE(hit(QPoint(m_win->width() / 2, m_win->height() - 2)), HTBOTTOM);
+
+        // The maximize button, as Windows reports a click on it. A maximized window ends at the taskbar.
+        const QRect before = m_win->geometry();
+        SendMessageW(handle, WM_NCLBUTTONDOWN, HTMAXBUTTON, 0);
+        SendMessageW(handle, WM_NCLBUTTONUP, HTMAXBUTTON, 0);
+        QTRY_VERIFY(IsZoomed(handle));
+        MONITORINFO screen{};
+        screen.cbSize = sizeof screen;
+        QVERIFY(GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &screen));
+        GetClientRect(handle, &inner);
+        POINT corner{ 0, 0 };
+        ClientToScreen(handle, &corner);
+        QCOMPARE(corner.x, screen.rcWork.left);
+        QCOMPARE(corner.y, screen.rcWork.top);
+        QCOMPARE(inner.right, screen.rcWork.right - screen.rcWork.left);
+        m_win->setMaximized(false);
+        QTRY_VERIFY(!IsZoomed(handle));
+        QTRY_COMPARE(m_win->geometry(), before);
+#endif
+    }
+
+    void altAndALetterOpensItsMenu()
+    {
+        QVERIFY(QTest::qWaitForWindowExposed(m_win.get()));
+        m_win->activateWindow();
+        QTest::keyClick(m_win.get(), Qt::Key_F, Qt::AltModifier);
+        QTRY_VERIFY(qobject_cast<QMenu *>(QApplication::activePopupWidget()));
+        QApplication::activePopupWidget()->close();
+    }
+
+    void everyDialogGetsTheTitleBar()
+    {
+        m_poll.stop();                  // it cancels a message box as soon as it opens
+        chrome::useOwnTitleBars();
+        QMessageBox box(QMessageBox::Question, "Title", "Text", QMessageBox::Ok, m_win.get());
+        QDialog plain(m_win.get());
+        plain.setWindowTitle("Plain");
+        new QVBoxLayout(&plain);
+        plain.resize(300, 200);
+        for (QDialog *d : { static_cast<QDialog *>(&box), &plain }) {
+            d->show();
+            QVERIFY(d->isVisible());             // a widget of ours, not a dialog of Windows
+            auto *bar = d->findChild<chrome::TitleBar *>(QString(), Qt::FindDirectChildrenOnly);
+            QVERIFY(bar);
+            QVERIFY(!bar->menus() && !bar->maximizeButton());
+#ifdef Q_OS_WIN
+            if (QGuiApplication::platformName() == "windows") {
+                const HWND handle = reinterpret_cast<HWND>(d->winId());
+                RECT outer, inner;
+                GetWindowRect(handle, &outer);
+                GetClientRect(handle, &inner);
+                QCOMPARE(inner.bottom, outer.bottom - outer.top);
+                QVERIFY(QTest::qWaitForWindowExposed(d));
+                const int beside = bar->findChild<chrome::CaptionButton *>()->x() - 6;      // left of the close button
+                POINT p{ LONG(beside * d->devicePixelRatioF()), LONG(17 * d->devicePixelRatioF()) };
+                ClientToScreen(handle, &p);
+                QCOMPARE(int(SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(p.x, p.y))), HTCAPTION);
+            }
+#endif
+            d->close();
+        }
+        m_poll.start(5);
     }
 
     // ---- the icon

@@ -158,6 +158,7 @@ QWidget { color: %text%; }
 QToolTip { background: %editor%; color: %text%; border: 1px solid %border%; padding: 3px 6px; }
 
 QMenuBar { background: %window%; border-bottom: 1px solid %border%; padding: 0; }
+QMenuBar#titleMenus { background: transparent; border: 0; }
 QMenuBar::item { padding: 5px 9px; background: transparent; }
 QMenuBar::item:selected { background: %hover%; }
 QMenu { background: %editor%; border: 1px solid %border%; padding: 3px 0; }

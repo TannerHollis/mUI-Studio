@@ -10,6 +10,7 @@
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
 #include "ui/ThemeManager.h"
+#include "ui/TitleBar.h"
 
 int main(int argc, char **argv)
 {
@@ -18,6 +19,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationName("mgui Studio");
     QApplication::setApplicationVersion("0.1.0");
     QApplication::setWindowIcon(AppIcon::icon());
+    chrome::useOwnTitleBars();
 
     QCommandLineParser parser;
     parser.addHelpOption();

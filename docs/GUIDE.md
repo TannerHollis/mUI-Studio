@@ -494,6 +494,14 @@ The **Output** tab and the **Build Output** panel show a map of each memory: wha
 goes where, and how much is free. The map updates as you change a font, an
 image, or a setting, so you see an overflow before you build.
 
+## The title bar
+
+On Windows, Studio draws its own title bar, with the menus in it, in the colors of
+the theme. It works as any other: drag it to move the window or to snap it,
+double-click it to maximize, resize at the edges, and point at the maximize button
+for the snap layouts of Windows 11. Dialogs have the same bar. The dialogs to open
+and save files, and the color picker, belong to Windows and keep its frame.
+
 ## Choose a theme
 
 Choose **View > Theme**, and then **Follow System**, **Dark**, **Light**, **mUI Dark**, or

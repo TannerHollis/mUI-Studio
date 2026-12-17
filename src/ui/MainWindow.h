@@ -4,13 +4,14 @@
 #include <QHash>
 #include <QLabel>
 #include <QMainWindow>
-#include "core/Arrange.h"
 #include <QTabBar>
 #include <QUndoGroup>
 
+#include "core/Arrange.h"
 #include "core/Document.h"
 #include "core/Project.h"
 #include "core/Session.h"
+#include "ui/TitleBar.h"
 
 class DesignCanvas;
 class Toolbox;
@@ -29,7 +30,7 @@ class QToolBar;
 //
 // Create it in the GUI thread after the `QApplication`. The `open...` and `show...` functions below are what the
 // command line calls, and the others are what the menus call. Each one acts on the screen that is shown.
-class MainWindow : public QMainWindow {
+class MainWindow : public chrome::Window {
     Q_OBJECT
     friend class WindowTest;               // tests/window reads what the window holds
 public:

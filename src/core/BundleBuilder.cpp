@@ -133,6 +133,7 @@ BundleReport run(const Project &project)
         rep.errors << QObject::tr("The baker isn't there: %1").arg(Exporter::bakerPath());
     if (!rep.errors.isEmpty()) return rep;
     rep.outputDir = QDir(project.resolve(project.outputDir)).filePath(QStringLiteral("bundle"));
+    if (const QString w = project.assetsWarning(); !w.isEmpty()) rep.warnings << w;
 
     // 1. Collect the entries.
     QList<Item> items;

@@ -1,3 +1,5 @@
+#include <QDirIterator>
+#include <QFileSystemWatcher>
 #include "ui/ProjectExplorer.h"
 
 #include <QContextMenuEvent>
@@ -13,7 +15,7 @@
 
 namespace {
 enum Role { RoleType = Qt::UserRole, RoleKey, RoleOrdinal };
-enum Type { TProject = 1, TScreens, TResources, TScreen, TResource, TRootScript, TScript };
+enum Type { TProject = 1, TScreens, TResources, TScreen, TResource, TAsset, TRootScript, TScript };
 
 // The script elements of a tree, in document order.
 void findScripts(const Node *node, QList<const Node *> &out)
@@ -31,10 +33,18 @@ ProjectExplorer::ProjectExplorer(Project *project, QWidget *parent) : QTreeWidge
     setIconSize(QSize(16, 16));
     setEditTriggers(EditKeyPressed);
     connect(project, &Project::changed, this, &ProjectExplorer::rebuild);
+    // Files that are added to or removed from `assets` outside Studio show up after a moment.
+    m_watcher = new QFileSystemWatcher(this);
+    m_assetsChanged = new QTimer(this);
+    m_assetsChanged->setSingleShot(true);
+    m_assetsChanged->setInterval(200);
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, m_assetsChanged, qOverload<>(&QTimer::start));
+    connect(m_assetsChanged, &QTimer::timeout, this, &ProjectExplorer::queueRebuild);
     connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
         const int t = it->data(0, RoleType).toInt();
         if (t == TScreen) emit screenActivated(it->data(0, RoleKey).toString());
         else if (t == TResource) emit resourceActivated(it->data(0, RoleKey).toString());
+        else if (t == TAsset) emit configureAsset(it->data(0, RoleKey).toString());
         else if (t == TProject) emit properties();
         else if (t == TRootScript) emit rootScriptActivated();
     });
@@ -53,6 +63,27 @@ ProjectExplorer::ProjectExplorer(Project *project, QWidget *parent) : QTreeWidge
         if (!name.isEmpty()) QTimer::singleShot(0, this, [this, screen, ordinal, name] { emit renameScript(screen, ordinal, name); });
     });
     rebuild();
+}
+
+void ProjectExplorer::unwatch()
+{
+    if (!m_watcher->directories().isEmpty()) m_watcher->removePaths(m_watcher->directories());
+}
+
+void ProjectExplorer::watch()
+{
+    QStringList folders;
+    if (m_project->isOpen()) {
+        folders << m_project->dir();                // so that a new `assets` folder is seen
+        const QString assets = m_project->resolve(QStringLiteral("assets"));
+        if (QFileInfo(assets).isDir()) {
+            folders << assets;
+            QDirIterator it(assets, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (it.hasNext()) folders << it.next();
+        }
+    }
+    unwatch();
+    if (!folders.isEmpty()) m_watcher->addPaths(folders);
 }
 
 void ProjectExplorer::setCurrentScreen(const QString &relative)
@@ -140,12 +171,25 @@ void ProjectExplorer::rebuild()
     }
     auto *res = folder(root, tr("Resources"), TResources);
     for (const Resource &r : m_project->resources) {
-        auto *it = new QTreeWidgetItem(res, { QStringLiteral("%1   ·   %2").arg(r.name, r.memory) });
+        const bool missing = !QFileInfo::exists(m_project->resolve(r.source));
+        auto *it = new QTreeWidgetItem(res, { QStringLiteral("%1   ·   %2").arg(r.name, missing ? tr("file missing") : r.memory) });
         it->setIcon(0, Icons::get(r.kind == Resource::Kind::Font ? "label" : "image"));
         it->setData(0, RoleType, TResource);
         it->setData(0, RoleKey, r.name);
         it->setToolTip(0, r.source);
     }
+    const QStringList loose = m_project->unconfiguredAssets();
+    for (const QString &file : loose) {
+        auto *it = new QTreeWidgetItem(res, { tr("%1   ·   not set up").arg(QFileInfo(file).fileName()) });
+        QFont f = it->font(0);
+        f.setItalic(true);
+        it->setFont(0, f);
+        it->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
+        it->setData(0, RoleType, TAsset);
+        it->setData(0, RoleKey, file);
+        it->setToolTip(0, tr("%1 isn't in the build. Double-click to set it up.").arg(file));
+    }
+    watch();
     expandAll();
     selectScript(m_scriptScreen, m_scriptOrdinal);
     m_building = false;
@@ -197,6 +241,9 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *e)
         m.addAction(tr("Duplicate"), this, [=] { emit duplicateScreen(key); });
         m.addAction(tr("Add Script"), this, [=] { emit addScript(key); });
         m.addAction(tr("Remove from Project"), this, [=] { emit removeScreen(key); });
+        m.addSeparator();
+    } else if (t == TAsset) {
+        m.addAction(tr("Set Up…"), this, [=] { emit configureAsset(key); });
         m.addSeparator();
     } else if (t == TResource) {
         m.addAction(tr("Edit…"), this, [=] { emit resourceActivated(key); });

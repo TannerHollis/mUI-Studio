@@ -171,6 +171,18 @@ public:
     // Marks the project as changed and emits `changed()`.
     void touch() { m_modified = true; emit changed(); }
 
+    // The files of the project's `assets` folder, which is next to the project file, as paths that are relative to it.
+    // Files that your system makes, such as Thumbs.db, aren't in the list.
+    QStringList assetFiles() const;
+    // The files of `assets` that no resource uses. A build doesn't hold them.
+    QStringList unconfiguredAssets() const;
+    // A warning that names them, or an empty string.
+    QString assetsWarning() const;
+    // Copies a file into `assets`, and returns its path there. A file that is in `assets` already stays where it is, and
+    // a different file with the same name gets a number, so nothing is written over. Returns an empty string, and says
+    // why in `error`, if it can't copy.
+    QString importAsset(const QString &file, QString *error);
+
     // Turns a path that is relative to the project file into an absolute path.
     QString resolve(const QString &relative) const;
     // Turns an absolute path into one that is relative to the project file.

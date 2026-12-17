@@ -3776,6 +3776,51 @@ private slots:
         QCOMPARE(panel->editor()->toPlainText(), QString("var n = 1"));
     }
 
+    // The Project Explorer follows the `assets` folder, and Save As takes it along.
+    void theAssetsFolderShowsAndMovesWithTheProject()
+    {
+        auto row = [&](const QString &start) {
+            for (QTreeWidgetItemIterator it(m_win->m_explorer); *it; ++it)
+                if ((*it)->text(0).startsWith(start)) return (*it)->text(0);
+            return QString();
+        };
+        QVERIFY(row("new.png").isEmpty());
+        QVERIFY(QDir(m_dir->path()).mkpath("assets"));
+        {
+            QFile f(path("assets/new.png"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("png");
+        }
+        QTRY_VERIFY(row("new.png").contains("not set up"));
+        QVERIFY(!m_win->m_project.isModified());
+
+        QTemporaryDir outside;
+        {
+            QFile f(outside.filePath("new.png"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("another png");
+        }
+        Resource r;
+        r.name = "pic";
+        r.memory = m_win->m_project.memories.first().name;
+        r.source = outside.filePath("new.png");
+        QVERIFY(m_win->storeResource(r, QString()));
+        QCOMPARE(m_win->m_project.resource("pic")->source, QString("assets/new_2.png"));
+        QVERIFY(row("new_2.png").isEmpty());
+        QVERIFY(row("new.png").contains("not set up"));
+        QVERIFY(QFile::remove(path("assets/new_2.png")));
+        QTRY_VERIFY(row("pic").contains("file missing"));
+        QVERIFY(QFile::copy(outside.filePath("new.png"), path("assets/new_2.png")));
+        QTRY_VERIFY(!row("pic").contains("file missing"));
+
+        QTemporaryDir to;
+        QVERIFY(m_win->saveProjectTo(to.filePath("copy.muiproj")));
+        QVERIFY(QFile::exists(to.filePath("assets/new.png")));
+        QVERIFY(QFile::exists(to.filePath("assets/new_2.png")));
+        QCOMPARE(m_win->m_project.resource("pic")->source, QString("assets/new_2.png"));
+        m_win->m_explorer->unwatch();
+    }
+
     // ---- close the window
 
     void closeWithTwoDirtyScreens()

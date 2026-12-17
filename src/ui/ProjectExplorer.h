@@ -6,6 +6,8 @@
 // <script> elements, and the ones with type="muis" share the scope of the screen.
 #pragma once
 
+class QFileSystemWatcher;
+class QTimer;
 #include <QTreeWidget>
 #include <functional>
 
@@ -26,6 +28,10 @@ public:
     // The row of a screen, or nullptr.
     QTreeWidgetItem *screenItem(const QString &relative) const;
 
+public:
+    // Stops watching the folders of the project, so that they can be deleted. The next rebuild watches again.
+    void unwatch();
+
 signals:
     void screenActivated(const QString &relative);
     void resourceActivated(const QString &name);
@@ -33,6 +39,7 @@ signals:
     void duplicateScreen(const QString &name);
     void removeScreen(const QString &relative);
     void removeResource(const QString &name);
+    void configureAsset(const QString &relative);      // a file of `assets` that isn't a resource yet
     void addScreen();
     void addResource();
     void properties();
@@ -49,6 +56,9 @@ protected:
     void keyPressEvent(QKeyEvent *) override;
 
 private:
+    void watch();
+    QFileSystemWatcher *m_watcher = nullptr;
+    QTimer *m_assetsChanged = nullptr;
     Project *m_project;
     QString m_current, m_scriptScreen;
     int m_scriptOrdinal = -1;

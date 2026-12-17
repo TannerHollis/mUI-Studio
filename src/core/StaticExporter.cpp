@@ -515,7 +515,7 @@ public:
         if (m_o.exportAssets) {
             const ExportReport er = Exporter::run(m_p);
             for (const QString &e : er.errors) m_r.errors << e;
-            for (const QString &w : er.warnings) m_r.warnings << w;
+            for (const QString &w : er.warnings) if (w != m_p.assetsWarning()) m_r.warnings << w;
             if (!er.ok) return;
             m_assets = er.assets;
             m_assetsHeader = er.headerPath;
@@ -1582,6 +1582,7 @@ StaticExportReport run(const Project &project, const StaticExportOptions &option
 {
     StaticExportReport r;
     Builder(project, options, r).run();
+    if (const QString w = project.assetsWarning(); !w.isEmpty()) r.warnings << w;
     return r;
 }
 

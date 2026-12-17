@@ -454,6 +454,9 @@ XML runtime.
 
 ## Add fonts and images
 
+A project keeps its fonts and images in the `assets` folder next to the
+`.muiproj` file.
+
 1. Choose **Project > Add Resource**.
 2. Pick a font file or an image, give it a name, and choose the memory that
    holds it.
@@ -461,6 +464,23 @@ XML runtime.
    an image, choose the pixel type, and whether to compress it with run-length
    encoding.
 4. Press F7 (**Project > Build Resources**).
+
+Studio copies the file that you pick into `assets`. It doesn't write over a
+file there: a different file with the same name gets a number.
+
+You can also put files into `assets` yourself. The Project Explorer shows each
+one that isn't a resource yet as **not set up**, and a build leaves it out and
+warns you. Double-click it to set it up. Studio can use `.png` images and
+`.ttf` and `.otf` fonts.
+
+**Remove from Project** removes the resource, and keeps the file. A resource
+whose file is gone shows **file missing**. A resource of an older project can
+point to a file anywhere; it keeps working.
+
+**Save Project As** copies the `assets` folder. Projects in the same folder
+share it.
+
+### Build output
 
 Studio builds each resource into a `.bin` file for its memory and writes
 `assets.h` with the addresses. The **Build Output** panel shows how full each

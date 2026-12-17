@@ -610,6 +610,7 @@ void MainWindow::createDocks()
     connect(m_explorer, &ProjectExplorer::removeScript, this, &MainWindow::removeScript);
     connect(m_explorer, &ProjectExplorer::moveScript, this, &MainWindow::moveScript);
     connect(m_explorer, &ProjectExplorer::resourceActivated, this, &MainWindow::editResource);
+    connect(m_explorer, &ProjectExplorer::configureAsset, this, &MainWindow::configureAsset);
     connect(m_explorer, &ProjectExplorer::addScreen, this, &MainWindow::newScreen);
     connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
     connect(m_explorer, &ProjectExplorer::properties, this, [this] { projectProperties(0); });
@@ -1602,6 +1603,7 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
     m_project.collect();
     QStringList files{ m_project.globalScript, m_project.boardFile };
     for (const Resource &r : std::as_const(m_project.resources)) files << r.source;
+    files << m_project.assetFiles();               // those that aren't set up go too
     files.removeDuplicates();
     files.removeIf([&](const QString &f) { return !moving || !inside(f) || !QFileInfo::exists(from.filePath(f)); });
 
@@ -1637,6 +1639,7 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
     m_project.moveTo(QFileInfo(projectPath).absoluteFilePath());
     if (renamed) m_project.undo()->clear();           // its steps hold the old paths
 
+    if (m_explorer) m_explorer->unwatch();
     m_draft.reset();
     if (!saveProject()) return false;
     m_explorer->setCurrentScreen(m_screen);
@@ -1975,6 +1978,7 @@ bool MainWindow::openProjectFile(const QString &path)
         QMessageBox::warning(this, tr("Open Project"), tr("Couldn't open %1.\n\n%2").arg(path, err));
         return false;
     }
+    if (m_explorer) m_explorer->unwatch();
     m_draft.reset();
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
     addRecent(path);
@@ -2054,7 +2058,7 @@ void MainWindow::addResource()
         r.source = m_project.relativeTo(f);
         ResourceDialog dlg(&m_project, r, true, this);
         if (dlg.exec() != QDialog::Accepted) break;
-        m_project.edit(tr("Add resource"), [&](Project &p) { p.resources << dlg.resource(); });
+        if (!storeResource(dlg.resource(), QString())) break;
     }
 }
 
@@ -2064,7 +2068,41 @@ void MainWindow::editResource(const QString &name)
     if (!r) return;
     ResourceDialog dlg(&m_project, *r, false, this);
     if (dlg.exec() != QDialog::Accepted) return;
-    m_project.edit(tr("Change resource"), [&](Project &p) { *p.resource(name) = dlg.resource(); });
+    storeResource(dlg.resource(), name);
+}
+
+void MainWindow::configureAsset(const QString &relative)
+{
+    const QString ext = QFileInfo(relative).suffix().toLower();
+    if (ext != QLatin1String("png") && ext != QLatin1String("ttf") && ext != QLatin1String("otf")) {
+        QMessageBox::information(this, tr("Add Resource"), tr("Studio can't use this kind of file yet. A resource is a .png image or a .ttf or .otf font."));
+        return;
+    }
+    if (m_project.memories.isEmpty()) {
+        addResource();                              // says why, and opens the settings
+        return;
+    }
+    Resource r;
+    r.source = relative;
+    ResourceDialog dlg(&m_project, r, true, this);
+    if (dlg.exec() == QDialog::Accepted) storeResource(dlg.resource(), QString());
+}
+
+bool MainWindow::storeResource(Resource r, const QString &replaces)
+{
+    const Resource *old = replaces.isEmpty() ? nullptr : m_project.resource(replaces);
+    if (!old || old->source != r.source) {
+        QString error;
+        const QString copied = m_project.importAsset(r.source, &error);
+        if (copied.isEmpty()) {
+            QMessageBox::warning(this, tr("Add Resource"), error);
+            return false;
+        }
+        r.source = copied;
+    }
+    if (replaces.isEmpty()) m_project.edit(tr("Add resource"), [&](Project &p) { p.resources << r; });
+    else m_project.edit(tr("Change resource"), [&](Project &p) { if (Resource *x = p.resource(replaces)) *x = r; });
+    return true;
 }
 
 void MainWindow::buildResources()

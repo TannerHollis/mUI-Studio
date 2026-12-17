@@ -273,6 +273,38 @@ private slots:
         QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
     }
 
+    // A file that comes into `assets` never writes over another, and one that no resource uses is named.
+    void filesAreCopiedIntoTheAssetsFolder()
+    {
+        QTemporaryDir dir, outside;
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+        };
+        QVERIFY(write(outside.filePath("logo.png"), "one"));
+        QVERIFY(write(outside.filePath("other/logo.png"), "two"));
+        Project p;
+        p.create(dir.filePath("p.muiproj"), "p");
+        QVERIFY(p.assetFiles().isEmpty());
+        QVERIFY(p.assetsWarning().isEmpty());
+        QString err;
+        QCOMPARE(p.importAsset(outside.filePath("logo.png"), &err), QString("assets/logo.png"));
+        QCOMPARE(p.importAsset(outside.filePath("logo.png"), &err), QString("assets/logo.png"));     // the same file
+        QCOMPARE(p.importAsset(outside.filePath("other/logo.png"), &err), QString("assets/logo_2.png"));
+        QCOMPARE(p.importAsset("assets/logo.png", &err), QString("assets/logo.png"));                // it is there already
+        QVERIFY(p.importAsset(outside.filePath("none.png"), &err).isEmpty() && !err.isEmpty());
+        QVERIFY(write(dir.filePath("assets/sub/table.bin"), "x"));
+        QVERIFY(write(dir.filePath("assets/Thumbs.db"), "x"));
+        QCOMPARE(p.assetFiles(), QStringList({ "assets/logo.png", "assets/logo_2.png", "assets/sub/table.bin" }));
+        Resource r;
+        r.name = "logo";
+        r.source = "assets/logo.png";
+        p.resources = { r };
+        QCOMPARE(p.unconfiguredAssets(), QStringList({ "assets/logo_2.png", "assets/sub/table.bin" }));
+        QVERIFY(p.assetsWarning().contains("assets/sub/table.bin") && !p.assetsWarning().contains("assets/logo.png"));
+    }
+
     void fileRoundTrip()
     {
         QTemporaryDir dir;

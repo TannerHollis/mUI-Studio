@@ -1,3 +1,4 @@
+#include <QDirIterator>
 #include "core/Project.h"
 
 #include <QDir>
@@ -468,6 +469,80 @@ bool Project::load(const QString &path, QString *error)
     emit opened();
     emit changed();
     return true;
+}
+
+static QString sameFileKey(const QString &path)
+{
+    const QString p = QDir::cleanPath(path);
+#ifdef Q_OS_WIN
+    return p.toLower();
+#else
+    return p;
+#endif
+}
+
+QStringList Project::assetFiles() const
+{
+    QStringList out;
+    if (m_path.isEmpty()) return out;
+    QDirIterator it(resolve(QStringLiteral("assets")), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString file = it.next();
+        const QString name = it.fileName();
+        if (name.startsWith(QLatin1Char('.')) || name.compare(QLatin1String("Thumbs.db"), Qt::CaseInsensitive) == 0
+            || name.compare(QLatin1String("desktop.ini"), Qt::CaseInsensitive) == 0)
+            continue;
+        out << relativeTo(file);
+    }
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+QStringList Project::unconfiguredAssets() const
+{
+    QSet<QString> used;
+    for (const Resource &r : resources) used.insert(sameFileKey(resolve(r.source)));
+    QStringList out = assetFiles();
+    out.removeIf([&](const QString &f) { return used.contains(sameFileKey(resolve(f))); });
+    return out;
+}
+
+QString Project::assetsWarning() const
+{
+    const QStringList files = unconfiguredAssets();
+    if (files.isEmpty()) return QString();
+    return QObject::tr("These files aren't set up, so they aren't in the build: %1. Double-click one in the Project Explorer to set it up.")
+        .arg(files.join(QStringLiteral(", ")));
+}
+
+QString Project::importAsset(const QString &file, QString *error)
+{
+    const QFileInfo from(resolve(file));
+    const QString folder = resolve(QStringLiteral("assets"));
+    if (sameFileKey(from.absoluteFilePath()).startsWith(sameFileKey(folder) + QLatin1Char('/')))
+        return relativeTo(from.absoluteFilePath());
+    QFile source(from.absoluteFilePath());
+    if (!source.open(QIODevice::ReadOnly) || !QDir().mkpath(folder)) {
+        if (error) *error = QObject::tr("Couldn't copy %1 into the assets folder.").arg(QDir::toNativeSeparators(from.absoluteFilePath()));
+        return QString();
+    }
+    const QByteArray data = source.readAll();
+    const QString suffix = from.suffix().isEmpty() ? QString() : QLatin1Char('.') + from.suffix();
+    const QString base = from.fileName().chopped(suffix.size());
+    for (int n = 1;; ++n) {
+        const QString name = n == 1 ? from.fileName() : QStringLiteral("%1_%2%3").arg(base).arg(n).arg(suffix);
+        QFile to(QDir(folder).filePath(name));
+        if (to.exists()) {
+            if (to.open(QIODevice::ReadOnly) && to.readAll() == data) return relativeTo(to.fileName());
+            continue;
+        }
+        if (!to.open(QIODevice::WriteOnly) || to.write(data) != data.size() || !to.flush()) {
+            to.remove();
+            if (error) *error = QObject::tr("Couldn't write %1.").arg(QDir::toNativeSeparators(to.fileName()));
+            return QString();
+        }
+        return relativeTo(to.fileName());
+    }
 }
 
 QStringList Project::validate() const

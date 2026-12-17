@@ -145,6 +145,7 @@ ExportReport run(const Project &project)
     const QString baker = bakerPath();
     if (!QFileInfo::exists(baker)) rep.errors << QObject::tr("The baker isn't there: %1").arg(baker);
     if (!rep.errors.isEmpty()) return rep;
+    if (const QString w = project.assetsWarning(); !w.isEmpty()) rep.warnings << w;
 
     const QString outDir = project.resolve(project.outputDir);
     const QString objDir = QDir(outDir).filePath(QStringLiteral("obj"));

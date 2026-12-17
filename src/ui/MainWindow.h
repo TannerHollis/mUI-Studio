@@ -180,6 +180,10 @@ private:
 
     void addResource();
     void editResource(const QString &name);
+    void configureAsset(const QString &relative);
+    // Puts a resource that the dialog made into the project. Its file is copied into `assets`, unless it is the file
+    // that the resource `replaces` had already. An empty `replaces` adds the resource.
+    bool storeResource(Resource r, const QString &replaces);
 
     void syncDeviceFromProject();
     void zoomBy(int direction);

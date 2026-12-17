@@ -120,6 +120,42 @@ QList<TagDef> makeTags()
     listbox.defaults = { { "items", "One|Two|Three" } };
     t << listbox;
 
+    TagDef combobox{ "combobox", "Combo box", "Common", "Shows one choice. A tap opens the list of them.", QSize(140, 0), false, false };
+    combobox.props = { P("items", "Items", PropType::Items, data, {}, "The choices, in order. Up to 32."),
+                       Int("selected", "Selected item", data, -1, -1, 31, "The number of the choice, starting at 0. -1 shows none.") };
+    combobox.defaults = { { "items", "One|Two|Three" }, { "selected", "0" } };
+    t << combobox;
+
+    TagDef roller{ "roller", "Roller", "Common", "A wheel of choices that the user turns by dragging.", QSize(80, 0), false, false };
+    roller.props = { P("items", "Items", PropType::Items, data, {}, "The choices, in order. Up to 32."),
+                     Int("selected", "Selected item", data, 0, 0, 31, "The number of the choice in the middle, starting at 0.") };
+    roller.defaults = { { "items", "One|Two|Three" } };
+    t << roller;
+
+    TagDef radio{ "radio", "Radio button", "Common", "One of a set of choices. Choosing one clears the others.", QSize(), false, false };
+    radio.props = { P("text", "Text", PropType::Text, "Text", "Choice"),
+                    Int("group", "Group", data, 0, 0, 255, "Buttons in the same container with the same number exclude each other."),
+                    P("checked", "Checked", PropType::Boolean, data, "false") };
+    radio.defaults = { { "text", "Choice" } };
+    t << radio;
+
+    TagDef textarea{ "textarea", "Text area", "Common", "A box where the user types more than one line.", QSize(160, 64), false, false };
+    textarea.props = { P("text", "Text", PropType::Text, "Text"),
+                       Int("capacity", "Max length", data, 128, 1, 4095, "The most characters that the user can type.") };
+    t << textarea;
+
+    TagDef arc{ "arc", "Arc", "Common", "A dial that shows a value, which the user can drag.", QSize(80, 80), false, false };
+    arc.props = { Int("min", "Minimum", data, 0, -32768, 32767), Int("max", "Maximum", data, 100, -32768, 32767),
+                  Int("value", "Value", data, 0, -32768, 32767),
+                  Int("width", "Line width", "Appearance", 0, 0, 255, "The thickness of the arc in pixels. 0 uses the library's choice."),
+                  P("readonly", "Read only", PropType::Boolean, behavior, "false", "The user can't drag it.") };
+    arc.defaults = { { "value", "50" } };
+    t << arc;
+
+    TagDef spinner{ "spinner", "Spinner", "Common", "A turning arc that says the device is busy.", QSize(32, 32), false, false };
+    spinner.props = { Int("period", "Turn time", data, 1000, 1, 65535, "Milliseconds for one turn.") };
+    t << spinner;
+
     TagDef scrollview{ "scrollview", "Scroll view", "Containers", "An area that the user drags to see the elements that don't fit.", QSize(160, 100), true };
     t << scrollview;
 
@@ -311,7 +347,13 @@ QStringList drawnStyle(const QString &tag)
         { "textfield", { "bg", "color", "font" } },
         { "tabview", { "bg", "color" } },
         { "keyboard", { "bg", "color" } },
-        { "listbox", { "bg", "font" } },
+        { "listbox", { "bg", "color", "font" } },
+        { "combobox", { "bg", "color", "font" } },
+        { "roller", { "bg", "color", "font" } },
+        { "radio", { "bg", "color", "font" } },
+        { "textarea", { "bg", "color", "font" } },
+        { "arc", { "bg" } },
+        { "spinner", { "bg" } },
         { "scrollview", {} },
     };
     auto it = table.constFind(tag);

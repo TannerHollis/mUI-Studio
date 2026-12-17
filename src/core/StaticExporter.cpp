@@ -85,6 +85,18 @@ bool muis_element_get(const char *id, const char *n, int32_t *number, const char
 #if MUI_USE_LISTBOX
     else if (!strcmp(n, "selected") && mui_is_listbox(o)) *number = mui_listbox_selected(o);
 #endif
+#if MUI_USE_COMBOBOX
+    else if (!strcmp(n, "selected") && mui_is_combobox(o)) *number = mui_combobox_selected(o);
+#endif
+#if MUI_USE_ROLLER
+    else if (!strcmp(n, "selected") && mui_is_roller(o)) *number = mui_roller_selected(o);
+#endif
+#if MUI_USE_RADIO
+    else if (!strcmp(n, "checked") && mui_is_radio(o)) *number = mui_radio_selected(o);
+#endif
+#if MUI_USE_ARC
+    else if (!strcmp(n, "value") && mui_is_arc(o)) *number = mui_arc_value(o);
+#endif
     else return false;
     return true;
 }
@@ -135,6 +147,18 @@ bool muis_element_set(const char *id, const char *n, int32_t v, const char *text
 #endif
 #if MUI_USE_LISTBOX
     else if (!strcmp(n, "selected") && mui_is_listbox(o)) mui_listbox_select(o, (int16_t)v);
+#endif
+#if MUI_USE_COMBOBOX
+    else if (!strcmp(n, "selected") && mui_is_combobox(o)) mui_combobox_select(o, (int16_t)v);
+#endif
+#if MUI_USE_ROLLER
+    else if (!strcmp(n, "selected") && mui_is_roller(o)) mui_roller_select(o, (int16_t)v);
+#endif
+#if MUI_USE_RADIO
+    else if (!strcmp(n, "checked") && mui_is_radio(o)) { if (v) mui_radio_select(o); }    /* another one clears it */
+#endif
+#if MUI_USE_ARC
+    else if (!strcmp(n, "value") && mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
 #endif
     else return false;
     return true;
@@ -335,6 +359,9 @@ static void ui_set_value(void *target, int32_t v)
 #endif
 #if MUI_USE_PROGRESS
     if (mui_is_progress(o)) mui_progress_set(o, (int16_t)v);
+#endif
+#if MUI_USE_ARC
+    if (mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
 #endif
 }
 #endif
@@ -744,8 +771,9 @@ private:
                 }
                 m_usedRes.insert(src);
                 L(QStringLiteral("%1 = mui_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
-            } else if (tag == QLatin1String("listbox")) {
-                L(QStringLiteral("%1 = mui_listbox_create(%2);").arg(v, parent));
+            } else if (tag == QLatin1String("listbox") || tag == QLatin1String("combobox") || tag == QLatin1String("roller")) {
+                if (tag == QLatin1String("combobox")) m_usage.tags.insert(QStringLiteral("listbox"));      // the library's list
+                L(QStringLiteral("%1 = mui_%2_create(%3);").arg(v, tag, parent));
                 const QString items = n->attr(QStringLiteral("items"));
                 if (!items.isEmpty()) {
                     QStringList quoted;
@@ -753,8 +781,32 @@ private:
                     const QString rows = QStringLiteral("k_%1_items%2").arg(sc.sid).arg(serial);
                     sc.tables += QStringLiteral("static const char *const %1[] = { %2 };\n").arg(rows, quoted.join(QStringLiteral(", ")));
                     L(QStringLiteral("if (!%1) return false;").arg(v));
-                    L(QStringLiteral("mui_listbox_set_items(%1, %2, %3);").arg(v, rows).arg(quoted.size()));
-                    L(QStringLiteral("mui_listbox_select(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("selected"), -1)));
+                    L(QStringLiteral("mui_%1_set_items(%2, %3, %4);").arg(tag, v, rows).arg(quoted.size()));
+                    L(QStringLiteral("mui_%1_select(%2, %3);").arg(tag, v).arg(attrInt(n, QStringLiteral("selected"), tag == QLatin1String("roller") ? 0 : -1)));
+                }
+            } else if (tag == QLatin1String("radio")) {
+                L(QStringLiteral("%1 = mui_radio_create(%2, %3, %4);").arg(v, parent, cString(n->attr(QStringLiteral("text")))).arg(attrU8(n, QStringLiteral("group"), 0)));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (parseBool(n, QStringLiteral("checked"), false)) L(QStringLiteral("mui_radio_select(%1);").arg(v));
+            } else if (tag == QLatin1String("textarea")) {
+                // The library's line breaking never ends without a font.
+                if (std::none_of(m_p.resources.begin(), m_p.resources.end(), [](const Resource &r) { return r.kind == Resource::Kind::Font; })) { m_r.errors << QObject::tr("%1: A text area needs a font. Add a font resource to the project.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mui_textarea_create(%2, %3);").arg(v, parent).arg(attrRange(n, QStringLiteral("capacity"), 128, 1, 4095)));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                if (n->has(QStringLiteral("text"))) L(QStringLiteral("mui_textarea_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
+            } else if (tag == QLatin1String("arc")) {
+                const int mn = attrInt(n, QStringLiteral("min"), 0), mx = attrInt(n, QStringLiteral("max"), 100);
+                if (mx <= mn) { m_r.errors << QObject::tr("%1: An arc's max must be greater than its min.").arg(s.name); return; }
+                L(QStringLiteral("%1 = mui_arc_create(%2, %3, %4);").arg(v, parent).arg(mn).arg(mx));
+                L(QStringLiteral("if (!%1) return false;").arg(v));
+                L(QStringLiteral("mui_arc_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), mn)));
+                if (n->has(QStringLiteral("width"))) L(QStringLiteral("mui_arc_set_width(%1, %2);").arg(v).arg(attrU8(n, QStringLiteral("width"), 0)));
+                if (parseBool(n, QStringLiteral("readonly"), false)) L(QStringLiteral("mui_arc_set_readonly(%1, true);").arg(v));
+            } else if (tag == QLatin1String("spinner")) {
+                L(QStringLiteral("%1 = mui_spinner_create(%2);").arg(v, parent));
+                if (n->has(QStringLiteral("period"))) {
+                    L(QStringLiteral("if (!%1) return false;").arg(v));
+                    L(QStringLiteral("mui_spinner_set_period(%1, %2);").arg(v).arg(attrRange(n, QStringLiteral("period"), 1000, 1, 65535)));
                 }
             } else if (tag == QLatin1String("scrollview")) {
                 L(QStringLiteral("%1 = mui_scrollview_create(%2);").arg(v, parent));
@@ -1022,7 +1074,7 @@ private:
             static const QSet<QString> known = { "id", "x", "y", "w", "h", "hidden", "disabled", "opacity", "font", "bg", "color", "radius",
                 "border", "border-color", "shadow", "onclick", "onchange", "onsubmit", "text", "align", "wrap", "checked", "on", "min",
                 "max", "value", "capacity", "src", "selected", "title", "message", "buttons", "open", "onchoice", "goto", "back",
-                "items", "gap", "padding", "justify", "autosize", "rows", "cols", "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
+                "items", "group", "width", "readonly", "period", "gap", "padding", "justify", "autosize", "rows", "cols", "grow", "margin", "self", "row", "col", "row-span", "col-span", "cell" };
             for (const Attr &a : n->attrs)
                 if (!known.contains(a.name)) m_r.warnings << QObject::tr("%1: <%2> has an attribute “%3” that the exported code ignores.").arg(s.name, tag, a.name);
 
@@ -1192,8 +1244,9 @@ private:
 
     QString configH() const
     {
-        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard", "grid", "flex", "listbox", "scrollview" };
-        static const QStringList unused = { "RADIO", "COMBOBOX", "SCROLLBAR", "TOOLTIP", "TEXTAREA", "ARC", "SPINNER", "ROLLER", "CHART" };
+        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard", "grid", "flex", "listbox", "scrollview",
+                                             "radio", "combobox", "textarea", "arc", "spinner", "roller" };
+        static const QStringList unused = { "SCROLLBAR", "TOOLTIP", "CHART" };
         QString c;
         c += QStringLiteral("/* Generated by mUI Studio from the project's settings and from what its screens use.\n"
                             " * Studio writes this file again on every export, so change the project and not this file. */\n"

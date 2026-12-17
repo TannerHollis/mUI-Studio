@@ -98,7 +98,8 @@ QList<Span> highlightTypedLine(const QString &s, const QSet<QString> &ids, bool 
                                          "event", "if", "else", "while", "for", "do", "switch", "case", "default", "break",
                                          "continue", "return", "bind", "true", "false", "NULL", "label", "button", "checkbox",
                                          "toggle", "slider", "progress", "textfield", "panel", "image", "tabview", "dialog",
-                                         "listbox", "scrollview" };
+                                         "listbox", "scrollview",
+                                         "combobox", "roller", "radio", "textarea", "arc", "spinner" };
     static const QSet<QString> calls{ "print", "len", "parse_int", "strlen", "strcmp", "strcpy", "strcat", "format", "after", "every",
                                       "cancel", "navigate", "back", "find", "event_source", "event_stop" };
     static const QSet<QString> methods{ "remove", "clear", "append", "add", "animate" };

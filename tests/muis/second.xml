@@ -13,8 +13,22 @@
   <scrollview id="view" x="10" y="170" w="150" h="50">
     <button id="inner" x="5" y="5" w="80" h="30" text="Inner" onclick="inside"/>
   </scrollview>
+  <combobox id="pickone" x="200" y="100" w="90" items="A|B" selected="0"/>
+  <roller id="wheel" x="200" y="130" w="60" items="A|B|C"/>
+  <radio id="r1" x="200" y="170" text="x" checked="true"/>
+  <radio id="r2" x="200" y="190" text="y"/>
+  <arc id="dial" x="270" y="170" w="40" h="40" min="0" max="10" value="3" width="4" readonly="true"/>
+  <spinner id="busy" x="280" y="10" w="20" h="20" period="500"/>
+  <button id="all" x="100" y="80" w="80" h="18" text="All" onclick="all"/>
   <script type="muis"><![CDATA[
 int visits;
+void all() {
+    pickone->selected = 1;
+    wheel->selected = 2;
+    r2->checked = true;
+    dial->value = 7;
+    report(1000 * pickone->selected + 100 * wheel->selected + 10 * r2->checked + dial->value + 10000 * r1->checked);
+}
 void pick() { rows->selected = 3; report(300 + rows->selected); }
 void chose() { report(200 + rows->selected); }
 void inside() { report(400); }

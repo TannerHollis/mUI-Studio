@@ -248,12 +248,15 @@ bool typedCodeAt(const QString &text, int position, QString *function)
 QStringList membersOf(const QString &tag)
 {
     static const QStringList known = { "label", "button", "checkbox", "toggle", "slider", "progress", "textfield", "panel",
-                                       "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard", "listbox", "scrollview" };
+                                       "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard", "listbox", "scrollview",
+                                       "combobox", "roller", "radio", "textarea", "arc", "spinner" };
     const bool any = !known.contains(tag);
     QStringList out{ "x", "y", "w", "h", "hidden", "enabled", "opacity" };
-    if (any || tag == QLatin1String("checkbox") || tag == QLatin1String("toggle")) out << "checked";
-    if (any || tag == QLatin1String("slider") || tag == QLatin1String("progress")) out << "value";
-    if (any || tag == QLatin1String("tabview") || tag == QLatin1String("listbox")) out << "selected";
+    if (any || tag == QLatin1String("checkbox") || tag == QLatin1String("toggle") || tag == QLatin1String("radio")) out << "checked";
+    if (any || tag == QLatin1String("slider") || tag == QLatin1String("progress") || tag == QLatin1String("arc")) out << "value";
+    if (any || tag == QLatin1String("tabview") || tag == QLatin1String("listbox") || tag == QLatin1String("combobox") ||
+        tag == QLatin1String("roller"))
+        out << "selected";
     if (any || tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield")) out << "text";
     return out;
 }

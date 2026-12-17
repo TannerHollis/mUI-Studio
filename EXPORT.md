@@ -341,6 +341,20 @@ The C export needs nothing from you. With a bundle, your firmware registers the
 tags, so add `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to your list for
 `mui_rt_register()`, and compile `rt/src/mui_rt_widgets.c`.
 
+## More widgets
+
+- **`combobox` and `roller`.** They take `items` and `selected` as a list box
+  does. A combo box starts with none selected, and a roller with the first.
+- **`radio`.** Buttons in the same container with the same `group` number
+  exclude each other. A script can set `checked`, but can't clear it.
+- **`textarea`.** It has no script member and no `onsubmit`. The project needs
+  a font resource.
+- **`arc`.** A dial with `min`, `max`, and `value`.
+- **`spinner`.** `period` is the time of one turn in milliseconds.
+
+With a bundle, register `mui_rt_tag_` and the tag's name for each one that you
+use, as for a list box.
+
 ## Tab views, dialogs, and the keyboard
 
 Three more elements export as C, and `config.h` turns on their widgets only when

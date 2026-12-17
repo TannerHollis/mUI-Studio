@@ -37,6 +37,12 @@
     <file>icons/tab.svg</file>
     <file>icons/textfield.svg</file>
     <file>icons/listbox.svg</file>
+    <file>icons/combobox.svg</file>
+    <file>icons/roller.svg</file>
+    <file>icons/radio.svg</file>
+    <file>icons/textarea.svg</file>
+    <file>icons/arc.svg</file>
+    <file>icons/spinner.svg</file>
     <file>icons/scrollview.svg</file>
     <file>icons/toggle.svg</file>
     <file>icons/undo.svg</file>

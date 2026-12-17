@@ -1361,7 +1361,8 @@ private slots:
         s.setSelection({ byId("l"), byId("a") });             // the label first: its Wrapping is not one that the button has
         l = labels();
         QVERIFY(l.contains("Left  (mixed)") || l.contains("Left"));
-        QVERIFY(!l.contains("Wrapping") && !l.contains("On click"));  // a label has no click
+        QVERIFY(!l.contains("Wrapping"));
+        QVERIFY(l.contains("On click") || l.contains("On click  (mixed)"));   // every element gets a click
         QVERIFY(l.contains("Opacity"));
     }
 
@@ -2672,10 +2673,10 @@ private slots:
         QVERIFY(l.contains("Text color") && l.contains("Font"));              // a label draws its color and its font
         QVERIFY(!l.contains("Background") && !l.contains("Corner radius") && !l.contains("Border width"));
         QVERIFY(!l.contains("On change"));                                     // a label sends no event
-        QVERIFY(!l.contains("Go to screen") && !l.contains("Go back"));          // and so a click that shows a screen does nothing on it
+        QVERIFY(l.contains("Go to screen") && l.contains("Go back") && l.contains("On click"));      // but it does get a click
         QStringList also = l.filter("Also set in the file");
         QCOMPARE(also.size(), 1);
-        QVERIFY(also[0].contains("bg") && also[0].contains("radius") && also[0].contains("goto") && !also[0].contains("color,"));
+        QVERIFY(also[0].contains("bg") && also[0].contains("radius") && !also[0].contains("goto") && !also[0].contains("color,"));
         QCOMPARE(byId("l")->attr("bg"), QString("#112233"));                   // nothing was taken out of the file
         QCOMPARE(byId("l")->attr("radius"), QString("4"));
         m_win->m_session.select(byId("b"));

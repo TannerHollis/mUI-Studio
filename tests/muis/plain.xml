@@ -1,3 +1,6 @@
 <mui>
   <button id="only" x="10" y="10" w="80" h="30" text="Only" onclick="shared"/>
+  <panel id="card" x="10" y="60" w="200" h="80" onclick="shared">
+    <label id="hint" x="8" y="8">Tap</label>
+  </panel>
 </mui>

@@ -681,8 +681,8 @@ private slots:
         // What is left out is what isn't drawn, and an unknown tag is left alone.
         QVERIFY(Schema::notUsedBy("label").contains("bg") && !Schema::notUsedBy("label").contains("color"));
         QVERIFY(Schema::notUsedBy("button").contains("onchange") && !Schema::notUsedBy("button").contains("onclick"));
-        QVERIFY(Schema::notUsedBy("textfield").contains("onclick") && !Schema::notUsedBy("textfield").contains("onsubmit"));
-        QVERIFY(Schema::notUsedBy("label").contains("goto") && Schema::notUsedBy("label").contains("back"));       // only a tag that sends click
+        QVERIFY(!Schema::notUsedBy("textfield").contains("onclick") && !Schema::notUsedBy("textfield").contains("onsubmit"));
+        QVERIFY(!Schema::notUsedBy("label").contains("onclick") && !Schema::notUsedBy("panel").contains("goto"));     // every tag gets a click
         QVERIFY(!Schema::notUsedBy("button").contains("goto") && !Schema::notUsedBy("dialog").contains("back"));
         QVERIFY(Schema::notUsedBy("nonsense").isEmpty());
     }

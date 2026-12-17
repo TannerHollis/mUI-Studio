@@ -315,8 +315,9 @@ QStringList notUsedBy(const QString &tag)
     const QStringList drawn = drawnStyle(tag);
     for (const QString &s : style)
         if (!drawn.contains(s)) out << s;
-    // A handler for an event that the tag never sends would never run.
-    static const QList<std::pair<QString, QString>> handlers = { { "onclick", "click" }, { "onchange", "change" }, { "onsubmit", "submit" } };
+    // A handler for an event that the tag never sends would never run. Every tag gets a click: a tap on it, or one that
+    // comes up from inside it (MUI_CFG_CLICK_UP). So onclick, goto, and back are always used.
+    static const QList<std::pair<QString, QString>> handlers = { { "onchange", "change" }, { "onsubmit", "submit" } };
     for (const auto &h : handlers) {
         bool sends = false;
         for (size_t i = 0, n = mui_rt_schema_count(); i < n && !sends; ++i) {
@@ -324,8 +325,6 @@ QStringList notUsedBy(const QString &tag)
             sends = r->kind == MUI_RT_SCHEMA_SENDS && tag == QLatin1String(r->tag) && h.second == QLatin1String(r->name);
         }
         if (!sends) out << h.first;
-        // goto and back are the click handler of the element (mui_rt.c binds them where onclick goes), so they need a tag that sends click.
-        if (!sends && h.second == QLatin1String("click")) out << QStringLiteral("goto") << QStringLiteral("back");
     }
     return out;
 }

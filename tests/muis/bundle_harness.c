@@ -68,8 +68,9 @@ int main(void)
     d.flush = flush;
     CHECK(mui_init(&d));
     static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_slider,
-                                                &mui_rt_tag_progress };
-    mui_rt_register(tags, 5);
+                                                &mui_rt_tag_progress,
+                                                &mui_rt_tag_panel };
+    mui_rt_register(tags, 6);
 
     static uint32_t memory[512];
     mui_rt_sc_config_t config;
@@ -100,6 +101,11 @@ int main(void)
     click(element("only"));
     CHECK(g_count == 3 && g_reports[2] == 41);
     CHECK(g_saves >= 1 && g_stored == 41);
+
+    /* A tap on a label reaches the handler of the panel around it. */
+    click(element("hint"));
+    CHECK(g_count == 4 && g_reports[3] == 42);
+    g_count = 3;                                  /* the steps below count from here */
 
     CHECK(mui_rt_navigate(MUI_SCREEN_MAIN));
     turn();

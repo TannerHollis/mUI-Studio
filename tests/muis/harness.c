@@ -77,6 +77,11 @@ int main(void)
     CHECK(g_count == 3 && g_reports[2] == 41);    /* loaded as 40 */
     CHECK(g_stored == 41);
 
+    /* A tap on a label reaches the handler of the panel around it. */
+    click(ui_plain_hint);
+    CHECK(g_count == 4 && g_reports[3] == 42);
+    g_count = 3;                                  /* the steps below count from here */
+
     /* Another screen with a script of its own, and an element of the same id. */
     CHECK(ui_show("main"));
     click(ui_main_next);

@@ -3485,7 +3485,7 @@ private slots:
                     for (int x = 0; x < s; ++x) solid += qAlpha(img.pixel(x, y)) == 255;
                 QVERIFY2(solid > s * s / 3 && solid < s * s * 3 / 4, qPrintable(QString("size %1: %2 pixels").arg(s).arg(solid)));
                 for (int x = 0; x < s; ++x) {
-                    const QRgb c = img.pixel(x, s == 16 ? 7 : 11);
+                    const QRgb c = img.pixel(x, s == 16 ? 7 : s == 20 ? 9 : s == 24 ? 11 : 14);
                     QVERIFY(qAlpha(c) == 0 || qRed(c) > qBlue(c));      // at most the magenta side of the "m"
                 }
             }

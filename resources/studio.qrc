@@ -51,6 +51,7 @@
     <file>icons/undo.svg</file>
     <file>icon/mui-studio.svg</file>
     <file>icon/mui-studio-small.svg</file>
+    <file>icon/mui-studio-small-20.svg</file>
     <file>icon/mui-studio-small-24.svg</file>
   </qresource>
 </RCC>

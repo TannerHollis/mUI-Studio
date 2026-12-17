@@ -49,11 +49,11 @@ QByteArray ico(const QString &full, const QString &simple)
 }
 
 // Each size as the screen shows it, and again enlarged four times without smoothing, on a light ground and a dark one.
-// The two largest sizes are shown at 128 pixels.
+// The two largest sizes are shown at 128 pixels. The last column is 32 pixels with the tile, to compare with the mark alone.
 void sheet(const QString &full, const QString &simple, const QString &path)
 {
     const int pad = 14, zoom = 4;
-    int width = pad;
+    int width = pad + 32 * zoom + pad;
     for (int s : AppIcon::sizes()) width += qMax(qMin(s, 128), s <= 64 ? s * zoom : 0) + pad;
     const int row = 64 * zoom + 128 + 3 * pad;
     QImage out(width, row * 2, QImage::Format_ARGB32);
@@ -74,6 +74,10 @@ void sheet(const QString &full, const QString &simple, const QString &path)
             p.drawText(x, r * row + row - 4, QString::number(s));
             x += cell + pad;
         }
+        const QImage tiled = AppIcon::render(full, full, 32);
+        p.drawImage(QRect(x, r * row + pad, 32, 32), tiled);
+        p.drawImage(QRect(x, r * row + 128 + 2 * pad, 32 * zoom, 32 * zoom), tiled.scaled(32 * zoom, 32 * zoom, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+        p.drawText(x, r * row + row - 4, QStringLiteral("32 tile"));
     }
     p.end();
     out.save(path);

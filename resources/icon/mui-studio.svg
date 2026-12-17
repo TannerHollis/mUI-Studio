@@ -1,8 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
   <title>mUI Studio</title>
-  <!-- The tile and the word fill the canvas, as Windows icons do. "mUI" in three rings: magenta, cream and blue, on a cream tile. -->
+  <!-- "m" over "UI", a blue face with a magenta side, on a cream tile. The small sizes have the same mark without the
+       tile, drawn pixel by pixel. The side is copies of the face, each a little further down and to the right. -->
   <rect width="64" height="64" rx="14" fill="#fdf6e3"/>
-  <path d="M8 52V24.5M8 33C8 22 17.5 22 17.5 33V52M17.5 33C17.5 22 27 22 27 33V52M35 12V40C35 57 47 57 47 40V12M56 12V52" fill="none" stroke="#d33682" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M8 52V24.5M8 33C8 22 17.5 22 17.5 33V52M17.5 33C17.5 22 27 22 27 33V52M35 12V40C35 57 47 57 47 40V12M56 12V52" fill="none" stroke="#fdf6e3" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M8 52V24.5M8 33C8 22 17.5 22 17.5 33V52M17.5 33C17.5 22 27 22 27 33V52M35 12V40C35 57 47 57 47 40V12M56 12V52" fill="none" stroke="#268bd2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(10.4 9) scale(2.875)">
+    <g fill="#d33682">
+      <path transform="translate(1.000 1.000)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.875 0.875)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.750 0.750)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.625 0.625)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.500 0.500)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.375 0.375)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.250 0.250)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+      <path transform="translate(0.125 0.125)" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+    </g>
+    <path fill="#268bd2" d="M0 6V1.7Q0 0 1.7 0H5.2Q6.4 0 7 .9Q7.6 0 8.8 0H12.1Q14 0 14 1.9V6H12V2H8V6H6V2H2V6ZM0 8H2V13H6V8H8V13.2Q8 15 6.2 15H1.8Q0 15 0 13.2ZM11 8H14V15H11Z"/>
+  </g>
 </svg>

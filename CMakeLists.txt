@@ -298,32 +298,79 @@ set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VA
 # ------------------------------------------- the typed scripts, exported as C
 
 # Exports tests/mgs, whose scripts are in the typed language, compiles the C, and clicks through it.
-set(MGS_DIR ${CMAKE_CURRENT_BINARY_DIR}/mgs_export)
-file(MAKE_DIRECTORY ${MGS_DIR})
+# One build for each color format, from the same fixture.
+function(studio_mgs_export_test tag format)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/mgs_export${tag})
+    file(MAKE_DIRECTORY ${dir})
+    foreach(f main.xml plain.xml second.xml global.mgs board.mgs)
+        configure_file(tests/mgs/${f} ${dir}/${f} COPYONLY)
+    endforeach()
+    file(READ tests/mgs/fixture.mguiproj project)
+    string(REPLACE "argb8888" "${format}" project "${project}")
+    file(WRITE ${dir}/fixture.mguiproj "${project}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tests/mgs/fixture.mguiproj)
+    set(c ${dir}/build/c)
+    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/mgs_scripts.c)
+    add_custom_command(OUTPUT ${files}
+        BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/mgs_scripts.h
+        COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.mguiproj
+        DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml
+                tests/mgs/global.mgs tests/mgs/board.mgs tests/mgs/fixture.mguiproj
+        VERBATIM)
+    add_custom_target(mgs_export_c${tag} DEPENDS ${files})
+    add_library(mgs_export_mgui${tag} STATIC ${MGUI_CORE})
+    target_include_directories(mgs_export_mgui${tag} PUBLIC ${ROOT}/include ${c})
+    target_compile_definitions(mgs_export_mgui${tag} PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+    add_dependencies(mgs_export_mgui${tag} mgs_export_c${tag})
+    add_executable(mgs_export_test${tag} tests/mgs/harness.c ${files})
+    target_link_libraries(mgs_export_test${tag} PRIVATE mgs_export_mgui${tag})
+    if(MSVC)
+        target_compile_definitions(mgs_export_test${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(mgs_export_mgui${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(mgs_export_mgui${tag} PRIVATE /W3)
+    endif()
+    add_test(NAME export_typed_scripts${tag} COMMAND mgs_export_test${tag})
+endfunction()
+
+studio_mgs_export_test("" argb8888)
+studio_mgs_export_test(_rgb565 rgb565)
+
+# ------------------------------------- the typed scripts, run from a bundle
+
+# The bundle of the same fixture, linked into a firmware as Studio writes it: the C arrays and board_api.c. The
+# second build sets MG_RT_XML=0, which compiles the parser out of the runtime.
+set(MGS_BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/mgs_bundle)
+file(MAKE_DIRECTORY ${MGS_BUNDLE_DIR})
 foreach(f fixture.mguiproj main.xml plain.xml second.xml global.mgs board.mgs)
-    configure_file(tests/mgs/${f} ${MGS_DIR}/${f} COPYONLY)
+    configure_file(tests/mgs/${f} ${MGS_BUNDLE_DIR}/${f} COPYONLY)
 endforeach()
-set(MGS_C ${MGS_DIR}/build/c)
-set(MGS_FILES ${MGS_C}/ui.c ${MGS_C}/ui_assets.c ${MGS_C}/mgs_scripts.c)
-add_custom_command(OUTPUT ${MGS_FILES}
-    BYPRODUCTS ${MGS_C}/config.h ${MGS_C}/ui.h ${MGS_C}/ui_hooks.h ${MGS_C}/ui_port.h ${MGS_C}/mgs_scripts.h
-    COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${MGS_DIR}/fixture.mguiproj
-    DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml tests/mgs/global.mgs
-            tests/mgs/board.mgs tests/mgs/fixture.mguiproj
+set(MGS_BUNDLE ${MGS_BUNDLE_DIR}/build/bundle)
+set(MGS_BUNDLE_FILES ${MGS_BUNDLE}/c/mgui_bundle.c ${MGS_BUNDLE}/board_api.c)
+add_custom_command(OUTPUT ${MGS_BUNDLE_FILES}
+    BYPRODUCTS ${MGS_BUNDLE}/c/mgui_bundle.h ${MGS_BUNDLE}/board_api.h
+    COMMAND ${STUDIO_RUN} "MGUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> --bundle
+            ${MGS_BUNDLE_DIR}/fixture.mguiproj
+    DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml
+            tests/mgs/global.mgs tests/mgs/board.mgs tests/mgs/fixture.mguiproj
     VERBATIM)
-add_custom_target(mgs_export_c DEPENDS ${MGS_FILES})
-add_library(mgs_export_mgui STATIC ${MGUI_CORE})
-target_include_directories(mgs_export_mgui PUBLIC ${ROOT}/include ${MGS_C})
-target_compile_definitions(mgs_export_mgui PUBLIC "MG_CONFIG_FILE=\"config.h\"")
-add_dependencies(mgs_export_mgui mgs_export_c)
-add_executable(mgs_export_test tests/mgs/harness.c ${MGS_FILES})
-target_link_libraries(mgs_export_test PRIVATE mgs_export_mgui)
-if(MSVC)
-    target_compile_definitions(mgs_export_test PRIVATE _CRT_SECURE_NO_WARNINGS)
-    target_compile_definitions(mgs_export_mgui PRIVATE _CRT_SECURE_NO_WARNINGS)
-    target_compile_options(mgs_export_mgui PRIVATE /W3)
-endif()
-add_test(NAME export_typed_scripts COMMAND mgs_export_test)
+add_custom_target(mgs_bundle_files DEPENDS ${MGS_BUNDLE_FILES})
+file(GLOB MGUI_FIRMWARE_RT ${ROOT}/rt/src/*.c)
+list(APPEND MGUI_FIRMWARE_RT ${ROOT}/rt/sc/mg_rt_sc.c ${ROOT}/rt/sc/mg_sc_vm.c)
+foreach(xml 1 0)
+    set(sources ${MGUI_CORE} ${MGUI_FIRMWARE_RT})
+    add_library(firmware_mgui_xml${xml} STATIC ${sources})
+    target_include_directories(firmware_mgui_xml${xml} PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/sc)
+    target_compile_definitions(firmware_mgui_xml${xml} PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888 MG_RT_XML=${xml})
+    add_executable(bundle_run_xml${xml} tests/mgs/bundle_harness.c ${MGS_BUNDLE_FILES})
+    add_dependencies(bundle_run_xml${xml} mgs_bundle_files)
+    target_include_directories(bundle_run_xml${xml} PRIVATE ${MGS_BUNDLE} ${MGS_BUNDLE}/c)
+    target_link_libraries(bundle_run_xml${xml} PRIVATE firmware_mgui_xml${xml})
+    if(MSVC)
+        target_compile_definitions(firmware_mgui_xml${xml} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(firmware_mgui_xml${xml} PRIVATE /W3)
+    endif()
+    add_test(NAME bundle_run_xml${xml} COMMAND bundle_run_xml${xml})
+endforeach()
 
 # ------------------------------------------- the screen bundle, built and read back
 

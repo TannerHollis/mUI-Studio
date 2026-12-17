@@ -9,11 +9,22 @@
 #include "mgs_scripts.h"
 
 static int g_reports[16], g_count, g_hook;
+static int32_t g_stored = 40;          /* the persist variable, as the storage holds it */
 
 void board_report(int32_t value) { if (g_count < 16) g_reports[g_count++] = value; }
 void mgs_print(const char *text) { (void)text; }
-bool mgs_load(uint32_t key, void *data, uint32_t size) { (void)key; (void)data; (void)size; return false; }
-void mgs_save(uint32_t key, const void *data, uint32_t size) { (void)key; (void)data; (void)size; }
+bool mgs_load(uint32_t key, void *data, uint32_t size)
+{
+    (void)key;
+    if (size != sizeof g_stored) return false;
+    memcpy(data, &g_stored, size);
+    return true;
+}
+void mgs_save(uint32_t key, const void *data, uint32_t size)
+{
+    (void)key;
+    if (size == sizeof g_stored) memcpy(&g_stored, data, size);
+}
 void ui_on_in_firmware(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; g_hook++; }
 void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -63,7 +74,8 @@ int main(void)
     /* A screen with no script runs the root's handlers. */
     CHECK(ui_show("plain"));
     click(ui_plain_only);
-    CHECK(g_count == 3 && g_reports[2] == 7);
+    CHECK(g_count == 3 && g_reports[2] == 41);    /* loaded as 40 */
+    CHECK(g_stored == 41);
 
     /* Another screen with a script of its own, and an element of the same id. */
     CHECK(ui_show("main"));

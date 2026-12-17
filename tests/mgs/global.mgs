@@ -1,3 +1,4 @@
 int presses;
 int total() { return 100; }
-void shared() { report(7); }
+persist int boots;
+void shared() { boots++; report(boots); }

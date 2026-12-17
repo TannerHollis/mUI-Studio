@@ -318,7 +318,7 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
                                              "switch", "case", "default", "struct", "bind", "NULL" };
         for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
         add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
-        for (const char *f : { "after", "every", "cancel", "navigate", "find", "format" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
+        for (const char *f : { "after", "every", "cancel", "navigate", "find", "format", "parse_int" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
         add(QStringLiteral("back"), QString(), ItemKind::Function, true);
     }
     const auto order = [&](const Item &i) { return (i.label.startsWith(ctx.prefix) ? 0 : 10) + (i.kind == ItemKind::Keyword ? 1 : 0); };
@@ -577,7 +577,8 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "cancel", "int timer", "bool", false },      { "navigate", "\"screen\"", "bool", false },
         { "back", "", "bool", false },                 { "find", "\"id\"", "element", false },
         { "print", "value", "", false },               { "format", "char dst[], \"format\", values...", "", false },
-        { "len", "array", "int", false },              { "strlen", "const char s[]", "int", false },
+        { "len", "array", "int", false },              { "parse_int", "const char s[]", "int", false },
+        { "strlen", "const char s[]", "int", false },
         { "strcmp", "const char a[], const char b[]", "int", false },
         { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
         { "remove", "", "", true },                    { "clear", "", "", true },

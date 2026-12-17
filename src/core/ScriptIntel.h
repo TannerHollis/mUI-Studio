@@ -85,6 +85,10 @@ struct Call {
 // Finds the call that `position` is inside. `valid` is false if it is in none, or in a call that the language doesn't have.
 Call callAt(const QString &text, int position);
 
+// The same for the typed script language. It knows the language's own functions and element methods, and the
+// functions and board functions that `scope.names` lists.
+Call callAtTyped(const QString &text, int position, const Scope &scope);
+
 // "set(element, member, value)", with optional parameters in brackets.
 QString signatureText(const Call &call);
 

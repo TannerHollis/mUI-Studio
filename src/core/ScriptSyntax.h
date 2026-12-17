@@ -34,6 +34,10 @@ struct Span {
 // `ids` is the set of element ids on the screen.
 QList<Span> highlightLine(const QString &line, const QSet<QString> &ids);
 
+// The same for the typed script language. `inComment` says whether the line starts inside a block comment, and
+// becomes whether the next line does. The words of that language are the compiler's (`rt/sc`).
+QList<Span> highlightTypedLine(const QString &line, const QSet<QString> &ids, bool &inComment);
+
 // True if the language has a keyword with this name.
 bool isKeyword(const QString &word);
 // True if the language has a function with this name, such as `find`.

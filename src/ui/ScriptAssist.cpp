@@ -188,9 +188,9 @@ bool ScriptAssist::handleKey(QKeyEvent *e)
 // The signature of the call that the cursor is in, with the current argument in bold.
 void ScriptAssist::updateHint()
 {
-    if (m_typed) { m_hint->hide(); return; }
     const QTextCursor c = m_edit->textCursor();
-    const ScriptIntel::Call call = ScriptIntel::callAt(m_edit->toPlainText(), c.position());
+    const ScriptIntel::Call call = m_typed ? ScriptIntel::callAtTyped(m_edit->toPlainText(), c.position(), m_scope)
+                                           : ScriptIntel::callAt(m_edit->toPlainText(), c.position());
     if (!call.valid) {
         m_hint->hide();
         return;

@@ -385,8 +385,8 @@ to the project file, and then save the project so that it remembers them.
 
 **Build Bundle** and **Export C Code** use these files, with the screen scripts
 of type `mgs`. The editor checks them as you type, and completes the names that
-they declare, the elements of your screen, and their members. It doesn't color
-this language or show signatures yet.
+they declare, the elements of your screen, and their members. It colors the
+language, and shows the parameters of the call that the cursor is in.
 
 ## Organize the scripts of a project
 

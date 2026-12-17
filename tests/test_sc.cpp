@@ -3,6 +3,8 @@
 #include <QtTest>
 
 #include "core/ScriptCheck.h"
+#include "core/ScriptIntel.h"
+#include "core/ScriptSyntax.h"
 #include "mg_sc.h"
 
 using ScriptCheck::checkTyped;
@@ -10,6 +12,39 @@ using ScriptCheck::checkTyped;
 class TestSc : public QObject {
     Q_OBJECT
 private slots:
+    void theTypedEditorColorsAndHintsCalls()
+    {
+        using ScriptSyntax::Kind;
+        bool comment = false;
+        const QSet<QString> ids{ "bar" };
+        QList<ScriptSyntax::Span> s = ScriptSyntax::highlightTypedLine("int x = after(10, f); bar->animate(\"value\", 1, 2); // done", ids, comment);
+        QVERIFY(!comment);
+        QVERIFY(s.contains({ 0, 3, Kind::Keyword }));
+        QVERIFY(s.contains({ 8, 5, Kind::Builtin }));
+        QVERIFY(s.contains({ 22, 3, Kind::Element }));
+        QVERIFY(s.contains({ 27, 7, Kind::Builtin }));
+        QCOMPARE(s.last().kind, Kind::Comment);
+        ScriptSyntax::highlightTypedLine("/* a", ids, comment);
+        QVERIFY(comment);
+        s = ScriptSyntax::highlightTypedLine("if */ if", ids, comment);
+        QVERIFY(!comment);
+        QCOMPARE(s.size(), 2);
+        QCOMPARE(s.first().kind, Kind::Comment);
+
+        ScriptIntel::Scope scope;
+        scope.names.append({ "mean", "float mean(const int v[], int n)", QString(), true });
+        auto hint = [&](const QString &text) {
+            const ScriptIntel::Call c = ScriptIntel::callAtTyped(text, int(text.size()), scope);
+            return c.valid ? QString("%1 @%2").arg(ScriptIntel::signatureText(c)).arg(c.argument) : QString();
+        };
+        QCOMPARE(hint("void f() { mean(a, "), QString("mean(const int v[], int n) → float @1"));
+        QCOMPARE(hint("void f() { after("), QString("after(int ms, f) → int @0"));
+        QCOMPARE(hint("void f() { bar->animate(\"val"), QString("bar.animate(\"member\", int to, int ms) → bool @0"));
+        QCOMPARE(hint("void f() { mean(a[1], g(2), "), QString("mean(const int v[], int n) → float @2"));
+        QCOMPARE(hint("void f() { // mean("), QString());
+        QCOMPARE(hint("void f() { if ("), QString());
+    }
+
     void aRightScriptHasNoProblems()
     {
         QVERIFY(checkTyped({}).isEmpty());

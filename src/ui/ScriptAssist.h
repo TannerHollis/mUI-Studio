@@ -17,7 +17,7 @@ public:
     explicit ScriptAssist(ScriptEdit *editor);
 
     void setScope(const ScriptIntel::Scope &scope) { m_scope = scope; }
-    // For a script of the typed language. It completes from the names of the scope, and shows no signature hint.
+    // For a script of the typed language. It completes and hints from the typed language and the names of the scope.
     void setTyped(bool typed) { if (typed != m_typed) { m_typed = typed; hideAll(); } }
     const ScriptIntel::Scope &scope() const { return m_scope; }
 

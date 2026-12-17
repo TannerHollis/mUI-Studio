@@ -297,6 +297,11 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
     if (ctx.kind == Context::Member) {
         if (scope.elements.contains(ctx.base))
             for (const QString &m : membersOf(scope.elements.value(ctx.base))) add(m, QString(), ItemKind::Member);
+        if (scope.elements.contains(ctx.base)) {
+            add(QStringLiteral("remove"), QString(), ItemKind::Method, true);
+            add(QStringLiteral("clear"), QString(), ItemKind::Method, true);
+            for (const char *m : { "append", "add", "animate" }) add(QLatin1String(m), QString(), ItemKind::Method, true, true);
+        }
     } else {
         QString function;
         typedCodeAt(text, position, &function);
@@ -309,9 +314,12 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
         }
         for (auto it = scope.elements.cbegin(); it != scope.elements.cend(); ++it) add(it.key(), it.value(), ItemKind::Element);
         static const char *const words[] = { "int", "float", "bool", "char", "void", "const", "static", "persist", "if", "else", "while",
-                                             "for", "do", "break", "continue", "return", "true", "false" };
+                                             "for", "do", "break", "continue", "return", "true", "false",
+                                             "switch", "case", "default", "struct", "bind", "NULL" };
         for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
         add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
+        for (const char *f : { "after", "every", "cancel", "navigate", "find", "format" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
+        add(QStringLiteral("back"), QString(), ItemKind::Function, true);
     }
     const auto order = [&](const Item &i) { return (i.label.startsWith(ctx.prefix) ? 0 : 10) + (i.kind == ItemKind::Keyword ? 1 : 0); };
     std::stable_sort(out.begin(), out.end(), [&](const Item &a, const Item &b) {
@@ -516,6 +524,101 @@ Call callAt(const QString &text, int position)
             call.valid = true;
         }
     }
+    return call;
+}
+
+Call callAtTyped(const QString &text, int position, const Scope &scope)
+{
+    Call call;
+    position = qBound(0, position, int(text.size()));
+    QString function;
+    if (!typedCodeAt(text, position, &function)) {
+        // Inside a string, the call around it still counts, so find where the string starts.
+        int q = position - 1;
+        while (q >= 0 && text[q] != QLatin1Char('\n') && !(typedCodeAt(text, q, nullptr) && (text[q] == QLatin1Char('"') || text[q] == QLatin1Char('\'')))) --q;
+        if (q < 0 || text[q] == QLatin1Char('\n')) return call;
+    }
+    // The brackets that are open at the cursor, and the commas at the level of each.
+    struct Open { QChar bracket; int at = 0, commas = 0; };
+    QList<Open> open;
+    for (int i = 0; i < position; ++i) {
+        const QChar c = text[i], next = i + 1 < position ? text[i + 1] : QChar();
+        if (c == QLatin1Char('/') && next == QLatin1Char('/')) {
+            while (i < position && text[i] != QLatin1Char('\n')) ++i;
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('*')) {
+            const int end = int(text.indexOf(QLatin1String("*/"), i + 2));
+            i = end < 0 ? position : end + 1;
+        } else if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
+            for (++i; i < position && text[i] != c && text[i] != QLatin1Char('\n'); ++i)
+                if (text[i] == QLatin1Char('\\')) ++i;
+        } else if (c == QLatin1Char('(') || c == QLatin1Char('[') || c == QLatin1Char('{')) {
+            open.append({ c, i, 0 });
+        } else if ((c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) && !open.isEmpty()) {
+            open.removeLast();
+        } else if (c == QLatin1Char(',') && !open.isEmpty()) {
+            ++open.last().commas;
+        }
+    }
+    while (!open.isEmpty() && open.last().bracket == QLatin1Char('[')) open.removeLast();
+    if (open.isEmpty() || open.last().bracket != QLatin1Char('(')) return call;
+
+    int end = open.last().at;
+    while (end > 0 && text[end - 1] == QLatin1Char(' ')) --end;
+    int start = end;
+    while (start > 0 && isPart(text[start - 1])) --start;
+    const QString name = text.mid(start, end - start);
+    int dot = 0;
+    if (start >= 1 && text[start - 1] == QLatin1Char('.')) dot = 1;
+    else if (start >= 2 && text.mid(start - 2, 2) == QLatin1String("->")) dot = 2;
+
+    struct Sig { const char *name, *parameters, *result; bool method; };
+    static const Sig built[] = {
+        { "after", "int ms, f", "int", false },        { "every", "int ms, f", "int", false },
+        { "cancel", "int timer", "bool", false },      { "navigate", "\"screen\"", "bool", false },
+        { "back", "", "bool", false },                 { "find", "\"id\"", "element", false },
+        { "print", "value", "", false },               { "format", "char dst[], \"format\", values...", "", false },
+        { "len", "array", "int", false },              { "strlen", "const char s[]", "int", false },
+        { "strcmp", "const char a[], const char b[]", "int", false },
+        { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
+        { "remove", "", "", true },                    { "clear", "", "", true },
+        { "append", "\"xml\"", "bool", true },         { "add", "\"xml format\", values...", "bool", true },
+        { "animate", "\"member\", int to, int ms", "bool", true },
+    };
+    auto split = [](const QString &p) {
+        QStringList out;
+        for (const QString &one : p.split(QLatin1Char(','), Qt::SkipEmptyParts)) out << one.trimmed();
+        return out;
+    };
+    for (const Sig &s : built) {
+        if (name != QLatin1String(s.name) || s.method != (dot != 0)) continue;
+        call.valid = true;
+        call.parameters = split(QString::fromUtf8(s.parameters));
+        call.result = QString::fromLatin1(s.result);
+        call.runtimeOnly = name == QLatin1String("append") || name == QLatin1String("add");
+    }
+    if (!call.valid && !dot) {
+        for (const Scope::Name &n : scope.names) {
+            if (!n.isFunction || n.name != name) continue;
+            const int from = int(n.type.indexOf(QLatin1Char('('))), to = int(n.type.lastIndexOf(QLatin1Char(')')));
+            if (from < 0 || to < from) continue;
+            call.valid = true;
+            call.parameters = split(n.type.mid(from + 1, to - from - 1));
+            if (call.parameters == QStringList{ "void" }) call.parameters.clear();
+            call.result = n.type.left(from).section(QLatin1Char(' '), 0, -2);
+            break;
+        }
+    }
+    if (!call.valid) return call;
+    call.name = name;
+    if (dot) {
+        int to = start - dot, from = to;
+        while (from > 0 && isPart(text[from - 1])) --from;
+        call.base = text.mid(from, to - from);
+    }
+    call.argument = open.last().commas;
+    // The values of a format all belong to the last entry.
+    if (!call.parameters.isEmpty() && call.parameters.last().endsWith(QLatin1String("...")))
+        call.argument = qMin(call.argument, int(call.parameters.size()) - 1);
     return call;
 }
 

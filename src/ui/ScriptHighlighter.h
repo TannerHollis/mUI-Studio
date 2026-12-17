@@ -14,9 +14,13 @@ public:
     // Sets the ids of the elements on the open screen, which get their own color.
     void setIds(const QSet<QString> &ids);
 
+    // Colors the typed script language instead.
+    void setTyped(bool typed);
+
 protected:
     void highlightBlock(const QString &text) override;
 
 private:
     QSet<QString> m_ids;
+    bool m_typed = false;
 };

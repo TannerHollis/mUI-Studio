@@ -1194,7 +1194,7 @@ private:
                  .arg(argb ? 1 : 0).arg(pal ? 1 : 0).arg(alpha ? 1 : 0).arg(rle ? 1 : 0);
         c += QStringLiteral("#define MUI_CFG_IMG_SCALE 0\n#define MUI_CFG_IMG_NINE 0\n#define MUI_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
 
-        c += QStringLiteral("\n/* Input features that the screens don't use. */\n#define MUI_CFG_KINETIC 0\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n");
+        c += QStringLiteral("\n/* Flick scrolling, and the bounce at the ends, for lists and scroll views. */\n#define MUI_CFG_KINETIC 1\n#define MUI_CFG_BOUNCE 1\n\n/* Input features that the screens don't use. */\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n");
 
         c += QStringLiteral("\n/* Scripts. */\n");
         if (m_hasScripts) {

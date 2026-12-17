@@ -114,6 +114,15 @@ QList<TagDef> makeTags()
                                                                   "The most characters that the user can type.") };
     t << field;
 
+    TagDef listbox{ "listbox", "List box", "Common", "A list of rows. The user picks one, and drags to scroll.", QSize(120, 0), false, false };
+    listbox.props = { P("items", "Items", PropType::Items, data, {}, "The rows of the list, in order. Up to 32."),
+                      Int("selected", "Selected item", data, -1, -1, 31, "The number of the selected row, starting at 0. -1 selects none.") };
+    listbox.defaults = { { "items", "One|Two|Three" } };
+    t << listbox;
+
+    TagDef scrollview{ "scrollview", "Scroll view", "Containers", "An area that the user drags to see the elements that don't fit.", QSize(160, 100), true };
+    t << scrollview;
+
     TagDef image{ "image", "Image", "Common", "A picture from your resources.", QSize(48, 48), false, false };
     image.props = { P("src", "Source", PropType::Image, data, {}, "The name of an image resource.") };
     t << image;
@@ -302,6 +311,8 @@ QStringList drawnStyle(const QString &tag)
         { "textfield", { "bg", "color", "font" } },
         { "tabview", { "bg", "color" } },
         { "keyboard", { "bg", "color" } },
+        { "listbox", { "bg", "font" } },
+        { "scrollview", {} },
     };
     auto it = table.constFind(tag);
     return it == table.constEnd() ? QStringList{ "bg", "color", "radius", "border", "border-color", "shadow", "font" } : it.value();

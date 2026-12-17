@@ -96,6 +96,15 @@ int main(void)
     CHECK(g_count == 6 && g_reports[5] == 8);
     g_count = 5;                                  /* the steps below count from here */
 
+    /* A list box and a scroll view: a script picks a row, a tap picks another, and a button inside the view gets its click. */
+    click(ui_second_pick);
+    CHECK(g_count == 6 && g_reports[5] == 303);
+    click(ui_second_rows);
+    CHECK(g_count == 7 && g_reports[6] == 202);    /* rows are 6 pixels with no font, so this is the third */
+    click(ui_second_inner);
+    CHECK(g_count == 8 && g_reports[7] == 400);
+    g_count = 5;
+
     /* A bind statement, find(), remove(), animate(), a timer, and back(). */
     CHECK(!strcmp(mui_label_text(ui_second_copy), "often"));
     click(ui_second_more);

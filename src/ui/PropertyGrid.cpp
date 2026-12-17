@@ -470,13 +470,15 @@ QWidget *PropertyGrid::makeEditor(Row &row)
         break;
     }
     case PropType::Tracks:
-    case PropType::Buttons: {
-        // A list that you edit row by row. The attribute is the rows joined with commas, as the runtime reads it. A row that isn't
+    case PropType::Buttons:
+    case PropType::Items: {
+        // A list that you edit row by row. The attribute is the rows joined with commas (| for items), as the runtime reads it. A row that isn't
         // valid is red and the attribute keeps its last good value.
-        const auto kind = def.type == PropType::Tracks ? ListEditor::Kind::Tracks : ListEditor::Kind::Buttons;
+        const auto kind = def.type == PropType::Tracks ? ListEditor::Kind::Tracks
+                        : def.type == PropType::Items ? ListEditor::Kind::Items : ListEditor::Kind::Buttons;
         auto *e = new ListEditor(kind);
-        connect(e, &ListEditor::valueChanged, this, [this, def](const QStringList &l) {
-            write(def, l.isEmpty() ? std::nullopt : std::optional<QString>(ListEditor::join(l)));
+        connect(e, &ListEditor::valueChanged, this, [this, def, kind](const QStringList &l) {
+            write(def, l.isEmpty() ? std::nullopt : std::optional<QString>(ListEditor::join(kind, l)));
         });
         row.refresh = [this, e, def, kind] { e->setEntries(ListEditor::split(kind, current(def))); };
         host = e;

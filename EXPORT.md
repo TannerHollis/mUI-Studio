@@ -330,6 +330,17 @@ Studio reports it in the editor. An id that no screen has is reported too, as a
 problem for the export only, because the runtime allows a script to add elements
 that the exported code can't.
 
+## List boxes and scroll views
+
+- **`listbox`.** The rows are in `items`, separated by `|`, up to 32.
+  `selected` is the row that is picked, starting at 0, and `onchange` runs when
+  the user picks another. Scripts read and write `selected`.
+- **`scrollview`.** The user drags it to see the elements that don't fit.
+
+The C export needs nothing from you. With a bundle, your firmware registers the
+tags, so add `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to your list for
+`mui_rt_register()`, and compile `rt/src/mui_rt_widgets.c`.
+
 ## Tab views, dialogs, and the keyboard
 
 Three more elements export as C, and `config.h` turns on their widgets only when

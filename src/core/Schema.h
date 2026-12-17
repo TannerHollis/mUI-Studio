@@ -24,6 +24,7 @@ enum class PropType {
     Screen,         // the name of a screen of the project
     Tracks,         // the sizes of the rows or columns of a grid, such as 28,1fr
     Buttons,        // the names of the buttons of a dialog
+    Items,          // the rows of a list box, such as One|Two
     Tabs            // the tabs of a tab view: a list that is the children, and not an attribute
 };
 

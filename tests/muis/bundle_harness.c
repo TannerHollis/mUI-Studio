@@ -69,8 +69,9 @@ int main(void)
     CHECK(mui_init(&d));
     static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_slider,
                                                 &mui_rt_tag_progress,
-                                                &mui_rt_tag_panel };
-    mui_rt_register(tags, 6);
+                                                &mui_rt_tag_panel,
+                                                &mui_rt_tag_listbox, &mui_rt_tag_scrollview };
+    mui_rt_register(tags, 8);
 
     static uint32_t memory[512];
     mui_rt_sc_config_t config;
@@ -118,6 +119,14 @@ int main(void)
 
     click(element("tip"));
     CHECK(g_count == 6 && g_reports[5] == 8);       /* and not the panel's 9 */
+    g_count = 5;
+
+    click(element("pick"));
+    CHECK(g_count == 6 && g_reports[5] == 303);
+    click(element("rows"));
+    CHECK(g_count == 7 && g_reports[6] == 202);    /* rows are 6 pixels with no font, so this is the third */
+    click(element("inner"));
+    CHECK(g_count == 8 && g_reports[7] == 400);
     g_count = 5;
 
     /* The same as in the C export: bind, find(), remove(), animate(), a timer, and back(). */

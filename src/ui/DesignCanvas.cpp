@@ -196,6 +196,19 @@ void DesignCanvas::paintEvent(QPaintEvent *)
     Document *doc = m_session->doc();
     Node *sel = m_session->selected();
 
+    // A scroll view draws nothing of its own, so a faint dashed line shows where it is.
+    std::function<void(Node *)> views = [&](Node *n) {
+        if (n->isElement() && n->tag == QLatin1String("scrollview")) {
+            QColor a = c.accent;
+            a.setAlpha(90);
+            p.setPen(QPen(a, 1, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(toWidget(rectOf(n)).adjusted(0, 0, -1, -1));
+        }
+        for (Node *k : n->children) views(k);
+    };
+    if (doc->root()) views(doc->root());
+
     // Where a drop will land.
     if (m_dropUid) {
         if (Node *n = doc->find(m_dropUid)) {

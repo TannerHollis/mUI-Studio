@@ -47,7 +47,7 @@ ListEditor::ListEditor(Kind kind, QWidget *parent) : QWidget(parent), m_kind(kin
     connect(m_list, &QListWidget::itemChanged, this, &ListEditor::edited);
     connect(m_list, &QListWidget::currentRowChanged, this, [this] { updateButtons(); });
     connect(m_add, &QToolButton::clicked, this, [this] {
-        const QString first = m_kind == Kind::Tracks ? QStringLiteral("1fr") : m_kind == Kind::Buttons ? tr("Button") : tr("Tab");
+        const QString first = m_kind == Kind::Tracks ? QStringLiteral("1fr") : m_kind == Kind::Buttons ? tr("Button") : m_kind == Kind::Items ? tr("Item") : tr("Tab");
         m_quiet = true;
         auto *it = new QListWidgetItem(first);
         it->setFlags(it->flags() | Qt::ItemIsEditable);
@@ -115,6 +115,10 @@ QString ListEditor::check(Kind kind, const QString &entry)
         return {};
     case Kind::Titles:
         return {};
+    case Kind::Items:
+        if (t.isEmpty()) return tr("An item needs a name.");
+        if (t.contains(QLatin1Char('|'))) return tr("An item can't have a |, because a | ends the item.");
+        return {};
     }
     return {};
 }
@@ -124,24 +128,24 @@ QString ListEditor::checkList(Kind kind, const QStringList &entries)
     if (kind == Kind::Tracks && entries.size() > kMaxTracks) return tr("A grid has at most %1 rows or columns.").arg(kMaxTracks);
     if (kind == Kind::Buttons) {
         if (entries.size() > kMaxButtons) return tr("A dialog has at most %1 buttons.").arg(kMaxButtons);
-        if (join(entries).size() > kMaxButtonText) return tr("The names of the buttons are longer than %1 letters in all.").arg(kMaxButtonText);
+        if (join(kind, entries).size() > kMaxButtonText) return tr("The names of the buttons are longer than %1 letters in all.").arg(kMaxButtonText);
     }
+    if (kind == Kind::Items && entries.size() > 32) return tr("A list box has at most 32 items.");
     return {};
 }
 
 QStringList ListEditor::split(Kind kind, const QString &text)
 {
-    Q_UNUSED(kind);
     QStringList out;
     if (text.trimmed().isEmpty()) return out;
-    for (const QString &p : text.split(QLatin1Char(',')))
+    for (const QString &p : text.split(QLatin1Char(kind == Kind::Items ? '|' : ',')))
         out << p.trimmed();
     return out;
 }
 
-QString ListEditor::join(const QStringList &entries)
+QString ListEditor::join(Kind kind, const QStringList &entries)
 {
-    return entries.join(QLatin1Char(','));
+    return entries.join(QLatin1Char(kind == Kind::Items ? '|' : ','));
 }
 
 QStringList ListEditor::entries() const

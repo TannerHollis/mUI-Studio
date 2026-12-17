@@ -17,7 +17,8 @@ public:
     enum class Kind {
         Tracks,         // pixels or shares of what is left: 40 or 1fr. Up to 16.
         Buttons,        // text for each button of a dialog, without a comma. Up to 6, and 95 letters in all.
-        Titles          // the title of each tab of a tab view
+        Titles,         // the title of each tab of a tab view
+        Items           // the rows of a list box, without a |. Up to 32.
     };
     explicit ListEditor(Kind kind, QWidget *parent = nullptr);
 
@@ -27,7 +28,7 @@ public:
     static QString checkList(Kind kind, const QStringList &entries);
     // Splits the text of an attribute into entries, and joins entries into the text again.
     static QStringList split(Kind kind, const QString &text);
-    static QString join(const QStringList &entries);
+    static QString join(Kind kind, const QStringList &entries);
 
     // Shows these entries without sending `valueChanged()`. Does nothing while you are typing in a row.
     void setEntries(const QStringList &entries);

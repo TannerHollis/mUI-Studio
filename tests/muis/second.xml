@@ -8,8 +8,16 @@
   <panel id="box" x="120" y="100" w="150" h="60" onclick="boxed">
     <label id="tip" x="4" y="4" w="60" h="30" onclick="tipped">tip</label>
   </panel>
+  <button id="pick" x="100" y="45" w="80" h="30" text="Pick" onclick="pick"/>
+  <listbox id="rows" x="200" y="10" w="90" h="30" items="A|B|C|D" selected="0" onchange="chose"/>
+  <scrollview id="view" x="10" y="170" w="150" h="50">
+    <button id="inner" x="5" y="5" w="80" h="30" text="Inner" onclick="inside"/>
+  </scrollview>
   <script type="muis"><![CDATA[
 int visits;
+void pick() { rows->selected = 3; report(300 + rows->selected); }
+void chose() { report(200 + rows->selected); }
+void inside() { report(400); }
 void boxed() { report(9); }
 void tipped() { if (event_source() != NULL) report(8); event_stop(); }
 bind copy->text = visits > 1 ? "often" : "new";

@@ -36,6 +36,8 @@
     <file>icons/style.svg</file>
     <file>icons/tab.svg</file>
     <file>icons/textfield.svg</file>
+    <file>icons/listbox.svg</file>
+    <file>icons/scrollview.svg</file>
     <file>icons/toggle.svg</file>
     <file>icons/undo.svg</file>
     <file>icon/mui-studio.svg</file>

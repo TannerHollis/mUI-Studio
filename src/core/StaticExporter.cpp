@@ -23,112 +23,112 @@ namespace StaticExporter {
 namespace {
 
 // What the typed scripts need from ui.c: their handlers, and the elements that they name. It reads and writes a widget
-// as the runtime does (rt/src/mg_rt_props.c), for the members that the compiler knows.
+// as the runtime does (rt/src/mui_rt_props.c), for the members that the compiler knows.
 const char *const kElementGlue = R"(/* ---- the scripts */
 
 static void ui_script_call(const char *name, const char *id)
 {
-    const int32_t self = id[0] ? mgs_element(id) : -1;
-    if (mgs_call(name, "ve", &self) || mgs_fault != MGS_OK) return;
-    mgs_call(name, "v", NULL);
+    const int32_t self = id[0] ? muis_element(id) : -1;
+    if (muis_call(name, "ve", &self) || muis_fault != MUIS_OK) return;
+    muis_call(name, "v", NULL);
 }
 
-static mg_obj_t *ui_element(const char *id)
+static mui_obj_t *ui_element(const char *id)
 {
     const ui_element_t *e = g_current ? g_current->elements : NULL;
     for (; e && e->id; e++)
-        if (!strcmp(e->id, id)) return *e->object && mg_obj_valid(*e->object) ? *e->object : NULL;
+        if (!strcmp(e->id, id)) return *e->object && mui_obj_valid(*e->object) ? *e->object : NULL;
     return NULL;
 }
 
-bool mgs_element_get(const char *id, const char *n, int32_t *number, const char **text)
+bool muis_element_get(const char *id, const char *n, int32_t *number, const char **text)
 {
-    mg_obj_t *o = ui_element(id);
+    mui_obj_t *o = ui_element(id);
     if (!o) return false;
     if (!strcmp(n, "x")) *number = o->rect.x;
     else if (!strcmp(n, "y")) *number = o->rect.y;
     else if (!strcmp(n, "w")) *number = o->rect.w;
     else if (!strcmp(n, "h")) *number = o->rect.h;
-    else if (!strcmp(n, "hidden")) *number = (o->flags & MG_F_HIDDEN) != 0;
-    else if (!strcmp(n, "enabled")) *number = !(o->flags & MG_F_DISABLED);
-#if MG_CFG_OPACITY
-    else if (!strcmp(n, "opacity")) *number = mg_obj_opacity(o);
+    else if (!strcmp(n, "hidden")) *number = (o->flags & MUI_F_HIDDEN) != 0;
+    else if (!strcmp(n, "enabled")) *number = !(o->flags & MUI_F_DISABLED);
+#if MUI_CFG_OPACITY
+    else if (!strcmp(n, "opacity")) *number = mui_obj_opacity(o);
 #endif
     else if (!strcmp(n, "text")) {
         *text = NULL;
-#if MG_USE_LABEL
-        if (mg_is_label(o)) *text = mg_label_text(o);
+#if MUI_USE_LABEL
+        if (mui_is_label(o)) *text = mui_label_text(o);
 #endif
-#if MG_USE_BUTTON
-        if (mg_is_button(o)) *text = mg_button_text(o);
+#if MUI_USE_BUTTON
+        if (mui_is_button(o)) *text = mui_button_text(o);
 #endif
-#if MG_USE_TEXTFIELD
-        if (mg_is_textfield(o)) *text = mg_textfield_text(o);
+#if MUI_USE_TEXTFIELD
+        if (mui_is_textfield(o)) *text = mui_textfield_text(o);
 #endif
         return *text != NULL;
     }
-#if MG_USE_CHECKBOX
-    else if (!strcmp(n, "checked") && mg_is_checkbox(o)) *number = mg_checkbox_checked(o);
+#if MUI_USE_CHECKBOX
+    else if (!strcmp(n, "checked") && mui_is_checkbox(o)) *number = mui_checkbox_checked(o);
 #endif
-#if MG_USE_TOGGLE
-    else if (!strcmp(n, "checked") && mg_is_toggle(o)) *number = mg_toggle_on(o);
+#if MUI_USE_TOGGLE
+    else if (!strcmp(n, "checked") && mui_is_toggle(o)) *number = mui_toggle_on(o);
 #endif
-#if MG_USE_SLIDER
-    else if (!strcmp(n, "value") && mg_is_slider(o)) *number = mg_slider_value(o);
+#if MUI_USE_SLIDER
+    else if (!strcmp(n, "value") && mui_is_slider(o)) *number = mui_slider_value(o);
 #endif
-#if MG_USE_PROGRESS
-    else if (!strcmp(n, "value") && mg_is_progress(o)) *number = mg_progress_value(o);
+#if MUI_USE_PROGRESS
+    else if (!strcmp(n, "value") && mui_is_progress(o)) *number = mui_progress_value(o);
 #endif
-#if MG_USE_TABVIEW
-    else if (!strcmp(n, "selected") && mg_is_tabview(o)) *number = mg_tabview_selected(o);
+#if MUI_USE_TABVIEW
+    else if (!strcmp(n, "selected") && mui_is_tabview(o)) *number = mui_tabview_selected(o);
 #endif
     else return false;
     return true;
 }
 
-bool mgs_element_set(const char *id, const char *n, int32_t v, const char *text)
+bool muis_element_set(const char *id, const char *n, int32_t v, const char *text)
 {
-    mg_obj_t *o = ui_element(id);
+    mui_obj_t *o = ui_element(id);
     if (!o) return false;
     int32_t was = 0;                /* bindings write on every tick, so skip what changes nothing */
     const char *old = NULL;
-    if (mgs_element_get(id, n, &was, &old) && (text ? old && !strcmp(old, text) : !old && was == v)) return true;
+    if (muis_element_get(id, n, &was, &old) && (text ? old && !strcmp(old, text) : !old && was == v)) return true;
     if (text) {
         if (strcmp(n, "text")) return false;
-#if MG_USE_LABEL
-        if (mg_is_label(o)) { mg_label_set_text(o, text); return true; }
+#if MUI_USE_LABEL
+        if (mui_is_label(o)) { mui_label_set_text(o, text); return true; }
 #endif
-#if MG_USE_BUTTON
-        if (mg_is_button(o)) { mg_button_set_text(o, text); return true; }
+#if MUI_USE_BUTTON
+        if (mui_is_button(o)) { mui_button_set_text(o, text); return true; }
 #endif
-#if MG_USE_TEXTFIELD
-        if (mg_is_textfield(o)) { mg_textfield_set(o, text); return true; }
+#if MUI_USE_TEXTFIELD
+        if (mui_is_textfield(o)) { mui_textfield_set(o, text); return true; }
 #endif
         return false;
     }
-    if (!strcmp(n, "x")) mg_obj_set_pos(o, (int16_t)v, o->rect.y);
-    else if (!strcmp(n, "y")) mg_obj_set_pos(o, o->rect.x, (int16_t)v);
-    else if (!strcmp(n, "w")) mg_obj_set_size(o, (int16_t)v, o->rect.h);
-    else if (!strcmp(n, "h")) mg_obj_set_size(o, o->rect.w, (int16_t)v);
-    else if (!strcmp(n, "hidden")) mg_obj_set_hidden(o, v != 0);
-    else if (!strcmp(n, "enabled")) mg_obj_set_enabled(o, v != 0);
-#if MG_CFG_OPACITY
-    else if (!strcmp(n, "opacity")) mg_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
+    if (!strcmp(n, "x")) mui_obj_set_pos(o, (int16_t)v, o->rect.y);
+    else if (!strcmp(n, "y")) mui_obj_set_pos(o, o->rect.x, (int16_t)v);
+    else if (!strcmp(n, "w")) mui_obj_set_size(o, (int16_t)v, o->rect.h);
+    else if (!strcmp(n, "h")) mui_obj_set_size(o, o->rect.w, (int16_t)v);
+    else if (!strcmp(n, "hidden")) mui_obj_set_hidden(o, v != 0);
+    else if (!strcmp(n, "enabled")) mui_obj_set_enabled(o, v != 0);
+#if MUI_CFG_OPACITY
+    else if (!strcmp(n, "opacity")) mui_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif
-#if MG_USE_CHECKBOX
-    else if (!strcmp(n, "checked") && mg_is_checkbox(o)) mg_checkbox_set(o, v != 0);
+#if MUI_USE_CHECKBOX
+    else if (!strcmp(n, "checked") && mui_is_checkbox(o)) mui_checkbox_set(o, v != 0);
 #endif
-#if MG_USE_TOGGLE
-    else if (!strcmp(n, "checked") && mg_is_toggle(o)) mg_toggle_set(o, v != 0);
+#if MUI_USE_TOGGLE
+    else if (!strcmp(n, "checked") && mui_is_toggle(o)) mui_toggle_set(o, v != 0);
 #endif
-#if MG_USE_SLIDER
-    else if (!strcmp(n, "value") && mg_is_slider(o)) mg_slider_set(o, (int16_t)v);
+#if MUI_USE_SLIDER
+    else if (!strcmp(n, "value") && mui_is_slider(o)) mui_slider_set(o, (int16_t)v);
 #endif
-#if MG_USE_PROGRESS
-    else if (!strcmp(n, "value") && mg_is_progress(o)) mg_progress_set(o, (int16_t)v);
+#if MUI_USE_PROGRESS
+    else if (!strcmp(n, "value") && mui_is_progress(o)) mui_progress_set(o, (int16_t)v);
 #endif
-#if MG_USE_TABVIEW
-    else if (!strcmp(n, "selected") && mg_is_tabview(o)) mg_tabview_select(o, (uint8_t)v);
+#if MUI_USE_TABVIEW
+    else if (!strcmp(n, "selected") && mui_is_tabview(o)) mui_tabview_select(o, (uint8_t)v);
 #endif
     else return false;
     return true;
@@ -238,10 +238,10 @@ QStringList parseTracks(const QString &text, int max = 16)
         bool any = false;
         while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); any = true; p++; if (v > 30000) v = 30000; }
         if (!any) break;
-        if (p[0] == 'f' && p[1] == 'r') { out << QStringLiteral("MG_FR(%1)").arg(v ? v : 1); p += 2; }
+        if (p[0] == 'f' && p[1] == 'r') { out << QStringLiteral("MUI_FR(%1)").arg(v ? v : 1); p += 2; }
         else out << QString::number(v);
     }
-    if (out.isEmpty()) out << QStringLiteral("MG_FR(1)");
+    if (out.isEmpty()) out << QStringLiteral("MUI_FR(1)");
     return out;
 }
 
@@ -319,110 +319,110 @@ static void ui_timers_run(uint32_t ms)
     }
 }
 
-#if MG_CFG_ANIM
+#if MUI_CFG_ANIM
 static void ui_set_value(void *target, int32_t v)
 {
-    mg_obj_t *o = (mg_obj_t *)target;
-    if (!mg_obj_valid(o)) return;
-#if MG_USE_SLIDER
-    if (mg_is_slider(o)) mg_slider_set(o, (int16_t)v);
+    mui_obj_t *o = (mui_obj_t *)target;
+    if (!mui_obj_valid(o)) return;
+#if MUI_USE_SLIDER
+    if (mui_is_slider(o)) mui_slider_set(o, (int16_t)v);
 #endif
-#if MG_USE_PROGRESS
-    if (mg_is_progress(o)) mg_progress_set(o, (int16_t)v);
+#if MUI_USE_PROGRESS
+    if (mui_is_progress(o)) mui_progress_set(o, (int16_t)v);
 #endif
 }
 #endif
 
 static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms)
 {
-    mg_obj_t *o = ui_element(id);
+    mui_obj_t *o = ui_element(id);
     int32_t from = 0;
     const char *text = NULL;
-    if (!o || ms < 0 || ms > 65535 || !mgs_element_get(id, n, &from, &text) || text) return false;
-#if MG_CFG_ANIM
-    if (!strcmp(n, "x")) return mg_obj_animate(o, MG_PROP_X, to, (uint16_t)ms, MG_EASE_OUT);
-    if (!strcmp(n, "y")) return mg_obj_animate(o, MG_PROP_Y, to, (uint16_t)ms, MG_EASE_OUT);
-    if (!strcmp(n, "w")) return mg_obj_animate(o, MG_PROP_WIDTH, to, (uint16_t)ms, MG_EASE_OUT);
-    if (!strcmp(n, "h")) return mg_obj_animate(o, MG_PROP_HEIGHT, to, (uint16_t)ms, MG_EASE_OUT);
-#if MG_CFG_OPACITY
-    if (!strcmp(n, "opacity")) return mg_obj_animate(o, MG_PROP_OPACITY, to, (uint16_t)ms, MG_EASE_OUT);
+    if (!o || ms < 0 || ms > 65535 || !muis_element_get(id, n, &from, &text) || text) return false;
+#if MUI_CFG_ANIM
+    if (!strcmp(n, "x")) return mui_obj_animate(o, MUI_PROP_X, to, (uint16_t)ms, MUI_EASE_OUT);
+    if (!strcmp(n, "y")) return mui_obj_animate(o, MUI_PROP_Y, to, (uint16_t)ms, MUI_EASE_OUT);
+    if (!strcmp(n, "w")) return mui_obj_animate(o, MUI_PROP_WIDTH, to, (uint16_t)ms, MUI_EASE_OUT);
+    if (!strcmp(n, "h")) return mui_obj_animate(o, MUI_PROP_HEIGHT, to, (uint16_t)ms, MUI_EASE_OUT);
+#if MUI_CFG_OPACITY
+    if (!strcmp(n, "opacity")) return mui_obj_animate(o, MUI_PROP_OPACITY, to, (uint16_t)ms, MUI_EASE_OUT);
 #endif
     if (!strcmp(n, "value")) {
-        mg_anim_t a;
+        mui_anim_t a;
         memset(&a, 0, sizeof a);
         a.target = o;
         a.set = ui_set_value;
         a.from = from;
         a.to = to;
         a.duration_ms = (uint16_t)ms;
-        a.ease = MG_EASE_OUT;
-        return mg_anim_start(&a);
+        a.ease = MUI_EASE_OUT;
+        return mui_anim_start(&a);
     }
 #endif
-    return mgs_element_set(id, n, to, NULL);
+    return muis_element_set(id, n, to, NULL);
 }
 
-bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
+bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
 {
     switch (what) {
-    case MGS_SYS_AFTER:
-    case MGS_SYS_EVERY:
+    case MUIS_SYS_AFTER:
+    case MUIS_SYS_EVERY:
         for (int i = 0; numbers[0] >= 0 && i < UI_TIMERS; i++) {
             if (g_timers[i].id || strlen(texts[0]) >= sizeof g_timers[i].name) continue;
             g_timers[i].id = ++g_timer_id;
             g_timers[i].ms = g_timers[i].left = (uint32_t)numbers[0];
-            g_timers[i].every = what == MGS_SYS_EVERY;
+            g_timers[i].every = what == MUIS_SYS_EVERY;
             strcpy(g_timers[i].name, texts[0]);
             *result = g_timers[i].id;
             break;
         }
         return true;
-    case MGS_SYS_CANCEL:
+    case MUIS_SYS_CANCEL:
         for (int i = 0; i < UI_TIMERS; i++)
             if (numbers[0] && g_timers[i].id == numbers[0]) {
                 g_timers[i].id = 0;
                 *result = 1;
             }
         return true;
-    case MGS_SYS_NAVIGATE:
+    case MUIS_SYS_NAVIGATE:
         if (ui_find(texts[0])) {
             ui_navigate_request(texts[0]);
             *result = 1;
         }
         return true;
-    case MGS_SYS_BACK:
+    case MUIS_SYS_BACK:
         if (g_depth > 0) {
             ui_navigate_request("");
             *result = 1;
         }
         return true;
-    case MGS_SYS_FIND:
+    case MUIS_SYS_FIND:
         *result = ui_element(texts[0]) != NULL;
         return true;
     default:
         break;
     }
-    mg_obj_t *o = ui_element(texts[0]);
+    mui_obj_t *o = ui_element(texts[0]);
     if (!o) return false;
     switch (what) {
-    case MGS_SYS_REMOVE:
-        mg_obj_delete(o);
+    case MUIS_SYS_REMOVE:
+        mui_obj_delete(o);
         *result = 1;
         return true;
-    case MGS_SYS_CLEAR:
-        while (o->child) mg_obj_delete(o->child);
+    case MUIS_SYS_CLEAR:
+        while (o->child) mui_obj_delete(o->child);
         *result = 1;
         return true;
-    case MGS_SYS_ANIMATE:
+    case MUIS_SYS_ANIMATE:
         *result = ui_animate(texts[0], texts[1], numbers[0], numbers[1]);
         return true;
-    case MGS_SYS_IS: {
+    case MUIS_SYS_IS: {
         static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
                                              "selected", "text" };
         int32_t n = 0;
         const char *text = NULL;
         if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
-        *result = mgs_element_get(texts[0], names[numbers[0]], &n, &text);
+        *result = muis_element_get(texts[0], names[numbers[0]], &n, &text);
         return true;
     }
     default:
@@ -494,8 +494,8 @@ private:
                     if (!c->isElement()) continue;
                     if (c->tag == QLatin1String("script")) {
                         const QString type = c->attr(QStringLiteral("type"));
-                        if (type == QLatin1String("mgs")) {
-                            m_mgs = true;
+                        if (type == QLatin1String("muis")) {
+                            m_muis = true;
                             continue;
                         }
                         if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
@@ -512,9 +512,9 @@ private:
             };
             walk(s->doc.root());
         }
-        m_mgs = m_mgs || !m_p.globalScript.isEmpty();
-        if (m_mgs && !m_scripts.isEmpty())
-            m_r.errors << QObject::tr("%1: The C export takes one script language. Change the other scripts to type “mgs”.").arg(m_scripts.first().screen);
+        m_muis = m_muis || !m_p.globalScript.isEmpty();
+        if (m_muis && !m_scripts.isEmpty())
+            m_r.errors << QObject::tr("%1: The C export takes one script language. Change the other scripts to type “muis”.").arg(m_scripts.first().screen);
     }
 
     bool readScript(const QString &relative, QByteArray *out)
@@ -529,7 +529,7 @@ private:
         return true;
     }
 
-    // The typed scripts become mgs_scripts.c. This also notes which names a screen can give as a handler.
+    // The typed scripts become muis_scripts.c. This also notes which names a screen can give as a handler.
     bool generateTypedScripts()
     {
         ScriptProgram program;
@@ -547,28 +547,28 @@ private:
             }
             m_screenNumbers.insert(s->name, number);
         }
-        const mg_sc_input_t in = program.input();
-        mg_sc_c_t files{};
-        const bool ok = mg_sc_emit_c(&in, &files);
+        const mui_sc_input_t in = program.input();
+        mui_sc_c_t files{};
+        const bool ok = mui_sc_emit_c(&in, &files);
         for (size_t i = 0; i < files.result.diag_count; ++i)
             (files.result.diags[i].warning ? m_r.warnings : m_r.errors) << program.describe(files.result.diags[i]);
         if (ok) {
-            m_mgsHeader = QString::fromUtf8(files.header);
-            m_mgsSource = QString::fromUtf8(files.source);
+            m_muisHeader = QString::fromUtf8(files.header);
+            m_muisSource = QString::fromUtf8(files.source);
         }
-        mg_sc_c_free(&files);
+        mui_sc_c_free(&files);
         if (!ok) return false;
         // append() and add() build elements from XML, and the C export has no XML parser.
-        if (m_mgsSource.contains(QStringLiteral("sys_(%1u,").arg(int(MG_SC_SYS_APPEND)))) {
+        if (m_muisSource.contains(QStringLiteral("sys_(%1u,").arg(int(MUI_SC_SYS_APPEND)))) {
             m_r.errors << QObject::tr("A script calls append() or add(), which need the XML runtime. Use the bundle, or make the elements hidden and show them.");
             return false;
         }
 
-        mg_sc_symbols_t symbols{};
-        mg_sc_symbols(&in, &symbols);
+        mui_sc_symbols_t symbols{};
+        mui_sc_symbols(&in, &symbols);
         for (size_t i = 0; i < symbols.count; ++i) {
-            const mg_sc_symbol_t &y = symbols.list[i];
-            if (y.kind != MG_SC_SYM_FUNCTION) continue;
+            const mui_sc_symbol_t &y = symbols.list[i];
+            if (y.kind != MUI_SC_SYM_FUNCTION) continue;
             // A handler takes nothing, or the element.
             const QString type = QString::fromUtf8(y.type);
             const QString params = type.mid(type.indexOf(QLatin1Char('(')) + 1).chopped(1).trimmed();
@@ -576,13 +576,13 @@ private:
             for (const auto &s : m_screens)
                 if (!y.screen || y.screen == m_screenNumbers.value(s->name)) m_typedFunctions[s->name].insert(QString::fromUtf8(y.name), fits);
         }
-        mg_sc_symbols_free(&symbols);
+        mui_sc_symbols_free(&symbols);
         return true;
     }
 
     bool generateScripts()
     {
-        if (m_mgs) return generateTypedScripts();
+        if (m_muis) return generateTypedScripts();
         if (m_scripts.isEmpty()) return true;
         QStringList names;
         QHash<QString, QList<TsToC::ElementId>> ids;
@@ -646,7 +646,7 @@ private:
             m_r.errors << QObject::tr("%1: The root element must be <mui>.").arg(s.name);
             return;
         }
-        buildTree(s, sc, { root }, QStringLiteral("mg_screen()"), nullptr);
+        buildTree(s, sc, { root }, QStringLiteral("mui_screen()"), nullptr);
         buildTemplates(s, sc);
         m_codes.append(sc);
     }
@@ -670,47 +670,47 @@ private:
             const bool isRoot = tag == QLatin1String("mui");
 
             if (isRoot) {
-                L(QStringLiteral("%1 = mg_obj_new(%2, &mg_plain_class, sizeof(mg_obj_t));").arg(v, parent));
+                L(QStringLiteral("%1 = mui_obj_new(%2, &mui_plain_class, sizeof(mui_obj_t));").arg(v, parent));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_obj_set_size(%1, mg_obj_screen_rect(%2).w, mg_obj_screen_rect(%2).h);").arg(v, parent));
+                L(QStringLiteral("mui_obj_set_size(%1, mui_obj_screen_rect(%2).w, mui_obj_screen_rect(%2).h);").arg(v, parent));
                 L(QStringLiteral("ui_%1_root = %2;").arg(sc.sid, v));
             } else if (tag == QLatin1String("panel")) {
-                L(QStringLiteral("%1 = mg_panel_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_panel_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("label")) {
-                L(QStringLiteral("%1 = mg_label_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                L(QStringLiteral("%1 = mui_label_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
                 const QString al = n->attr(QStringLiteral("align")), wr = n->attr(QStringLiteral("wrap"));
-                if (!al.isEmpty()) L(QStringLiteral("mg_label_set_align(%1, %2);").arg(v, al == QLatin1String("center") ? "MG_TEXT_CENTER" : al == QLatin1String("right") ? "MG_TEXT_RIGHT" : "MG_TEXT_LEFT"));
-                if (!wr.isEmpty()) L(QStringLiteral("mg_label_set_wrap(%1, %2);").arg(v, wr == QLatin1String("words") ? "MG_WRAP_WORDS" : wr == QLatin1String("ellipsis") ? "MG_WRAP_ELLIPSIS" : "MG_WRAP_NONE"));
+                if (!al.isEmpty()) L(QStringLiteral("mui_label_set_align(%1, %2);").arg(v, al == QLatin1String("center") ? "MUI_TEXT_CENTER" : al == QLatin1String("right") ? "MUI_TEXT_RIGHT" : "MUI_TEXT_LEFT"));
+                if (!wr.isEmpty()) L(QStringLiteral("mui_label_set_wrap(%1, %2);").arg(v, wr == QLatin1String("words") ? "MUI_WRAP_WORDS" : wr == QLatin1String("ellipsis") ? "MUI_WRAP_ELLIPSIS" : "MUI_WRAP_NONE"));
                 fitText = !n->text.trimmed().isEmpty();
             } else if (tag == QLatin1String("button")) {
-                L(QStringLiteral("%1 = mg_button_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                L(QStringLiteral("%1 = mui_button_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
                 fitText = !n->text.trimmed().isEmpty();
             } else if (tag == QLatin1String("checkbox")) {
-                L(QStringLiteral("%1 = mg_checkbox_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
+                L(QStringLiteral("%1 = mui_checkbox_create(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("text")))));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                if (parseBool(n, QStringLiteral("checked"), false)) L(QStringLiteral("mg_checkbox_set(%1, true);").arg(v));
+                if (parseBool(n, QStringLiteral("checked"), false)) L(QStringLiteral("mui_checkbox_set(%1, true);").arg(v));
             } else if (tag == QLatin1String("toggle")) {
-                L(QStringLiteral("%1 = mg_toggle_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_toggle_create(%2);").arg(v, parent));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                if (parseBool(n, QStringLiteral("on"), false)) L(QStringLiteral("mg_toggle_set(%1, true);").arg(v));
+                if (parseBool(n, QStringLiteral("on"), false)) L(QStringLiteral("mui_toggle_set(%1, true);").arg(v));
             } else if (tag == QLatin1String("slider")) {
                 const int mn = attrInt(n, QStringLiteral("min"), 0), mx = attrInt(n, QStringLiteral("max"), 100);
                 if (mx <= mn) { m_r.errors << QObject::tr("%1: A slider's max must be greater than its min.").arg(s.name); return; }
-                L(QStringLiteral("%1 = mg_slider_create(%2, %3, %4);").arg(v, parent).arg(mn).arg(mx));
+                L(QStringLiteral("%1 = mui_slider_create(%2, %3, %4);").arg(v, parent).arg(mn).arg(mx));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_slider_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), mn)));
+                L(QStringLiteral("mui_slider_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), mn)));
             } else if (tag == QLatin1String("progress")) {
-                L(QStringLiteral("%1 = mg_progress_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_progress_create(%2);").arg(v, parent));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_progress_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), 0)));
+                L(QStringLiteral("mui_progress_set(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("value"), 0)));
             } else if (tag == QLatin1String("separator")) {
-                L(QStringLiteral("%1 = mg_separator_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_separator_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("textfield")) {
                 const int cap = attrRange(n, QStringLiteral("capacity"), 64, 1, 4095);          // the runtime limits it too
-                L(QStringLiteral("%1 = mg_textfield_create(%2, %3);").arg(v, parent).arg(cap));
+                L(QStringLiteral("%1 = mui_textfield_create(%2, %3);").arg(v, parent).arg(cap));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                if (n->has(QStringLiteral("text"))) L(QStringLiteral("mg_textfield_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
+                if (n->has(QStringLiteral("text"))) L(QStringLiteral("mui_textfield_set(%1, %2);").arg(v, cString(n->attr(QStringLiteral("text")))));
             } else if (tag == QLatin1String("image")) {
                 const QString src = n->attr(QStringLiteral("src"));
                 auto it = m_res.find(src);
@@ -719,33 +719,33 @@ private:
                     return;
                 }
                 m_usedRes.insert(src);
-                L(QStringLiteral("%1 = mg_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
+                L(QStringLiteral("%1 = mui_image_create(%2, &ui_image_%3);").arg(v, parent, ident(src)));
             } else if (tag == QLatin1String("keyboard")) {
-                L(QStringLiteral("%1 = mg_keyboard_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_keyboard_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("row") || tag == QLatin1String("column")) {
                 const bool inFlex = n->parent && (n->parent->tag == QLatin1String("row") || n->parent->tag == QLatin1String("column"));
                 m_usage.tags.insert(QStringLiteral("flex"));
-                L(QStringLiteral("%1 = mg_flex_create(%2, %3);").arg(v, parent, tag == QLatin1String("row") ? "MG_FLEX_ROW" : "MG_FLEX_COLUMN"));
+                L(QStringLiteral("%1 = mui_flex_create(%2, %3);").arg(v, parent, tag == QLatin1String("row") ? "MUI_FLEX_ROW" : "MUI_FLEX_COLUMN"));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_flex_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
-                L(QStringLiteral("mg_flex_set_padding(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("padding"), 0)));
+                L(QStringLiteral("mui_flex_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
+                L(QStringLiteral("mui_flex_set_padding(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("padding"), 0)));
                 static const QStringList justify = { "start", "center", "end", "between", "around" }, across = { "start", "center", "end", "stretch" };
-                static const char *const justifyNames[] = { "MG_FLEX_START", "MG_FLEX_CENTER", "MG_FLEX_END", "MG_FLEX_SPACE_BETWEEN", "MG_FLEX_SPACE_AROUND" };
-                static const char *const alignNames[] = { "MG_FLEX_ALIGN_START", "MG_FLEX_ALIGN_CENTER", "MG_FLEX_ALIGN_END", "MG_FLEX_ALIGN_STRETCH" };
-                if (justify.contains(n->attr(QStringLiteral("justify")))) L(QStringLiteral("mg_flex_set_justify(%1, %2);").arg(v, justifyNames[justify.indexOf(n->attr(QStringLiteral("justify")))]));
-                if (across.contains(n->attr(QStringLiteral("align")))) L(QStringLiteral("mg_flex_set_align(%1, %2);").arg(v, alignNames[across.indexOf(n->attr(QStringLiteral("align")))]));
+                static const char *const justifyNames[] = { "MUI_FLEX_START", "MUI_FLEX_CENTER", "MUI_FLEX_END", "MUI_FLEX_SPACE_BETWEEN", "MUI_FLEX_SPACE_AROUND" };
+                static const char *const alignNames[] = { "MUI_FLEX_ALIGN_START", "MUI_FLEX_ALIGN_CENTER", "MUI_FLEX_ALIGN_END", "MUI_FLEX_ALIGN_STRETCH" };
+                if (justify.contains(n->attr(QStringLiteral("justify")))) L(QStringLiteral("mui_flex_set_justify(%1, %2);").arg(v, justifyNames[justify.indexOf(n->attr(QStringLiteral("justify")))]));
+                if (across.contains(n->attr(QStringLiteral("align")))) L(QStringLiteral("mui_flex_set_align(%1, %2);").arg(v, alignNames[across.indexOf(n->attr(QStringLiteral("align")))]));
                 if (parseBool(n, QStringLiteral("wrap"), false)) {
                     m_usage.flexWrap = true;
-                    L(QStringLiteral("#if MG_CFG_FLEX_WRAP"));
-                    L(QStringLiteral("mg_flex_set_wrap(%1, true);").arg(v));
+                    L(QStringLiteral("#if MUI_CFG_FLEX_WRAP"));
+                    L(QStringLiteral("mui_flex_set_wrap(%1, true);").arg(v));
                     L(QStringLiteral("#endif"));
                 }
                 // A container in a flex container fits its content, unless the document gives it a size.
                 const bool fit = inFlex && !n->has(QStringLiteral("w")) && !n->has(QStringLiteral("h"));
                 if (parseBool(n, QStringLiteral("autosize"), fit)) {
                     m_usage.flexAutosize = true;
-                    L(QStringLiteral("#if MG_CFG_FLEX_AUTOSIZE"));
-                    L(QStringLiteral("mg_flex_set_autosize(%1, true);").arg(v));
+                    L(QStringLiteral("#if MUI_CFG_FLEX_AUTOSIZE"));
+                    L(QStringLiteral("mui_flex_set_autosize(%1, true);").arg(v));
                     L(QStringLiteral("#endif"));
                 }
             } else if (tag == QLatin1String("grid")) {
@@ -753,14 +753,14 @@ private:
                 const QStringList rows = parseTracks(n->attr(QStringLiteral("rows"))), cols = parseTracks(n->attr(QStringLiteral("cols")));
                 const QString rn = QStringLiteral("k_%1_rows%2").arg(sc.sid).arg(serial), cn = QStringLiteral("k_%1_cols%2").arg(sc.sid).arg(serial);
                 sc.tables += QStringLiteral("static const int16_t %1[] = { %2 };\nstatic const int16_t %3[] = { %4 };\n").arg(rn, rows.join(QStringLiteral(", ")), cn, cols.join(QStringLiteral(", ")));
-                L(QStringLiteral("%1 = mg_grid_create(%2, %3, %4, %5, %6);").arg(v, parent, rn).arg(rows.size()).arg(cn).arg(cols.size()));
+                L(QStringLiteral("%1 = mui_grid_create(%2, %3, %4, %5, %6);").arg(v, parent, rn).arg(rows.size()).arg(cn).arg(cols.size()));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
-                L(QStringLiteral("mg_grid_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
+                L(QStringLiteral("mui_grid_set_gap(%1, (uint8_t)%2);").arg(v).arg(attrU8(n, QStringLiteral("gap"), 0)));
             } else if (tag == QLatin1String("tabview")) {
-                L(QStringLiteral("%1 = mg_tabview_create(%2);").arg(v, parent));
+                L(QStringLiteral("%1 = mui_tabview_create(%2);").arg(v, parent));
             } else if (tag == QLatin1String("tab")) {
                 if (!n->parent || n->parent->tag != QLatin1String("tabview")) { m_r.errors << QObject::tr("%1: A <tab> belongs inside a <tabview>.").arg(s.name); return; }
-                L(QStringLiteral("%1 = mg_tabview_add(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("title")))));
+                L(QStringLiteral("%1 = mui_tabview_add(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("title")))));
             } else if (tag == QLatin1String("dialog")) {
                 if (sc.fragment) { m_r.errors << QObject::tr("%1: A template can't add a dialog. Put the dialog in the screen, and open it with show().").arg(s.name); return; }
                 if (!parseBool(n, QStringLiteral("open"), false)) {
@@ -775,10 +775,10 @@ private:
                 m_usage.tags.insert(QStringLiteral("button"));
                 L(QStringLiteral("{"));
                 L(QStringLiteral("    static const char *const names[] = { %1 };").arg(quoted.join(QStringLiteral(", "))));
-                L(QStringLiteral("    %1 = mg_dialog_create(%2, %3, names, %4);").arg(v, cString(n->attr(QStringLiteral("title"))), cString(n->attr(QStringLiteral("message")))).arg(names.size()));
+                L(QStringLiteral("    %1 = mui_dialog_create(%2, %3, names, %4);").arg(v, cString(n->attr(QStringLiteral("title"))), cString(n->attr(QStringLiteral("message")))).arg(names.size()));
                 L(QStringLiteral("}"));
                 const QString pop = QStringLiteral("pop_%1_%2").arg(sc.sid).arg(serial);
-                sc.globals << QStringLiteral("static mg_obj_t *%1;").arg(pop);
+                sc.globals << QStringLiteral("static mui_obj_t *%1;").arg(pop);
                 sc.popups << pop;
                 L(QStringLiteral("%1 = %2;").arg(pop, v));
             } else {
@@ -790,17 +790,17 @@ private:
                 L(QStringLiteral("if (!%1) return false;").arg(v));
 
             // The common attributes, in the order that the runtime applies them.
-            const QString pw = QStringLiteral("mg_obj_screen_rect(%1).w").arg(parent), ph = QStringLiteral("mg_obj_screen_rect(%1).h").arg(parent);
+            const QString pw = QStringLiteral("mui_obj_screen_rect(%1).w").arg(parent), ph = QStringLiteral("mui_obj_screen_rect(%1).h").arg(parent);
             const QString x = dim(n->attr(QStringLiteral("x")), pw, QStringLiteral("%1->rect.x").arg(v));
             const QString y = dim(n->attr(QStringLiteral("y")), ph, QStringLiteral("%1->rect.y").arg(v));
-            const QString w = dim(n->attr(QStringLiteral("w")), pw, QStringLiteral("mg_obj_screen_rect(%1).w").arg(v));
-            const QString h = dim(n->attr(QStringLiteral("h")), ph, QStringLiteral("mg_obj_screen_rect(%1).h").arg(v));
+            const QString w = dim(n->attr(QStringLiteral("w")), pw, QStringLiteral("mui_obj_screen_rect(%1).w").arg(v));
+            const QString h = dim(n->attr(QStringLiteral("h")), ph, QStringLiteral("mui_obj_screen_rect(%1).h").arg(v));
             if (tag != QLatin1String("dialog")) {      // the runtime centers a dialog
-                L(QStringLiteral("mg_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
-                L(QStringLiteral("mg_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
+                L(QStringLiteral("mui_obj_set_pos(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, x, y));
+                L(QStringLiteral("mui_obj_set_size(%1, (int16_t)(%2), (int16_t)(%3));").arg(v, w, h));
             }
-            if (parseBool(n, QStringLiteral("hidden"), false)) L(QStringLiteral("mg_obj_set_hidden(%1, true);").arg(v));
-            if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mg_obj_set_enabled(%1, false);").arg(v));
+            if (parseBool(n, QStringLiteral("hidden"), false)) L(QStringLiteral("mui_obj_set_hidden(%1, true);").arg(v));
+            if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mui_obj_set_enabled(%1, false);").arg(v));
             if (n->has(QStringLiteral("opacity"))) {
                 int o = 0;
                 const QString a = n->attr(QStringLiteral("opacity"));
@@ -808,14 +808,14 @@ private:
                 if (a.endsWith(QLatin1Char('%'))) { ok = parseInt(a.chopped(1), &o); o = 255 * o / 100; } else ok = parseInt(a, &o);
                 if (ok) {
                     m_usage.opacity = true;
-                    L(QStringLiteral("#if MG_CFG_OPACITY"));
-                    L(QStringLiteral("mg_obj_set_opacity(%1, %2);").arg(v).arg(qBound(0, o, 255)));
+                    L(QStringLiteral("#if MUI_CFG_OPACITY"));
+                    L(QStringLiteral("mui_obj_set_opacity(%1, %2);").arg(v).arg(qBound(0, o, 255)));
                     L(QStringLiteral("#endif"));
                 }
             }
             if (n->has(QStringLiteral("font"))) {
                 const QString f = fontRef(n->attr(QStringLiteral("font")));
-                if (!f.isEmpty()) L(QStringLiteral("mg_obj_set_font(%1, %2);").arg(v, f));
+                if (!f.isEmpty()) L(QStringLiteral("mui_obj_set_font(%1, %2);").arg(v, f));
             }
 
             // the id
@@ -826,7 +826,7 @@ private:
                 const QString sym = QStringLiteral("ui_%1_%2").arg(sc.idSid, ident(id));
                 if (!sc.publicIds.contains(sym)) {
                     sc.publicIds << sym;
-                    sc.globals << QStringLiteral("mg_obj_t *%1;").arg(sym);
+                    sc.globals << QStringLiteral("mui_obj_t *%1;").arg(sym);
                     sc.ids << id;
                 }
                 L(QStringLiteral("%1 = %2;").arg(sym, v));
@@ -897,9 +897,9 @@ private:
                     const QString wrap = QStringLiteral("k_%1_d%2").arg(sc.sid).arg(serial);
                     const QString idPtr = id.isEmpty() ? QStringLiteral("NULL") : QStringLiteral("&ui_%1_%2").arg(sc.idSid, ident(id));
                     sc.tables += QStringLiteral("static const ui_dialog_t %1 = { &%2, %3, &pop_%4_%5 };\n").arg(wrap, table, idPtr, sc.sid).arg(serial);
-                    L(QStringLiteral("mg_obj_set_callback(%1, ui_dialog_dispatch, (void *)&%2);").arg(v, wrap));
+                    L(QStringLiteral("mui_obj_set_callback(%1, ui_dialog_dispatch, (void *)&%2);").arg(v, wrap));
                 } else {
-                    L(QStringLiteral("mg_obj_set_callback(%1, ui_dispatch, (void *)&%2);").arg(v, table));
+                    L(QStringLiteral("mui_obj_set_callback(%1, ui_dispatch, (void *)&%2);").arg(v, table));
                 }
             }
 
@@ -909,28 +909,28 @@ private:
                 (n->has(QStringLiteral("grow")) || n->has(QStringLiteral("margin")) || n->has(QStringLiteral("self")))) {
                 static const QStringList selfNames = { "start", "center", "end", "stretch" };
                 const int self = selfNames.indexOf(n->attr(QStringLiteral("self")));
-                L(QStringLiteral("mg_flex_item(%1, (uint8_t)%2, (uint8_t)%3, %4);").arg(v).arg(attrU8(n, QStringLiteral("grow"), 0)).arg(attrU8(n, QStringLiteral("margin"), 0)).arg(self < 0 ? QStringLiteral("MG_FLEX_SELF_AUTO") : QString::number(self)));
+                L(QStringLiteral("mui_flex_item(%1, (uint8_t)%2, (uint8_t)%3, %4);").arg(v).arg(attrU8(n, QStringLiteral("grow"), 0)).arg(attrU8(n, QStringLiteral("margin"), 0)).arg(self < 0 ? QStringLiteral("MUI_FLEX_SELF_AUTO") : QString::number(self)));
             }
             // A child of a grid: its cell, its span, and how it sits in them.
             if (parentTag == QLatin1String("grid") && (n->has(QStringLiteral("row")) || n->has(QStringLiteral("col")))) {
-                static const char *const cellNames[] = { "MG_ALIGN_FILL", "MG_ALIGN_CENTER", "MG_ALIGN_LEFT", "MG_ALIGN_RIGHT", "MG_ALIGN_TOP", "MG_ALIGN_BOTTOM",
-                                                         "MG_ALIGN_TOP_LEFT", "MG_ALIGN_TOP_RIGHT", "MG_ALIGN_BOTTOM_LEFT", "MG_ALIGN_BOTTOM_RIGHT" };
+                static const char *const cellNames[] = { "MUI_ALIGN_FILL", "MUI_ALIGN_CENTER", "MUI_ALIGN_LEFT", "MUI_ALIGN_RIGHT", "MUI_ALIGN_TOP", "MUI_ALIGN_BOTTOM",
+                                                         "MUI_ALIGN_TOP_LEFT", "MUI_ALIGN_TOP_RIGHT", "MUI_ALIGN_BOTTOM_LEFT", "MUI_ALIGN_BOTTOM_RIGHT" };
                 static const QStringList cells = { "fill", "center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right" };
                 const int cell = cells.indexOf(n->attr(QStringLiteral("cell")));
-                L(QStringLiteral("mg_grid_place_span(%1, (uint8_t)%2, (uint8_t)%3, (uint8_t)%4, (uint8_t)%5, %6);").arg(v)
+                L(QStringLiteral("mui_grid_place_span(%1, (uint8_t)%2, (uint8_t)%3, (uint8_t)%4, (uint8_t)%5, %6);").arg(v)
                       .arg(attrU8(n, QStringLiteral("row"), 0)).arg(attrU8(n, QStringLiteral("col"), 0)).arg(attrRange(n, QStringLiteral("row-span"), 1, 1, 255))
                       .arg(attrRange(n, QStringLiteral("col-span"), 1, 1, 255)).arg(cellNames[cell < 0 ? 0 : cell]));
             }
 
             // Style attributes, as the runtime applies them.
             static const char *const styleKeys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
-            // A panel with `bg="none"` draws no box. The switch MG_CFG_PANEL_NONE turns that on in the core, and config.h sets it when a
+            // A panel with `bg="none"` draws no box. The switch MUI_CFG_PANEL_NONE turns that on in the core, and config.h sets it when a
             // screen uses it. With the switch off, the call is not compiled, as the runtime ignores the value.
             const bool noBox = n->isGroup();
             if (noBox) {
                 m_usage.panelNone = true;
-                L(QStringLiteral("#if MG_CFG_PANEL_NONE"));
-                L(QStringLiteral("mg_panel_set_box(%1, false);").arg(v));
+                L(QStringLiteral("#if MUI_CFG_PANEL_NONE"));
+                L(QStringLiteral("mui_panel_set_box(%1, false);").arg(v));
                 L(QStringLiteral("#endif"));
             }
             bool anyStyle = false;
@@ -938,14 +938,14 @@ private:
             if (anyStyle) {
                 m_usage.style = true;
                 const QString st = QStringLiteral("st_%1_%2").arg(sc.sid).arg(serial);
-                sc.globals << QStringLiteral("static mg_style_t %1;").arg(st);
-                L(QStringLiteral("#if MG_CFG_OBJ_STYLE"));
-                L(QStringLiteral("%1 = *mg_obj_style(%2);").arg(st, v));
+                sc.globals << QStringLiteral("static mui_style_t %1;").arg(st);
+                L(QStringLiteral("#if MUI_CFG_OBJ_STYLE"));
+                L(QStringLiteral("%1 = *mui_obj_style(%2);").arg(st, v));
                 quint32 col;
                 if (n->has(QStringLiteral("bg")) && parseColor(n->attr(QStringLiteral("bg")), &col)) {
                     // A style passes down to the children, and `accent` is the fill of buttons, sliders, and toggles. So a
                     // panel keeps its color for itself, as the runtime does, and a button in it keeps its own fill and label.
-                    if (tag == QLatin1String("panel")) L(QStringLiteral("mg_panel_set_color(%1, %2);").arg(v, hex(col)));
+                    if (tag == QLatin1String("panel")) L(QStringLiteral("mui_panel_set_color(%1, %2);").arg(v, hex(col)));
                     else L(QStringLiteral("%1.accent = %1.accent_hover = %2;").arg(st, hex(col)));
                 }
                 if (n->has(QStringLiteral("color")) && parseColor(n->attr(QStringLiteral("color")), &col)) {
@@ -955,7 +955,7 @@ private:
                 if (n->has(QStringLiteral("radius"))) L(QStringLiteral("%1.radius = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("radius"), 0)));
                 {   // The runtime always recomputes the border color, so an inherited border follows the text color.
                     m_usage.border = true;
-                    L(QStringLiteral("#if MG_CFG_BORDER"));
+                    L(QStringLiteral("#if MUI_CFG_BORDER"));
                     if (n->has(QStringLiteral("border"))) L(QStringLiteral("%1.border = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("border"), 0)));
                     const bool bc = n->has(QStringLiteral("border-color")) && parseColor(n->attr(QStringLiteral("border-color")), &col);
                     L(QStringLiteral("%1.border_color = %2;").arg(st, bc ? hex(col) : QStringLiteral("(%1.border ? %1.text : 0)").arg(st)));
@@ -963,11 +963,11 @@ private:
                 }
                 if (n->has(QStringLiteral("shadow"))) {
                     m_usage.shadow = true;
-                    L(QStringLiteral("#if MG_CFG_SHADOW"));
+                    L(QStringLiteral("#if MUI_CFG_SHADOW"));
                     L(QStringLiteral("%1.shadow = (uint8_t)%2; %1.shadow_dy = 2; %1.shadow_alpha = 90; %1.shadow_color = 0;").arg(st).arg(attrU8(n, QStringLiteral("shadow"), 0)));
                     L(QStringLiteral("#endif"));
                 }
-                L(QStringLiteral("mg_obj_set_style(%1, &%2);").arg(v, st));
+                L(QStringLiteral("mui_obj_set_style(%1, &%2);").arg(v, st));
                 L(QStringLiteral("#endif"));
             }
 
@@ -975,7 +975,7 @@ private:
             if (fitText) {
                 const bool isButton = tag == QLatin1String("button");
                 const QString text = cString(n->text.trimmed());
-                L(QStringLiteral("%1(%2, %3);").arg(isButton ? "mg_button_set_text" : "mg_label_set_text", v, text));
+                L(QStringLiteral("%1(%2, %3);").arg(isButton ? "mui_button_set_text" : "mui_label_set_text", v, text));
                 L(QStringLiteral("ui_fit(%1, %2, %3, %4, %5, %6);").arg(v).arg(n->has(QStringLiteral("w")) ? 1 : 0)
                       .arg(n->has(QStringLiteral("h")) ? 1 : 0).arg(isButton ? 16 : 0).arg(isButton ? 8 : 0).arg(text));
             }
@@ -991,7 +991,7 @@ private:
             for (const Node *ch : n->children)
                 if (ch->isElement() && ch->tag != QLatin1String("script")) visit(ch, v);
             if (tag == QLatin1String("tabview") && attrInt(n, QStringLiteral("selected"), 0) > 0)
-                L(QStringLiteral("mg_tabview_select(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("selected"), 0)));
+                L(QStringLiteral("mui_tabview_select(%1, %2);").arg(v).arg(attrInt(n, QStringLiteral("selected"), 0)));
         };
 
         for (const Node *r : roots) {
@@ -1042,22 +1042,22 @@ private:
             }
             sc.globals << tc.globals;
             sc.tables += tc.tables;
-            QString f = QStringLiteral("/* The template at line %1 of the script. */\nbool %2(mg_obj_t *parent)\n{\n").arg(t.line).arg(t.symbol);
+            QString f = QStringLiteral("/* The template at line %1 of the script. */\nbool %2(mui_obj_t *parent)\n{\n").arg(t.line).arg(t.symbol);
             if (tc.count > 0) {
                 QStringList vars;
                 for (int i = 1; i <= tc.count; ++i) vars << QStringLiteral("*o%1 = NULL").arg(i);
-                f += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
+                f += QStringLiteral("    mui_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
             }
             QStringList syms;
             for (const QString &a : tc.idAssigned) if (!syms.contains(a)) syms << a;
-            for (int i = 0; i < syms.size(); ++i) f += QStringLiteral("    mg_obj_t *old%1 = %2;\n").arg(i).arg(syms[i]);
+            for (int i = 0; i < syms.size(); ++i) f += QStringLiteral("    mui_obj_t *old%1 = %2;\n").arg(i).arg(syms[i]);
             f += QStringLiteral("    if (!parent) parent = ui_%1_root;\n    if (!parent) return false;\n").arg(sc.sid);
             if (tc.count > 0) {
                 QString body = tc.body;
                 body.replace(QStringLiteral("return false;"), QStringLiteral("goto fail;"));
-                f += body + QStringLiteral("    mg_obj_invalidate(parent);\n    return true;\nfail:\n");
+                f += body + QStringLiteral("    mui_obj_invalidate(parent);\n    return true;\nfail:\n");
                 for (int i = 0; i < syms.size(); ++i) f += QStringLiteral("    %1 = old%2;\n").arg(syms[i]).arg(i);
-                for (const QString &rv : rootVars) f += QStringLiteral("    if (%1) mg_obj_delete(%1);\n").arg(rv);
+                for (const QString &rv : rootVars) f += QStringLiteral("    if (%1) mui_obj_delete(%1);\n").arg(rv);
                 f += QStringLiteral("    return false;\n}\n\n");
             } else {
                 f += QStringLiteral("    return true;\n}\n\n");
@@ -1073,7 +1073,7 @@ private:
         for (const PlacedAsset &a : m_assets) {
             if (a.name.compare(r.name, Qt::CaseInsensitive) != 0) continue;
             const MemoryRegion *m = m_p.memory(a.memory);
-            const QString macro = r.kind == Resource::Kind::Font ? QStringLiteral("MG_FONT") : QStringLiteral("MG_IMAGE");
+            const QString macro = r.kind == Resource::Kind::Font ? QStringLiteral("MUI_FONT") : QStringLiteral("MUI_IMAGE");
             const QString addr = QString::asprintf("0x%08Xu", a.address);
             if (m && m->kind == MemoryRegion::Kind::Mapped) return QStringLiteral("%1_MEM((const uint8_t *)%2)").arg(macro, addr);
             return QStringLiteral("%1_EXT(%2)").arg(macro, addr);
@@ -1095,7 +1095,7 @@ private:
         for (const Resource &r : m_p.resources) {
             const bool font = r.kind == Resource::Kind::Font;
             const QString sym = QStringLiteral("ui_%1_%2").arg(font ? "font" : "image", ident(r.name));
-            const QString type = font ? QStringLiteral("mg_font_t") : QStringLiteral("mg_image_t");
+            const QString type = font ? QStringLiteral("mui_font_t") : QStringLiteral("mui_image_t");
             const QString init = assetInit(r);
             if (init.isEmpty()) {
                 if (m_usedRes.contains(r.name)) m_r.errors << QObject::tr("The resource “%1” has no place in memory. Give it a memory in its properties.").arg(r.name);
@@ -1114,14 +1114,14 @@ private:
         }
 
         if (m_hasScripts) {
-            const QString mgsH = readTemplate(QStringLiteral("mgs.h")), mgsC = readTemplate(QStringLiteral("mgs.c"));
-            if (mgsH.isEmpty() || mgsC.isEmpty()) { m_r.errors << QObject::tr("Studio's script support files are missing from this build."); return false; }
-            if (!put(QStringLiteral("mgs.h"), mgsH) || !put(QStringLiteral("mgs.c"), mgsC) || !put(QStringLiteral("ui_script.h"), m_script.header) ||
+            const QString muisH = readTemplate(QStringLiteral("muis.h")), muisC = readTemplate(QStringLiteral("muis.c"));
+            if (muisH.isEmpty() || muisC.isEmpty()) { m_r.errors << QObject::tr("Studio's script support files are missing from this build."); return false; }
+            if (!put(QStringLiteral("muis.h"), muisH) || !put(QStringLiteral("muis.c"), muisC) || !put(QStringLiteral("ui_script.h"), m_script.header) ||
                 !put(QStringLiteral("ui_script.c"), m_script.code))
                 return false;
         }
 
-        if (m_mgs && (!put(QStringLiteral("mgs_scripts.h"), m_mgsHeader) || !put(QStringLiteral("mgs_scripts.c"), m_mgsSource))) return false;
+        if (m_muis && (!put(QStringLiteral("muis_scripts.h"), m_muisHeader) || !put(QStringLiteral("muis_scripts.c"), m_muisSource))) return false;
 
         if (!put(QStringLiteral("config.h"), configH()) || !put(QStringLiteral("ui.h"), uiH()) || !put(QStringLiteral("ui.c"), uiC()) ||
             !put(QStringLiteral("ui_hooks.h"), hooksH()) || !put(QStringLiteral("ui_port.h"), portH()) || !put(QStringLiteral("README.txt"), readme()))
@@ -1137,12 +1137,12 @@ private:
     QString fmtMacro() const
     {
         const QString f = m_p.display.format;
-        if (f == QLatin1String("mono1")) return QStringLiteral("MG_FMT_MONO1");
-        if (f == QLatin1String("gray4")) return QStringLiteral("MG_FMT_GRAY4");
-        if (f == QLatin1String("gray8")) return QStringLiteral("MG_FMT_GRAY8");
-        if (f == QLatin1String("rgb888")) return QStringLiteral("MG_FMT_RGB888");
-        if (f == QLatin1String("argb8888")) return QStringLiteral("MG_FMT_ARGB8888");
-        return QStringLiteral("MG_FMT_RGB565");
+        if (f == QLatin1String("mono1")) return QStringLiteral("MUI_FMT_MONO1");
+        if (f == QLatin1String("gray4")) return QStringLiteral("MUI_FMT_GRAY4");
+        if (f == QLatin1String("gray8")) return QStringLiteral("MUI_FMT_GRAY8");
+        if (f == QLatin1String("rgb888")) return QStringLiteral("MUI_FMT_RGB888");
+        if (f == QLatin1String("argb8888")) return QStringLiteral("MUI_FMT_ARGB8888");
+        return QStringLiteral("MUI_FMT_RGB565");
     }
 
     bool hasExternal() const
@@ -1161,25 +1161,25 @@ private:
                             " * Studio writes this file again on every export, so change the project and not this file. */\n"
                             "#ifndef UI_CONFIG_H\n#define UI_CONFIG_H\n\n");
         c += QStringLiteral("/* The display: %1 x %2, %3. */\n").arg(m_p.display.width).arg(m_p.display.height).arg(m_p.display.format);
-        c += QStringLiteral("#define MG_CFG_FORMAT %1\n").arg(fmtMacro());
-        if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MG_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
-        c += QStringLiteral("#define MG_PROJECT_WIDTH %1\n#define MG_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
+        c += QStringLiteral("#define MUI_CFG_FORMAT %1\n").arg(fmtMacro());
+        if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MUI_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
+        c += QStringLiteral("#define MUI_PROJECT_WIDTH %1\n#define MUI_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
 
         c += QStringLiteral("\n/* The widgets that the screens use. */\n");
-        for (const QString &w : widgets) c += QStringLiteral("#define MG_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
+        for (const QString &w : widgets) c += QStringLiteral("#define MUI_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
         c += QStringLiteral("\n/* The widgets that Studio doesn't place yet. */\n");
-        for (const QString &w : unused) c += QStringLiteral("#define MG_USE_%1 0\n").arg(w);
+        for (const QString &w : unused) c += QStringLiteral("#define MUI_USE_%1 0\n").arg(w);
 
         c += QStringLiteral("\n/* Drawing features. */\n");
-        c += QStringLiteral("#define MG_CFG_OBJ_STYLE %1\n#define MG_CFG_BORDER %2\n#define MG_CFG_SHADOW %3\n#define MG_CFG_OPACITY %4\n#define MG_CFG_GRADIENT 0\n")
+        c += QStringLiteral("#define MUI_CFG_OBJ_STYLE %1\n#define MUI_CFG_BORDER %2\n#define MUI_CFG_SHADOW %3\n#define MUI_CFG_OPACITY %4\n#define MUI_CFG_GRADIENT 0\n")
                  .arg(m_usage.style ? 1 : 0).arg(m_usage.border ? 1 : 0).arg(m_usage.shadow ? 1 : 0).arg(m_usage.opacity ? 1 : 0);
 
-        c += QStringLiteral("#define MG_CFG_PANEL_NONE %1\n").arg(m_usage.panelNone ? 1 : 0);
+        c += QStringLiteral("#define MUI_CFG_PANEL_NONE %1\n").arg(m_usage.panelNone ? 1 : 0);
 
-        c += QStringLiteral("\n/* Layout features. */\n#define MG_CFG_FLEX_WRAP %1\n#define MG_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
+        c += QStringLiteral("\n/* Layout features. */\n#define MUI_CFG_FLEX_WRAP %1\n#define MUI_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
 
         const bool anim = m_script.features.contains(QStringLiteral("anim"));
-        c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MG_CFG_ANIM %1\n#define MG_CFG_STATE_ANIM %1\n#define MG_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
+        c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MUI_CFG_ANIM %1\n#define MUI_CFG_STATE_ANIM %1\n#define MUI_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
 
         bool argb = false, pal = false, alpha = false, rle = false, kern = false;
         for (const Resource &r : m_p.resources) {
@@ -1190,27 +1190,27 @@ private:
             rle = rle || r.rle;
         }
         c += QStringLiteral("\n/* The image and font formats that the resources use. */\n");
-        c += QStringLiteral("#define MG_CFG_IMG_ARGB %1\n#define MG_CFG_IMG_PALETTE %2\n#define MG_CFG_IMG_ALPHA %3\n#define MG_CFG_IMG_RLE %4\n")
+        c += QStringLiteral("#define MUI_CFG_IMG_ARGB %1\n#define MUI_CFG_IMG_PALETTE %2\n#define MUI_CFG_IMG_ALPHA %3\n#define MUI_CFG_IMG_RLE %4\n")
                  .arg(argb ? 1 : 0).arg(pal ? 1 : 0).arg(alpha ? 1 : 0).arg(rle ? 1 : 0);
-        c += QStringLiteral("#define MG_CFG_IMG_SCALE 0\n#define MG_CFG_IMG_NINE 0\n#define MG_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
+        c += QStringLiteral("#define MUI_CFG_IMG_SCALE 0\n#define MUI_CFG_IMG_NINE 0\n#define MUI_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
 
-        c += QStringLiteral("\n/* Input features that the screens don't use. */\n#define MG_CFG_KINETIC 0\n#define MG_CFG_LONG_PRESS 0\n#define MG_CFG_SWIPE 0\n#define MG_CFG_MULTITOUCH 0\n");
+        c += QStringLiteral("\n/* Input features that the screens don't use. */\n#define MUI_CFG_KINETIC 0\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n");
 
         c += QStringLiteral("\n/* Scripts. */\n");
         if (m_hasScripts) {
             int timers = m_o.scriptTimers;
             if (timers < 0) timers = m_script.features.contains(QStringLiteral("timers")) ? 4 : 0;
             const bool nav = m_script.features.contains(QStringLiteral("nav"));
-            c += QStringLiteral("#define MG_SCRIPT_TIMERS %1\n#define MG_SCRIPT_NAV %2\n").arg(timers).arg(nav ? 1 : 0);
+            c += QStringLiteral("#define MUI_SCRIPT_TIMERS %1\n#define MUI_SCRIPT_NAV %2\n").arg(timers).arg(nav ? 1 : 0);
             // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
             const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
-            c += QStringLiteral("#define MG_SCRIPT_ON %1\n").arg(handlers);
+            c += QStringLiteral("#define MUI_SCRIPT_ON %1\n").arg(handlers);
             const int binds = m_script.features.contains(QStringLiteral("bind")) ? qMin(8, qMax(1, m_script.bindings)) : 0;
-            c += QStringLiteral("#define MG_SCRIPT_BINDS %1\n#define MG_SCRIPT_WATCH %2\n").arg(binds).arg(binds * 3);
-            c += QStringLiteral("#define MG_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
-            c += QStringLiteral("#define MG_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
+            c += QStringLiteral("#define MUI_SCRIPT_BINDS %1\n#define MUI_SCRIPT_WATCH %2\n").arg(binds).arg(binds * 3);
+            c += QStringLiteral("#define MUI_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
+            c += QStringLiteral("#define MUI_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
         } else {
-            c += m_mgs ? QStringLiteral("/* The scripts are in mgs_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
+            c += m_muis ? QStringLiteral("/* The scripts are in muis_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
         }
         c += QStringLiteral("\n#endif\n");
         return c;
@@ -1220,10 +1220,10 @@ private:
     {
         QString h;
         h += QStringLiteral("/* Generated by mUI Studio. Do not edit. */\n#ifndef UI_H\n#define UI_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mg_display_t *display);\n\n");
+        h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mui_display_t *display);\n\n");
         h += QStringLiteral("/* Shows a screen by name. Returns false if there is no such screen. */\nbool ui_show(const char *screen);\n\n");
-        h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mg_refresh_step() or mg_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
-        if ((m_mgs || m_usage.nav || m_script.features.contains(QStringLiteral("nav"))))
+        h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mui_refresh_step() or mui_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
+        if ((m_muis || m_usage.nav || m_script.features.contains(QStringLiteral("nav"))))
             h += QStringLiteral("/* Asks ui_tick() to show a screen, or to go back when the name is empty. The goto and\n * back attributes, and scripts, call it. */\nvoid ui_navigate_request(const char *name);\n\n");
         h += QStringLiteral("/* The screens, in the order of the project. */\n");
         for (const ScreenCode &s : m_codes) h += QStringLiteral("#define UI_SCREEN_%1 \"%2\"\n").arg(s.sid.toUpper(), s.name);
@@ -1239,8 +1239,8 @@ private:
     {
         QString h;
         h += QStringLiteral("/* Generated by mUI Studio. Do not edit.\n *\n * The functions that you write. */\n#ifndef UI_HOOKS_H\n#define UI_HOOKS_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        h += QStringLiteral("/* Event handlers that a screen names and no script defines. The library calls each\n * one from mg_input_pointer() and the other input functions. */\n");
-        for (const QString &n : m_hooks) h += QStringLiteral("void ui_on_%1(mg_obj_t *obj, mg_event_t event);\n").arg(n);
+        h += QStringLiteral("/* Event handlers that a screen names and no script defines. The library calls each\n * one from mui_input_pointer() and the other input functions. */\n");
+        for (const QString &n : m_hooks) h += QStringLiteral("void ui_on_%1(mui_obj_t *obj, mui_event_t event);\n").arg(n);
         if (m_hooks.isEmpty()) h += QStringLiteral("/* No handler needs your code. */\n");
         h += QStringLiteral("\n/* Functions that scripts call with call(\"name\", argument). The argument is text, and\n * the return value goes back to the script as a number. */\n");
         for (const QString &n : m_script.natives) h += QStringLiteral("int32_t %1(const char *argument);\n").arg(TsToC::nativeName(n));
@@ -1258,11 +1258,11 @@ private:
     {
         QString h;
         h += QStringLiteral("/* Generated by mUI Studio. Do not edit.\n *\n * The functions that only your board can provide. They are in ui_port.c, which Studio\n * writes once and never overwrites. */\n#ifndef UI_PORT_H\n#define UI_PORT_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        h += QStringLiteral("/* Starts sending a band of pixels to the display and returns at once. When the\n * transfer ends, call mg_display_flush_done(), usually from the DMA interrupt. */\nvoid ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len);\n\n");
+        h += QStringLiteral("/* Starts sending a band of pixels to the display and returns at once. When the\n * transfer ends, call mui_display_flush_done(), usually from the DMA interrupt. */\nvoid ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);\n\n");
         h += QStringLiteral("/* Called while the library waits. Put the CPU to sleep here, or leave it empty. */\nvoid ui_port_idle(void *ctx);\n\n");
         if (hasExternal())
-            h += QStringLiteral("/* Starts reading `len` bytes at `addr` of external memory into `dst` and returns at\n * once. Then call mg_storage_read_done(). The addresses are the ones in assets.h. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len);\n\n");
-        h += QStringLiteral("/* Fills in the display description for this project. */\nvoid ui_port_display(mg_display_t *display);\n");
+            h += QStringLiteral("/* Starts reading `len` bytes at `addr` of external memory into `dst` and returns at\n * once. Then call mui_storage_read_done(). The addresses are the ones in assets.h. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len);\n\n");
+        h += QStringLiteral("/* Fills in the display description for this project. */\nvoid ui_port_display(mui_display_t *display);\n");
         h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
         return h;
     }
@@ -1271,15 +1271,15 @@ private:
     {
         QString c;
         c += QStringLiteral("/* The board side of the user interface. Fill in the bodies marked TODO.\n *\n * Studio wrote this file once. It never overwrites it, so your changes are safe. */\n#include \"ui_port.h\"\n\n#include \"config.h\"\n\n");
-        c += QStringLiteral("/* TODO: send one band to the display. A band is `area->h` rows of `MG_STRIDE(area->w)`\n * bytes. Set the display's window to `area` and start the transfer. */\n"
-                            "void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)\n{\n    (void)ctx; (void)area; (void)pixels; (void)len;\n"
+        c += QStringLiteral("/* TODO: send one band to the display. A band is `area->h` rows of `MUI_STRIDE(area->w)`\n * bytes. Set the display's window to `area` and start the transfer. */\n"
+                            "void ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)\n{\n    (void)ctx; (void)area; (void)pixels; (void)len;\n"
                             "    /* lcd_set_window(area->x, area->y, area->w, area->h); */\n    /* spi_dma_start(pixels, len); */\n"
-                            "    mg_display_flush_done();    /* Remove this line when the DMA interrupt calls it. */\n}\n\n");
+                            "    mui_display_flush_done();    /* Remove this line when the DMA interrupt calls it. */\n}\n\n");
         c += QStringLiteral("void ui_port_idle(void *ctx)\n{\n    (void)ctx;\n    /* __WFI(); */\n}\n\n");
         if (hasExternal())
             c += QStringLiteral("/* TODO: read from your external memory. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)\n{\n    (void)ctx; (void)addr;\n"
-                                "    /* qspi_read(addr, dst, len); */\n    for (uint32_t i = 0; i < len; i++) ((uint8_t *)dst)[i] = 0;\n    mg_storage_read_done();\n}\n\n");
-        c += QStringLiteral("void ui_port_display(mg_display_t *d)\n{\n    d->width = MG_PROJECT_WIDTH;\n    d->height = MG_PROJECT_HEIGHT;\n    d->band_lines = 16;\n"
+                                "    /* qspi_read(addr, dst, len); */\n    for (uint32_t i = 0; i < len; i++) ((uint8_t *)dst)[i] = 0;\n    mui_storage_read_done();\n}\n\n");
+        c += QStringLiteral("void ui_port_display(mui_display_t *d)\n{\n    d->width = MUI_PROJECT_WIDTH;\n    d->height = MUI_PROJECT_HEIGHT;\n    d->band_lines = 16;\n"
                             "    d->double_buffer = true;\n    d->flush = ui_port_flush;\n    d->idle = ui_port_idle;\n}\n");
         return c;
     }
@@ -1290,16 +1290,16 @@ private:
         r += QStringLiteral("Generated by mUI Studio.\n\nThis folder holds the user interface of the project as C code.\n\n"
                             "Build it\n  1. Compile the library: src/*.c and src/widgets/*.c, with the library's include/ folder on the include path.\n"
                             "  2. Add these files to your project: ui.c, ui_assets.c");
-        if (m_hasScripts) r += QStringLiteral(", ui_script.c, mgs.c");
-        if (m_mgs) r += QStringLiteral(", mgs_scripts.c");
-        r += QStringLiteral(", and ui_port.c.\n  3. Compile everything with -DMG_CONFIG_FILE=\\\"config.h\\\" and this folder on the include path.\n\n"
+        if (m_hasScripts) r += QStringLiteral(", ui_script.c, muis.c");
+        if (m_muis) r += QStringLiteral(", muis_scripts.c");
+        r += QStringLiteral(", and ui_port.c.\n  3. Compile everything with -DMUI_CONFIG_FILE=\\\"config.h\\\" and this folder on the include path.\n\n"
                             "Write\n  - ui_port.c: the display, and external memory if the project uses it. Studio never overwrites this file.\n");
         if (!m_hooks.isEmpty() || !m_script.natives.isEmpty()) r += QStringLiteral("  - The functions in ui_hooks.h: handlers that your screens name, and functions that scripts call.\n");
-        if (m_mgs)
-            r += QStringLiteral("  - The functions at the end of mgs_scripts.h that your scripts use: board_<name>(), mgs_print(),\n"
-                                "    mgs_load(), and mgs_save(). ui.c has mgs_element_get() and mgs_element_set().\n"
-                                "  - To raise an event, call mgs_call(\"name\", signature, args).\n");
-        r += QStringLiteral("\nRun it\n  mg_display_t display = {0};\n  ui_port_display(&display);\n  ui_init(&display);\n  for (;;) { ui_tick(elapsed_ms); mg_refresh_step(); }\n\n"
+        if (m_muis)
+            r += QStringLiteral("  - The functions at the end of muis_scripts.h that your scripts use: board_<name>(), muis_print(),\n"
+                                "    muis_load(), and muis_save(). ui.c has muis_element_get() and muis_element_set().\n"
+                                "  - To raise an event, call muis_call(\"name\", signature, args).\n");
+        r += QStringLiteral("\nRun it\n  mui_display_t display = {0};\n  ui_port_display(&display);\n  ui_init(&display);\n  for (;;) { ui_tick(elapsed_ms); mui_refresh_step(); }\n\n"
                             "Program the .bin files in the project's output folder at the addresses in assets.h.\n");
         return r;
     }
@@ -1315,82 +1315,82 @@ private:
     {
         QString c;
         c += QStringLiteral("/* Generated by mUI Studio. Do not edit. */\n#include \"ui.h\"\n\n#include <string.h>\n\n#include \"config.h\"\n#include \"ui_assets.h\"\n#include \"ui_hooks.h\"\n");
-        const bool nav = (m_mgs || m_usage.nav || m_script.features.contains(QStringLiteral("nav")));
+        const bool nav = (m_muis || m_usage.nav || m_script.features.contains(QStringLiteral("nav")));
         c += m_hasScripts ? QStringLiteral("#include \"ui_script.h\"\n#define UI_SCRIPTS 1\n") : QStringLiteral("#define UI_SCRIPTS 0\n");
-        c += m_mgs ? QStringLiteral("#include \"mgs_scripts.h\"\n#define UI_MGS 1\n\nstatic void ui_script_call(const char *name, const char *id);\nstatic void ui_timers_clear(void);\n") : QStringLiteral("#define UI_MGS 0\n");
+        c += m_muis ? QStringLiteral("#include \"muis_scripts.h\"\n#define UI_MUIS 1\n\nstatic void ui_script_call(const char *name, const char *id);\nstatic void ui_timers_clear(void);\n") : QStringLiteral("#define UI_MUIS 0\n");
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
-        c += QStringLiteral("\ntypedef void (*ui_hook_t)(mg_obj_t *obj, mg_event_t event);\n"
+        c += QStringLiteral("\ntypedef void (*ui_hook_t)(mui_obj_t *obj, mui_event_t event);\n"
                             "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
                             "/* Sends a click, a change, or a submit to the hook, the script function, or the screen change\n * that the element names. A name that starts with @ is a goto or back attribute. */\n"
-                            "static void ui_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
+                            "static void ui_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
                             "#if UI_NAV\n    if (h->script[i][0] == '@') {\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
-                            "#if UI_SCRIPTS\n    mgs_dispatch(h->script[i], (mgs_val)obj, (mgs_val)i);\n#endif\n#if UI_MGS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
+                            "#if UI_SCRIPTS\n    muis_dispatch(h->script[i], (muis_val)obj, (muis_val)i);\n#endif\n#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
         if (m_usage.tags.contains(QStringLiteral("dialog")))
             c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
                                 " * exists, so that it can read `who.choice`, and then clears the pointers to it, so that\n"
                                 " * nothing reads a deleted dialog afterward. */\n"
-                                "typedef struct { const ui_handlers_t *handlers; mg_obj_t **id; mg_obj_t **popup; } ui_dialog_t;\n\n"
-                                "static void ui_dialog_dispatch(mg_obj_t *obj, mg_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
-                                "    ui_dispatch(obj, ev, (void *)d->handlers);\n    if (ev != MG_EV_CLICKED) return;\n"
+                                "typedef struct { const ui_handlers_t *handlers; mui_obj_t **id; mui_obj_t **popup; } ui_dialog_t;\n\n"
+                                "static void ui_dialog_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
+                                "    ui_dispatch(obj, ev, (void *)d->handlers);\n    if (ev != MUI_EV_CLICKED) return;\n"
                                 "    if (d->id) *d->id = NULL;\n    *d->popup = NULL;\n}\n\n");
         c += QStringLiteral("/* A widget that sizes itself to its text gets that size again when the text arrives,\n * unless the screen fixed the size. */\n"
-                            "static void ui_fit(mg_obj_t *o, int fixed_w, int fixed_h, int extra_w, int extra_h, const char *text)\n{\n"
-                            "    const mg_font_t *font = mg_obj_style(o)->font;\n    mg_rect_t r = mg_obj_screen_rect(o);\n"
-                            "    int w = fixed_w ? r.w : mg_text_width(font, text) + extra_w;\n    int h = fixed_h ? r.h : mg_font_height(font) + extra_h;\n"
-                            "    mg_obj_set_size(o, (int16_t)w, (int16_t)h);\n}\n\n");
+                            "static void ui_fit(mui_obj_t *o, int fixed_w, int fixed_h, int extra_w, int extra_h, const char *text)\n{\n"
+                            "    const mui_font_t *font = mui_obj_style(o)->font;\n    mui_rect_t r = mui_obj_screen_rect(o);\n"
+                            "    int w = fixed_w ? r.w : mui_text_width(font, text) + extra_w;\n    int h = fixed_h ? r.h : mui_font_height(font) + extra_h;\n"
+                            "    mui_obj_set_size(o, (int16_t)w, (int16_t)h);\n}\n\n");
 
-        if (m_mgs) c += QStringLiteral("typedef struct { const char *id; mg_obj_t **object; } ui_element_t;\n\n");
+        if (m_muis) c += QStringLiteral("typedef struct { const char *id; mui_obj_t **object; } ui_element_t;\n\n");
         for (const ScreenCode &s : m_codes) {
-            c += QStringLiteral("/* ---- screen \"%1\" */\n\nstatic mg_obj_t *ui_%2_root;\n").arg(s.name, s.sid);
+            c += QStringLiteral("/* ---- screen \"%1\" */\n\nstatic mui_obj_t *ui_%2_root;\n").arg(s.name, s.sid);
             for (const QString &g : s.globals) c += g + QLatin1Char('\n');
             c += QLatin1Char('\n') + s.tables + QLatin1Char('\n');
             c += QStringLiteral("static bool %1_create(void)\n{\n").arg(s.sid);
             if (s.count > 0) {
                 QStringList vars;
                 for (int i = 1; i <= s.count; ++i) vars << QStringLiteral("*o%1 = NULL").arg(i);
-                c += QStringLiteral("    mg_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
+                c += QStringLiteral("    mui_obj_t %1;\n").arg(vars.join(QStringLiteral(", ")));
             }
             c += s.body + QStringLiteral("    return true;\n}\n\n") + s.after;
-            if (m_mgs) {
+            if (m_muis) {
                 c += QStringLiteral("static const ui_element_t k_%1_elements[] = {\n").arg(s.sid);
                 for (int i = 0; i < s.ids.size(); ++i) c += QStringLiteral("    { %1, &%2 },\n").arg(cString(s.ids[i]), s.publicIds[i]);
                 c += QStringLiteral("    { NULL, NULL }\n};\n\n");
             }
-            c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mg_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
-            for (const QString &p : s.popups) c += QStringLiteral("    if (%1 && mg_obj_valid(%1)) mg_obj_delete(%1);\n    %1 = NULL;\n").arg(p);
+            c += QStringLiteral("static void %1_destroy(void)\n{\n    if (ui_%1_root) mui_obj_delete(ui_%1_root);\n    ui_%1_root = NULL;\n").arg(s.sid);
+            for (const QString &p : s.popups) c += QStringLiteral("    if (%1 && mui_obj_valid(%1)) mui_obj_delete(%1);\n    %1 = NULL;\n").arg(p);
             for (const QString &g : s.globals)
-                if (!g.startsWith(QLatin1String("static"))) c += QStringLiteral("    %1 = NULL;\n").arg(QString(g).remove(QStringLiteral("mg_obj_t *")).chopped(1));
+                if (!g.startsWith(QLatin1String("static"))) c += QStringLiteral("    %1 = NULL;\n").arg(QString(g).remove(QStringLiteral("mui_obj_t *")).chopped(1));
             c += QStringLiteral("}\n\n");
         }
 
-        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    const void *script;\n#if UI_MGS\n    uint8_t number;                  /* of the screen in mgs_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
+        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    const void *script;\n#if UI_MUIS\n    uint8_t number;                  /* of the screen in muis_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
                             "static const ui_screen_t k_screens[] = {\n");
         for (const ScreenCode &s : m_codes)
             c += QStringLiteral("    { %1, %2_create, %2_destroy, %3%4 },\n").arg(cString(s.name), s.sid, m_hasScripts ? QStringLiteral("&%1").arg(TsToC::scriptSymbol(s.name)) : QStringLiteral("0"),
-                                                                          m_mgs ? QStringLiteral(", %1, k_%2_elements").arg(m_screenNumbers.value(s.name)).arg(s.sid) : QString());
+                                                                          m_muis ? QStringLiteral(", %1, k_%2_elements").arg(m_screenNumbers.value(s.name)).arg(s.sid) : QString());
         c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
                             "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
                             "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
                             "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
-                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    mgs_load((const mgs_script_t *)s->script);\n#endif\n#if UI_MGS\n    ui_timers_clear();\n    mgs_enter(s->number);\n    mgs_bind();\n#endif\n    return true;\n}\n\n"
+                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    muis_load((const muis_script_t *)s->script);\n#endif\n#if UI_MUIS\n    ui_timers_clear();\n    muis_enter(s->number);\n    muis_bind();\n#endif\n    return true;\n}\n\n"
                             "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
-        if (m_mgs) c += QString::fromLatin1(kElementGlue) + QString::fromLatin1(kSystemGlue);
+        if (m_muis) c += QString::fromLatin1(kElementGlue) + QString::fromLatin1(kSystemGlue);
         const QString font = defaultFont();
         if (hasExternal())
-            c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mg_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
-        c += QStringLiteral("bool ui_init(const mg_display_t *display)\n{\n    if (!mg_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction());
-        if (hasExternal()) c += QStringLiteral("    if (!mg_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
-        if (!font.isEmpty()) c += QStringLiteral("    mg_style()->font = &%1;\n").arg(font);
-        if (m_mgs) c += QStringLiteral("    if (!mgs_init()) return false;\n");
+            c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mui_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
+        c += QStringLiteral("bool ui_init(const mui_display_t *display)\n{\n    if (!mui_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction());
+        if (hasExternal()) c += QStringLiteral("    if (!mui_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
+        if (!font.isEmpty()) c += QStringLiteral("    mui_style()->font = &%1;\n").arg(font);
+        if (m_muis) c += QStringLiteral("    if (!muis_init()) return false;\n");
         c += QStringLiteral("    return ui_open(&k_screens[0]);\n}\n\n");
         if (nav)
             c += QStringLiteral("#if UI_NAV\n/* A change of screen waits for the next ui_tick(), so that a handler never deletes its own element. */\n"
                                 "static char g_nav[24];\nstatic bool g_nav_set;\n\n"
                                 "void ui_navigate_request(const char *name)\n{\n    if (strlen(name) >= sizeof g_nav) return;\n    strcpy(g_nav, name);\n    g_nav_set = true;\n}\n#endif\n\n");
-        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mg_tick(ms);\n#if UI_SCRIPTS\n    mgs_tick(ms);\n#endif\n#if UI_MGS\n    ui_timers_run(ms);\n#endif\n"
+        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mui_tick(ms);\n#if UI_SCRIPTS\n    muis_tick(ms);\n#endif\n#if UI_MUIS\n    ui_timers_run(ms);\n#endif\n"
                             "#if UI_NAV\n    if (g_nav_set) {\n        g_nav_set = false;\n        if (g_nav[0]) {\n            const ui_screen_t *s = ui_find(g_nav);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
-                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    mgs_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n#if UI_MGS\n    mgs_bind();\n#endif\n}\n");
+                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    muis_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n#if UI_MUIS\n    muis_bind();\n#endif\n}\n");
         return c;
     }
 
@@ -1403,8 +1403,8 @@ private:
     QList<TsToC::ScriptSource> m_scripts;
     TsToC::Result m_script;
     bool m_hasScripts = false;
-    bool m_mgs = false;             // the scripts are in the typed language
-    QString m_mgsHeader, m_mgsSource;
+    bool m_muis = false;            // the scripts are in the typed language
+    QString m_muisHeader, m_muisSource;
     QHash<QString, int> m_screenNumbers;
     QHash<QString, QHash<QString, bool>> m_typedFunctions;     // by screen: name, and whether it fits a handler
     Usage m_usage;

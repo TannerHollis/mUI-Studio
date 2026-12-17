@@ -376,15 +376,15 @@ step with an expression with `bind`. The C export supports all of them. For the 
 the new typed script language (see
 [the language design](../../docs/SCRIPT_LANGUAGE_DESIGN.md)):
 
-- **Global script** (`global.mgs`): variables and functions for every screen.
-- **Board declarations** (`board.mgs`): the functions that your firmware
+- **Global script** (`global.muis`): variables and functions for every screen.
+- **Board declarations** (`board.muis`): the functions that your firmware
   provides to scripts.
 
 Studio underlines errors as you type. Choose **Save** to write the files next
 to the project file, and then save the project so that it remembers them.
 
 **Build Bundle** and **Export C Code** use these files, with the screen scripts
-of type `mgs`. The editor checks them as you type, and completes the names that
+of type `muis`. The editor checks them as you type, and completes the names that
 they declare, the elements of your screen, and their members. It colors the
 language, and shows the parameters of the call that the cursor is in.
 
@@ -400,7 +400,7 @@ scripts under it.
 - Right-click a script to rename, remove, or move it. F2 renames, and Delete
   removes. Each change is one step that you can undo.
 
-A script that you add here has the type `mgs`. **Build Bundle** and **Export C
+A script that you add here has the type `muis`. **Build Bundle** and **Export C
 Code** include it. The C export refuses `append()` and `add()`, which need the
 XML runtime.
 
@@ -466,28 +466,28 @@ Studio writes the `bundle` folder inside the output folder:
 | `bin/ui.bin` | The whole bundle. |
 | `bin/ui_table.bin`, `bin/ui_fonts.bin`, and so on | A split bundle, one file for each section. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
-| `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mg_rt_set_bundle()`. |
-| `bin/mui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mg_init()`. Studio doesn't overwrite it. |
+| `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mui_rt_set_bundle()`. |
+| `bin/ui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mui_init()`. Studio doesn't overwrite it. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
-| `c/mui_bundle.c`, `c/mui_bundle.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MUI_FONTS_SECTION`. |
+| `c/ui_bundle_data.c`, `c/ui_bundle_data.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MUI_FONTS_SECTION`. |
 
 The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
 The bundle holds each screen in compiled form, not as XML text, so the **Pack
 documents** setting doesn't apply to it. If your firmware loads only compiled
-screens, set `MG_RT_XML` to 0 to leave out the XML parser. Studio compiles with
-the default `MG_XML_*` limits, so don't set lower ones on the board.
+screens, set `MUI_RT_XML` to 0 to leave out the XML parser. Studio compiles with
+the default `MUI_XML_*` limits, so don't set lower ones on the board.
 
-To run the scripts, build `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c` into your
-firmware, and call `mg_rt_sc_start()` after `mg_rt_set_bundle()`.
+To run the scripts, build `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c` into your
+firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
 
 The bundle has two limits:
 
-- The runtime runs one script engine. If the bundle has scripts of type `mgs`,
+- The runtime runs one script engine. If the bundle has scripts of type `muis`,
   scripts of other types don't run.
 - The runtime doesn't look up fonts and images in the bundle by itself. Your
-  resolver gets them with `mg_bundle_find()`.
+  resolver gets them with `mui_bundle_find()`.
 
 ### Read the memory map
 
@@ -520,7 +520,7 @@ Choose **Project > Project Properties**, open the **Display** tab, and set
 **Screen style** to **Dark**, **Light**, **Black and white**, **mUI Light**, or
 **mUI Dark**. The canvas draws with it, and the C export sets it in `ui_init()`.
 A program that loads documents or a bundle sets the style itself, with the matching
-`mg_style_...()` function.
+`mui_style_...()` function.
 
 ## The title bar
 

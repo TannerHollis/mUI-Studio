@@ -40,7 +40,7 @@ public:
     // is still baking is drawn when it is ready, and `assetsChanged()` says so.
     RenderResult render(const Document &doc);
 
-    // Loads a packed document the way a device does, with `mg_rt_load_packed()` from memory, and draws it.
+    // Loads a packed document the way a device does, with `mui_rt_load_packed()` from memory, and draws it.
     // `problems` tells you if the decoder refused it. There are no element rectangles.
     RenderResult renderPacked(const QByteArray &packed, const DeviceSettings &device);
 

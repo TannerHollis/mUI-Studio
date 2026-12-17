@@ -1,6 +1,6 @@
 // Bakes a project's resources and places them in the project's memories.
 //
-// For each resource it runs `mg_bake`. For each memory it packs that memory's
+// For each resource it runs `mui_bake`. For each memory it packs that memory's
 // resources into one .bin, to be programmed at the memory's base address, then
 // writes `assets.h` with the address and size of every resource.
 #pragma once
@@ -39,7 +39,7 @@ struct PlacedDocument {
     bool packed = false;        // it starts with the packed header
 };
 
-// The flash that `mg_rt_load_packed()` and its decoder cost on a Cortex-M0+, as the runtime's size test
+// The flash that `mui_rt_load_packed()` and its decoder cost on a Cortex-M0+, as the runtime's size test
 // `size_ts_packed_m0` measures it. See docs/COMPRESSED_DOCUMENTS.md. If the runtime's figures change, change these two
 // numbers and nothing else: the warning, the dialog, and the tests read them.
 constexpr int kPackedLoaderBytes = 1016;
@@ -61,7 +61,7 @@ struct ExportReport {
 
 namespace Exporter {
 
-// Finds mg_bake next to the program, or in `MUI_BAKE` if that is set. Returns an empty string if there is none.
+// Finds mui_bake next to the program, or in `MUI_BAKE` if that is set. Returns an empty string if there is none.
 QString bakerPath();
 
 // The arguments that bake one resource, the same for the export and for the size in the memory map.

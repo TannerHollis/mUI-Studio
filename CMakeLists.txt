@@ -58,12 +58,12 @@ set(ROOT ${MUI_ROOT})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mg_rt_pack.c ${ROOT}/rt/tools/mg_bundle_write.c ${ROOT}/rt/tools/mg_screen_write.c)
+file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mui_rt_pack.c ${ROOT}/rt/tools/mui_bundle_write.c ${ROOT}/rt/tools/mui_screen_write.c)
 # The compiler and VM of the typed script language.
-list(APPEND MUI_RT ${ROOT}/rt/sc/mg_sc_compile.c ${ROOT}/rt/sc/mg_sc_vm.c ${ROOT}/rt/sc/mg_sc_xml.c ${ROOT}/rt/sc/mg_sc_emit.c)
+list(APPEND MUI_RT ${ROOT}/rt/sc/mui_sc_compile.c ${ROOT}/rt/sc/mui_sc_vm.c ${ROOT}/rt/sc/mui_sc_xml.c ${ROOT}/rt/sc/mui_sc_emit.c)
 add_library(studio_mui STATIC ${MUI_CORE} ${MUI_RT})
 target_include_directories(studio_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc)
-target_compile_definitions(studio_mui PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888)
+target_compile_definitions(studio_mui PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888)
 if(MSVC)
     target_compile_options(studio_mui PRIVATE /W3)
     target_compile_definitions(studio_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -71,12 +71,12 @@ endif()
 
 # ---------------------------------------------------------------- the UI font
 
-add_executable(studio_bake ${ROOT}/tools/mg_bake.c ${ROOT}/tools/lodepng_c.c
+add_executable(studio_bake ${ROOT}/tools/mui_bake.c ${ROOT}/tools/lodepng_c.c
                ${ROOT}/third_party/libschrift/schrift.c)
-set_target_properties(studio_bake PROPERTIES OUTPUT_NAME mg_bake)
+set_target_properties(studio_bake PROPERTIES OUTPUT_NAME mui_bake)
 target_include_directories(studio_bake PRIVATE ${ROOT}/third_party/lodepng ${ROOT}/third_party/libschrift)
 if(MSVC)
-    # mg_bake.c defines _CRT_SECURE_NO_WARNINGS itself.
+    # mui_bake.c defines _CRT_SECURE_NO_WARNINGS itself.
 endif()
 
 # The canvas shows text in this font: 8-bit coverage, with kerning.
@@ -163,7 +163,7 @@ add_custom_command(OUTPUT ${SCRIPT_OUT}/ui_script.c ${SCRIPT_OUT}/ui_script.h
     COMMAND ${STUDIO_RUN}
             $<TARGET_FILE:studio_tsc> ${SCRIPT_OUT}  main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.ts
     DEPENDS studio_tsc tests/script/basic.ts VERBATIM)
-add_executable(script_runtime_test tests/script/harness.c templates/mgs.c ${SCRIPT_OUT}/ui_script.c)
+add_executable(script_runtime_test tests/script/harness.c templates/muis.c ${SCRIPT_OUT}/ui_script.c)
 target_include_directories(script_runtime_test PRIVATE templates tests/script ${SCRIPT_OUT})
 target_link_libraries(script_runtime_test PRIVATE studio_mui)
 if(MSVC)
@@ -193,15 +193,15 @@ foreach(f main.xml settings.xml widgets.xml layout.xml main-menu.xml "my screen.
 endforeach()
 set(EXPORT_FORMAT argb8888)
 configure_file(tests/export/fixture.muiproj.in ${EXPORT_DIR}/fixture.muiproj @ONLY)
-set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/mgs.c ${EXPORT_C}/config.h)
+set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/muis.c ${EXPORT_C}/config.h)
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/mgs.c templates/mgs.h
+    DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
     VERBATIM)
 add_library(export_mui STATIC ${MUI_CORE})
 target_include_directories(export_mui PUBLIC ${ROOT}/include ${EXPORT_C})
-target_compile_definitions(export_mui PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+target_compile_definitions(export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
 add_custom_target(export_c DEPENDS ${EXPORT_FILES})
 add_dependencies(export_mui export_c)
 add_executable(export_test tests/export/harness.c ${EXPORT_FILES})
@@ -226,7 +226,7 @@ set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 
 # Runs the events screen in the runtime, with its script engine. export_test runs the same screen as
 # exported C code, and each compares its report with tests/export/events.h.
-add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
+add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin PRIVATE tests/export ${ROOT}/rt/ts)
 target_compile_definitions(export_twin PRIVATE "EVENTS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.xml\"")
 target_link_libraries(export_twin PRIVATE studio_mui)
@@ -235,8 +235,8 @@ if(MSVC)
 endif()
 add_test(NAME export_twin COMMAND export_twin)
 
-# The same for the binds screen: the runtime's engine against the one in mgs.c, with the steps in binds_run.h.
-add_executable(export_twin_binds tests/export/twin_binds.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
+# The same for the binds screen: the runtime's engine against the one in muis.c, with the steps in binds_run.h.
+add_executable(export_twin_binds tests/export/twin_binds.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin_binds PRIVATE tests/export ${ROOT}/rt/ts)
 target_compile_definitions(export_twin_binds PRIVATE "BINDS_XML=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/binds.xml\"")
 target_link_libraries(export_twin_binds PRIVATE studio_mui)
@@ -246,7 +246,7 @@ endif()
 add_test(NAME export_twin_binds COMMAND export_twin_binds)
 
 # A change of screen with live bindings: the runtime with two pages, against the exported screens.
-add_executable(export_twin_nav tests/export/twin_nav.c ${ROOT}/rt/ts/mg_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
+add_executable(export_twin_nav tests/export/twin_nav.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
 target_include_directories(export_twin_nav PRIVATE tests/export ${ROOT}/rt/ts)
 target_compile_definitions(export_twin_nav PRIVATE "NAV_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export\"")
 target_link_libraries(export_twin_nav PRIVATE studio_mui)
@@ -268,14 +268,14 @@ function(studio_export_variant tag format)
     endforeach()
     set(EXPORT_FORMAT ${format})
     configure_file(tests/export/fixture.muiproj.in ${dir}/fixture.muiproj @ONLY)
-    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/mgs.c ${c}/config.h)
+    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/muis.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/mgs.c templates/mgs.h
+        DEPENDS studio_export_c studio_bake tests/export/main.xml tests/export/settings.xml tests/export/widgets.xml tests/export/layout.xml tests/export/main-menu.xml "tests/export/my screen.xml" tests/export/events.xml tests/export/binds.xml tests/export/nav_a.xml tests/export/nav_b.xml tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
         VERBATIM)
     add_library(export_mui_${tag} STATIC ${MUI_CORE})
     target_include_directories(export_mui_${tag} PUBLIC ${ROOT}/include ${c})
-    target_compile_definitions(export_mui_${tag} PUBLIC "MG_CONFIG_FILE=\"config.h\"")
+    target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
     add_custom_target(export_c_${tag} DEPENDS ${files})
     add_dependencies(export_mui_${tag} export_c_${tag})
     add_executable(export_test_${tag} tests/export/harness.c ${files})
@@ -302,73 +302,73 @@ set_tests_properties(test_export PROPERTIES FIXTURES_REQUIRED "export_frame;${VA
 
 # ------------------------------------------- the typed scripts, exported as C
 
-# Exports tests/mgs, whose scripts are in the typed language, compiles the C, and clicks through it.
+# Exports tests/muis, whose scripts are in the typed language, compiles the C, and clicks through it.
 # One build for each color format, from the same fixture.
-function(studio_mgs_export_test tag format)
-    set(dir ${CMAKE_CURRENT_BINARY_DIR}/mgs_export${tag})
+function(studio_muis_export_test tag format)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/muis_export${tag})
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.xml plain.xml second.xml global.mgs board.mgs)
-        configure_file(tests/mgs/${f} ${dir}/${f} COPYONLY)
+    foreach(f main.xml plain.xml second.xml global.muis board.muis)
+        configure_file(tests/muis/${f} ${dir}/${f} COPYONLY)
     endforeach()
-    file(READ tests/mgs/fixture.muiproj project)
+    file(READ tests/muis/fixture.muiproj project)
     string(REPLACE "argb8888" "${format}" project "${project}")
     file(WRITE ${dir}/fixture.muiproj "${project}")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tests/mgs/fixture.muiproj)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tests/muis/fixture.muiproj)
     set(c ${dir}/build/c)
-    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/mgs_scripts.c)
+    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/muis_scripts.c)
     add_custom_command(OUTPUT ${files}
-        BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/mgs_scripts.h
+        BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/muis_scripts.h
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml
-                tests/mgs/global.mgs tests/mgs/board.mgs tests/mgs/fixture.muiproj
+        DEPENDS studio_export_c studio_bake tests/muis/main.xml tests/muis/plain.xml tests/muis/second.xml
+                tests/muis/global.muis tests/muis/board.muis tests/muis/fixture.muiproj
         VERBATIM)
-    add_custom_target(mgs_export_c${tag} DEPENDS ${files})
-    add_library(mgs_export_mui${tag} STATIC ${MUI_CORE})
-    target_include_directories(mgs_export_mui${tag} PUBLIC ${ROOT}/include ${c})
-    target_compile_definitions(mgs_export_mui${tag} PUBLIC "MG_CONFIG_FILE=\"config.h\"")
-    add_dependencies(mgs_export_mui${tag} mgs_export_c${tag})
-    add_executable(mgs_export_test${tag} tests/mgs/harness.c ${files})
-    target_link_libraries(mgs_export_test${tag} PRIVATE mgs_export_mui${tag})
+    add_custom_target(muis_export_c${tag} DEPENDS ${files})
+    add_library(muis_export_mui${tag} STATIC ${MUI_CORE})
+    target_include_directories(muis_export_mui${tag} PUBLIC ${ROOT}/include ${c})
+    target_compile_definitions(muis_export_mui${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
+    add_dependencies(muis_export_mui${tag} muis_export_c${tag})
+    add_executable(muis_export_test${tag} tests/muis/harness.c ${files})
+    target_link_libraries(muis_export_test${tag} PRIVATE muis_export_mui${tag})
     if(MSVC)
-        target_compile_definitions(mgs_export_test${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
-        target_compile_definitions(mgs_export_mui${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
-        target_compile_options(mgs_export_mui${tag} PRIVATE /W3)
+        target_compile_definitions(muis_export_test${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(muis_export_mui${tag} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(muis_export_mui${tag} PRIVATE /W3)
     endif()
-    add_test(NAME export_typed_scripts${tag} COMMAND mgs_export_test${tag})
+    add_test(NAME export_typed_scripts${tag} COMMAND muis_export_test${tag})
 endfunction()
 
-studio_mgs_export_test("" argb8888)
-studio_mgs_export_test(_rgb565 rgb565)
+studio_muis_export_test("" argb8888)
+studio_muis_export_test(_rgb565 rgb565)
 
 # ------------------------------------- the typed scripts, run from a bundle
 
 # The bundle of the same fixture, linked into a firmware as Studio writes it: the C arrays and board_api.c. The
-# second build sets MG_RT_XML=0, which compiles the parser out of the runtime.
-set(MGS_BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/mgs_bundle)
-file(MAKE_DIRECTORY ${MGS_BUNDLE_DIR})
-foreach(f fixture.muiproj main.xml plain.xml second.xml global.mgs board.mgs)
-    configure_file(tests/mgs/${f} ${MGS_BUNDLE_DIR}/${f} COPYONLY)
+# second build sets MUI_RT_XML=0, which compiles the parser out of the runtime.
+set(MUIS_BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/muis_bundle)
+file(MAKE_DIRECTORY ${MUIS_BUNDLE_DIR})
+foreach(f fixture.muiproj main.xml plain.xml second.xml global.muis board.muis)
+    configure_file(tests/muis/${f} ${MUIS_BUNDLE_DIR}/${f} COPYONLY)
 endforeach()
-set(MGS_BUNDLE ${MGS_BUNDLE_DIR}/build/bundle)
-set(MGS_BUNDLE_FILES ${MGS_BUNDLE}/c/mui_bundle.c ${MGS_BUNDLE}/board_api.c)
-add_custom_command(OUTPUT ${MGS_BUNDLE_FILES}
-    BYPRODUCTS ${MGS_BUNDLE}/c/mui_bundle.h ${MGS_BUNDLE}/board_api.h
+set(MUIS_BUNDLE ${MUIS_BUNDLE_DIR}/build/bundle)
+set(MUIS_BUNDLE_FILES ${MUIS_BUNDLE}/c/ui_bundle_data.c ${MUIS_BUNDLE}/board_api.c)
+add_custom_command(OUTPUT ${MUIS_BUNDLE_FILES}
+    BYPRODUCTS ${MUIS_BUNDLE}/c/ui_bundle_data.h ${MUIS_BUNDLE}/board_api.h
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> --bundle
-            ${MGS_BUNDLE_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/mgs/main.xml tests/mgs/plain.xml tests/mgs/second.xml
-            tests/mgs/global.mgs tests/mgs/board.mgs tests/mgs/fixture.muiproj
+            ${MUIS_BUNDLE_DIR}/fixture.muiproj
+    DEPENDS studio_export_c studio_bake tests/muis/main.xml tests/muis/plain.xml tests/muis/second.xml
+            tests/muis/global.muis tests/muis/board.muis tests/muis/fixture.muiproj
     VERBATIM)
-add_custom_target(mgs_bundle_files DEPENDS ${MGS_BUNDLE_FILES})
+add_custom_target(muis_bundle_files DEPENDS ${MUIS_BUNDLE_FILES})
 file(GLOB MUI_FIRMWARE_RT ${ROOT}/rt/src/*.c)
-list(APPEND MUI_FIRMWARE_RT ${ROOT}/rt/sc/mg_rt_sc.c ${ROOT}/rt/sc/mg_sc_vm.c)
+list(APPEND MUI_FIRMWARE_RT ${ROOT}/rt/sc/mui_rt_sc.c ${ROOT}/rt/sc/mui_sc_vm.c)
 foreach(xml 1 0)
     set(sources ${MUI_CORE} ${MUI_FIRMWARE_RT})
     add_library(firmware_mui_xml${xml} STATIC ${sources})
     target_include_directories(firmware_mui_xml${xml} PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/sc)
-    target_compile_definitions(firmware_mui_xml${xml} PUBLIC MG_CFG_FORMAT=MG_FMT_ARGB8888 MG_RT_XML=${xml})
-    add_executable(bundle_run_xml${xml} tests/mgs/bundle_harness.c ${MGS_BUNDLE_FILES})
-    add_dependencies(bundle_run_xml${xml} mgs_bundle_files)
-    target_include_directories(bundle_run_xml${xml} PRIVATE ${MGS_BUNDLE} ${MGS_BUNDLE}/c)
+    target_compile_definitions(firmware_mui_xml${xml} PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888 MUI_RT_XML=${xml})
+    add_executable(bundle_run_xml${xml} tests/muis/bundle_harness.c ${MUIS_BUNDLE_FILES})
+    add_dependencies(bundle_run_xml${xml} muis_bundle_files)
+    target_include_directories(bundle_run_xml${xml} PRIVATE ${MUIS_BUNDLE} ${MUIS_BUNDLE}/c)
     target_link_libraries(bundle_run_xml${xml} PRIVATE firmware_mui_xml${xml})
     if(MSVC)
         target_compile_definitions(firmware_mui_xml${xml} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -391,10 +391,10 @@ function(studio_bundle_test tag flag)
     configure_file(tests/export/fixture.muiproj.in ${dir}/fixture.muiproj @ONLY)
     set(out ${dir}/build/bundle)
     if(flag STREQUAL "--split")
-        set(generated ${out}/bin/ui_bundle.c ${out}/bin/mui_storage.c)
+        set(generated ${out}/bin/ui_bundle.c ${out}/bin/ui_storage.c)
         set(include ${out}/bin)
     else()
-        set(generated ${out}/c/mui_bundle.c)
+        set(generated ${out}/c/ui_bundle_data.c)
         set(include ${out}/c ${out}/bin)
     endif()
     add_custom_command(OUTPUT ${generated}

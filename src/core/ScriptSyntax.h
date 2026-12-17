@@ -1,7 +1,7 @@
 // Splits a line of script into the spans that an editor colors.
 //
 // The language data, which is the keywords, the functions, the methods and the
-// events, comes from the table in the runtime (`mg_rt_lang.h`), so a word that
+// events, comes from the table in the runtime (`mui_rt_lang.h`), so a word that
 // the runtime learns shows up here without a change.
 #pragma once
 

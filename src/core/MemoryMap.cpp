@@ -13,7 +13,7 @@
 #include "core/Exporter.h"
 
 extern "C" {
-#include "mg_rt_pack.h"
+#include "mui_rt_pack.h"
 }
 
 namespace {
@@ -144,9 +144,9 @@ QList<MapMemory> MemoryMap::plan(const MapInput &in)
                 const QByteArray doc = f.readAll();
                 e.size = quint32(doc.size());
                 if (in.packDocuments) {
-                    QByteArray packed(int(mg_rt_pack_bound(size_t(doc.size()))), 0);
-                    const size_t n = mg_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
-                                                reinterpret_cast<uint8_t *>(packed.data()), 10);
+                    QByteArray packed(int(mui_rt_pack_bound(size_t(doc.size()))), 0);
+                    const size_t n = mui_rt_pack(reinterpret_cast<const uint8_t *>(doc.constData()), size_t(doc.size()),
+                                                 reinterpret_cast<uint8_t *>(packed.data()), 10);
                     if (n) e.size = quint32(n);
                 }
                 put(e);

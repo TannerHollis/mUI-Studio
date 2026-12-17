@@ -4,16 +4,16 @@
  * The including file defines these first:
  *   void bd_tick(void)              runs one tick of the screen and its bindings
  *   void bd_call(const char *fn)    runs the script function `fn(0, 0)` outside any callback
- *   mg_obj_t *bd_slider(void)       the slider `sl`
+ *   mui_obj_t *bd_slider(void)      the slider `sl`
  * Each step ends with rep(), which reports the members that the bindings write, ending with "|". */
 
 static void bd_step(void) { bd_tick(); bd_call("rep"); }
 
 static void bd_slide(int value)
 {
-    mg_obj_t *sl = bd_slider();
-    mg_slider_set(sl, (int16_t)value);          /* the library's setters are quiet, so the user's change is an event */
-    mg_emit(sl, MG_EV_CHANGED);
+    mui_obj_t *sl = bd_slider();
+    mui_slider_set(sl, (int16_t)value);         /* the library's setters are quiet, so the user's change is an event */
+    mui_emit(sl, MUI_EV_CHANGED);
 }
 
 static void bd_run(void)
@@ -28,12 +28,12 @@ static void bd_run(void)
     bd_call("h_store"); bd_step();              /* 8  a script writes the store, which counts as a variable */
     bd_tick();                                  /* the end of the last script marked the bindings that read a variable, so run them first */
     ev_store_set("vol", 9);
-    mg_rt_changed(NULL);
+    mui_rt_changed(NULL);
     bd_step();                                  /* 9  C code wrote the store, and said so */
-    mg_slider_set(bd_slider(), 60);
+    mui_slider_set(bd_slider(), 60);
     bd_step();                                  /* 10 a quiet setter alone changes nothing */
-    mg_rt_changed(bd_slider());
-    bd_step();                                  /* 11 and mg_rt_changed(obj) makes the bindings run */
+    mui_rt_changed(bd_slider());
+    bd_step();                                  /* 11 and mui_rt_changed(obj) makes the bindings run */
     bd_call("h_anim"); bd_step();               /* 12 an animation that a script started, when it ends */
     bd_call("h_rm");                            /* 13 a removed element's binding goes at once, and a new element */
     bd_call("h_add");                           /*    that takes its memory and its id doesn't inherit it */

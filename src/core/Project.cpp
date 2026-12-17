@@ -181,7 +181,7 @@ const QStringList &DisplayConfig::styles()
 
 QString DisplayConfig::styleFunction() const
 {
-    return QStringLiteral("mg_style_") + QString(styles().contains(style) ? style : styles().first()).replace('-', '_');
+    return QStringLiteral("mui_style_") + QString(styles().contains(style) ? style : styles().first()).replace('-', '_');
 }
 
 QString Project::toXml(const Project &p)

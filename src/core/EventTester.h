@@ -15,7 +15,7 @@
 #include "core/Document.h"
 
 extern "C" {
-#include "mg_sc.h"
+#include "mui_sc.h"
 }
 
 class Project;
@@ -68,20 +68,20 @@ private:
     static void print(const char *text, void *user);
     static bool loadValue(uint32_t key, void *data, uint32_t size, void *user);
     static void saveValue(uint32_t key, const void *data, uint32_t size, void *user);
-    template <int N> static mg_sc_value_t boardCall(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
-    using BoardFn = decltype(mg_sc_board_t::fn);
+    template <int N> static mui_sc_value_t boardCall(mui_sc_vm_t *vm, const mui_sc_value_t *args, void *user);
+    using BoardFn = decltype(mui_sc_board_t::fn);
     // One function for each board function that the script can call, since the VM doesn't say which one it calls.
     template <int... N> static std::array<BoardFn, sizeof...(N)> boardCalls(std::integer_sequence<int, N...>);
-    void called(int board, mg_sc_vm_t *vm, const mg_sc_value_t *args);
+    void called(int board, mui_sc_vm_t *vm, const mui_sc_value_t *args);
 
     std::unique_ptr<Document> m_doc;
     QByteArray m_image, m_memory, m_text;
     QList<Event> m_events;
     QList<Board> m_boards;
-    QList<mg_sc_board_t> m_table;
-    QList<const mg_sc_board_t *> m_tablePointers;
+    QList<mui_sc_board_t> m_table;
+    QList<const mui_sc_board_t *> m_tablePointers;
     QHash<quint64, QRect> m_rects;
     QHash<uint32_t, QByteArray> m_stored;
     QStringList m_log;
-    mg_sc_vm_t m_vm{};
+    mui_sc_vm_t m_vm{};
 };

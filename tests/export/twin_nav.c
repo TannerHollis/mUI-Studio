@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt_ts.h>
+#include <mui/mui_rt_ts.h>
 
 #include "nav.h"
 
@@ -17,10 +17,10 @@ static char g_seen[256];
 static char g_log[512];
 static char g_a[2048], g_b[2048];
 
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 
 static int32_t seen(const char *arg)
@@ -56,33 +56,33 @@ static const char *page_source(const char *name, size_t *len, void *user)
     return NULL;
 }
 
-static const mg_rt_native_t k_seen = { "seen", seen };
-static const mg_rt_native_t *const k_natives[] = { &k_seen };
+static const mui_rt_native_t k_seen = { "seen", seen };
+static const mui_rt_native_t *const k_natives[] = { &k_seen };
 extern const uint8_t studio_font[];
-static const mg_font_t k_font = MG_FONT_MEM(studio_font);
-static const mg_rt_tag_t *const k_tags[] = { &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_slider };
+static const mui_font_t k_font = MUI_FONT_MEM(studio_font);
+static const mui_rt_tag_t *const k_tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_slider };
 
 static void nv_tick(void)
 {
-    mg_tick(200);
-    mg_rt_tick(200);
+    mui_tick(200);
+    mui_rt_tick(200);
 }
 
 static void nv_call(const char *fn)
 {
     char text[48];
     snprintf(text, sizeof text, "%s(0, 0)", fn);
-    (void)mg_rt_ts_exec(text);
+    (void)mui_rt_ts_exec(text);
 }
 
-static mg_obj_t *nv_find(const char *id) { return mg_rt_find(mg_rt_page(), id); }
+static mui_obj_t *nv_find(const char *id) { return mui_rt_find(mui_rt_page(), id); }
 
 #include "nav_run.h"
 
 int main(void)
 {
     static char memory[8 * 1024];
-    mg_display_t d;
+    mui_display_t d;
 
     g_a_len = load(NAV_DIR "/nav_a.xml", g_a, sizeof g_a);
     g_b_len = load(NAV_DIR "/nav_b.xml", g_b, sizeof g_b);
@@ -92,15 +92,15 @@ int main(void)
     d.height = 240;
     d.band_lines = 16;
     d.flush = flush;
-    if (!mg_init(&d)) { fprintf(stderr, "mg_init failed\n"); return 1; }
-    mg_style()->font = &k_font;
-    mg_rt_register(k_tags, sizeof k_tags / sizeof k_tags[0]);
-    mg_rt_set_natives(k_natives, 1);
-    mg_rt_set_log(on_log);
-    if (!mg_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mg_rt_ts_init failed\n"); return 1; }
-    mg_rt_set_pages(page_source, NULL);
-    if (!mg_rt_navigate("nav_a")) { fprintf(stderr, "can't show nav_a\n"); return 1; }
-    mg_rt_tick(0);
+    if (!mui_init(&d)) { fprintf(stderr, "mui_init failed\n"); return 1; }
+    mui_style()->font = &k_font;
+    mui_rt_register(k_tags, sizeof k_tags / sizeof k_tags[0]);
+    mui_rt_set_natives(k_natives, 1);
+    mui_rt_set_log(on_log);
+    if (!mui_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mui_rt_ts_init failed\n"); return 1; }
+    mui_rt_set_pages(page_source, NULL);
+    if (!mui_rt_navigate("nav_a")) { fprintf(stderr, "can't show nav_a\n"); return 1; }
+    mui_rt_tick(0);
     nv_run();
     if (strcmp(g_seen, NAV_EXPECTED) || strstr(g_log, "dropped")) {
         fprintf(stderr, "the runtime reported\n[%s]\nand the test expects\n[%s]\nlog [%s]\n", g_seen, NAV_EXPECTED, g_log);

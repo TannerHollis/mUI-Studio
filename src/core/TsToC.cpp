@@ -124,30 +124,30 @@ public:
         }
         for (const QString &g : m_globalDecls) c += g + QLatin1Char('\n');
         if (!m_globalDecls.isEmpty()) c += QLatin1Char('\n');
-        for (const QString &n : m_fnOrder) c += QStringLiteral("static mgs_val f_%1_%2(%3);\n").arg(m_sid, cIdent(n), prototype(m_fns[n].params.size()));
-        for (const QString &b : m_bindFns) c += QStringLiteral("static mgs_val %1(void);\n").arg(b);
+        for (const QString &n : m_fnOrder) c += QStringLiteral("static muis_val f_%1_%2(%3);\n").arg(m_sid, cIdent(n), prototype(m_fns[n].params.size()));
+        for (const QString &b : m_bindFns) c += QStringLiteral("static muis_val %1(void);\n").arg(b);
         c += QLatin1Char('\n') + m_funcCode + m_bindCode;
         for (const QString &n : m_fnOrder) {
             const Fn &f = m_fns[n];
             if (f.params.size() > 2) continue;
             QStringList args;
             for (int i = 0; i < f.params.size(); ++i) args << (i == 0 ? QStringLiteral("a") : QStringLiteral("b"));
-            c += QStringLiteral("static void w_%1_%2(mgs_val a, mgs_val b)\n{\n    (void)a; (void)b;\n    (void)f_%1_%2(%3);\n}\n\n").arg(m_sid, cIdent(n), args.join(QStringLiteral(", ")));
+            c += QStringLiteral("static void w_%1_%2(muis_val a, muis_val b)\n{\n    (void)a; (void)b;\n    (void)f_%1_%2(%3);\n}\n\n").arg(m_sid, cIdent(n), args.join(QStringLiteral(", ")));
         }
-        c += QStringLiteral("static const mgs_entry_t k_funcs_%1[] = {\n").arg(m_sid);
+        c += QStringLiteral("static const muis_entry_t k_funcs_%1[] = {\n").arg(m_sid);
         for (const QString &n : m_fnOrder) {
             const Fn &f = m_fns[n];
             c += QStringLiteral("    { %1, %2, %3 },\n").arg(cString(n)).arg(f.params.size())
                      .arg(f.params.size() > 2 ? QStringLiteral("0") : QStringLiteral("w_%1_%2").arg(m_sid, cIdent(n)));
         }
         c += QStringLiteral("    { 0, 0, 0 }\n};\n\n");
-        c += QStringLiteral("static const mgs_id_t k_ids_%1[] = {\n").arg(m_sid);
+        c += QStringLiteral("static const muis_id_t k_ids_%1[] = {\n").arg(m_sid);
         for (const ElementId &e : m_idList) c += QStringLiteral("    { %1, &%2 },\n").arg(cString(e.id), e.symbol);
         c += QStringLiteral("    { 0, 0 }\n};\n\n");
         c += QStringLiteral("static void init_%1(void)\n{\n").arg(m_sid);
         c += m_initTemps + m_initCode;
         c += QStringLiteral("}\n\n");
-        c += QStringLiteral("const mgs_script_t %1 = { k_pool_%2, sizeof k_pool_%2, k_funcs_%2, k_ids_%2, init_%2 };\n\n").arg(scriptSymbol(m_name), m_sid);
+        c += QStringLiteral("const muis_script_t %1 = { k_pool_%2, sizeof k_pool_%2, k_funcs_%2, k_ids_%2, init_%2 };\n\n").arg(scriptSymbol(m_name), m_sid);
         return c;
     }
 
@@ -171,7 +171,7 @@ private:
     {
         if (n == 0) return QStringLiteral("void");
         QStringList p;
-        for (int i = 0; i < n; ++i) p << QStringLiteral("mgs_val");
+        for (int i = 0; i < n; ++i) p << QStringLiteral("muis_val");
         return p.join(QStringLiteral(", "));
     }
 
@@ -263,11 +263,11 @@ private:
         s.array = array;
         s.length = length;
         if (array) {
-            s.expr = QStringLiteral("((mgs_val)ga_%1_%2)").arg(m_sid, cIdent(name));
-            m_globalDecls << QStringLiteral("static mgs_val ga_%1_%2[%3];").arg(m_sid, cIdent(name)).arg(length + 1);
+            s.expr = QStringLiteral("((muis_val)ga_%1_%2)").arg(m_sid, cIdent(name));
+            m_globalDecls << QStringLiteral("static muis_val ga_%1_%2[%3];").arg(m_sid, cIdent(name)).arg(length + 1);
         } else {
             s.expr = QStringLiteral("g_%1_%2").arg(m_sid, cIdent(name));
-            m_globalDecls << QStringLiteral("static mgs_val %1;").arg(s.expr);
+            m_globalDecls << QStringLiteral("static muis_val %1;").arg(s.expr);
         }
         m_globals.insert(name, s);
     }
@@ -301,7 +301,7 @@ private:
         if (!m_temps) return {};
         QStringList n;
         for (int i = 0; i < m_temps; ++i) n << QStringLiteral("t%1").arg(i);
-        return QStringLiteral("    mgs_val %1;\n").arg(n.join(QStringLiteral(", ")));
+        return QStringLiteral("    muis_val %1;\n").arg(n.join(QStringLiteral(", ")));
     }
 
     // The XML of a template, for add() (isAdd) or append(), or an empty string after an error.
@@ -402,7 +402,7 @@ private:
             it = m_pool.insert(s, at);
             m_poolList << s;
         }
-        return QStringLiteral("((mgs_val)(k_pool_%1 + %2))").arg(m_sid).arg(it.value());
+        return QStringLiteral("((muis_val)(k_pool_%1 + %2))").arg(m_sid).arg(it.value());
     }
 
     static bool hasCall(const Ts::Expr *e)
@@ -423,7 +423,7 @@ private:
     QString num(qint64 v) const
     {
         if (v >= 0 && v < 2147483648LL) return QString::number(v);
-        return QStringLiteral("((mgs_val)%1LL)").arg(v);
+        return QStringLiteral("((muis_val)%1LL)").arg(v);
     }
 
     QString name(const Ts::Expr *e)
@@ -435,7 +435,7 @@ private:
         if (n == QLatin1String("CLICK")) return QStringLiteral("0");
         if (n == QLatin1String("CHANGE")) return QStringLiteral("1");
         if (n == QLatin1String("SUBMIT")) return QStringLiteral("2");
-        if (m_ids.contains(n)) { noteFree(n); return QStringLiteral("mgs_elem(%1)").arg(cString(n)); }
+        if (m_ids.contains(n)) { noteFree(n); return QStringLiteral("muis_elem(%1)").arg(cString(n)); }
         if (m_fns.contains(n)) { error(e->line, QObject::tr("“%1” is a function. Call it with parentheses.").arg(n)); return QStringLiteral("0"); }
         if (n == QLatin1String("store")) { error(e->line, QObject::tr("“store” needs a key. Write store.name, or store.get(\"key\", default).")); return QStringLiteral("0"); }
         if (m_inBind) {
@@ -473,7 +473,7 @@ private:
         case K::Binary: {
             static const QHash<QString, QString> direct = { { "+", "+" }, { "-", "-" }, { "*", "*" }, { "&", "&" }, { "|", "|" }, { "^", "^" },
                 { "=", "==" }, { "<>", "!=" }, { "<", "<" }, { "<=", "<=" }, { ">", ">" }, { ">=", ">=" } };
-            static const QHash<QString, QString> func = { { "/", "mgs_div" }, { "%", "mgs_mod" }, { "<<", "mgs_shl" }, { ">>", "mgs_shr" } };
+            static const QHash<QString, QString> func = { { "/", "muis_div" }, { "%", "muis_mod" }, { "<<", "muis_shl" }, { ">>", "muis_shr" } };
             QString a, b, pre;
             if (hasCall(e->a.get()) && hasCall(e->b.get())) {
                 const QString ta = temp(), tb = temp();
@@ -489,16 +489,16 @@ private:
         }
         case K::Index: {
             Sym *s = arraySym(e->text, e->line);
-            return QStringLiteral("mgs_aget((mgs_val *)%1, %2)").arg(s ? s->expr : QStringLiteral("0"), expr(e->a.get()));
+            return QStringLiteral("muis_aget((muis_val *)%1, %2)").arg(s ? s->expr : QStringLiteral("0"), expr(e->a.get()));
         }
         case K::Member:
             if (isStore(e->a.get())) {
                 if (!storeKey(e->text, e->line)) return QStringLiteral("0");
                 m_r.features << QStringLiteral("store");
                 noteVar();
-                return QStringLiteral("mgs_store_get(%1)").arg(cString(e->text));
+                return QStringLiteral("muis_store_get(%1)").arg(cString(e->text));
             }
-            return QStringLiteral("mgs_mget(%1, %2)").arg(expr(e->a.get()), cString(e->text));
+            return QStringLiteral("muis_mget(%1, %2)").arg(expr(e->a.get()), cString(e->text));
         case K::Method: return method(e);
         case K::Call: return call(e);
         }
@@ -550,7 +550,7 @@ private:
             m_r.features << QStringLiteral("store");
             noteVar();
             auto a = args(e->args);
-            return wrap(a.first, QStringLiteral("mgs_store_get_or(%1, %2)").arg(a.second[0], a.second[1]));
+            return wrap(a.first, QStringLiteral("muis_store_get_or(%1, %2)").arg(a.second[0], a.second[1]));
         }
         if (e->text == QLatin1String("add")) {
             if (e->args.size() != 1) {
@@ -559,12 +559,12 @@ private:
             }
             const QString sym = templateFor(e->args[0].get(), true, QStringLiteral("add()"));
             if (sym.isEmpty()) return QStringLiteral("0");
-            return QStringLiteral("mgs_add(%1, %2)").arg(expr(e->a.get()), sym);
+            return QStringLiteral("muis_add(%1, %2)").arg(expr(e->a.get()), sym);
         }
         if (e->text == QLatin1String("remove") || e->text == QLatin1String("clear")) {
             if (!e->args.empty()) { error(e->line, QObject::tr("%1() takes no arguments.").arg(e->text)); return QStringLiteral("0"); }
             m_r.features << QStringLiteral("dyn");
-            return QStringLiteral("mgs_%1(%2)").arg(e->text, expr(e->a.get()));
+            return QStringLiteral("muis_%1(%2)").arg(e->text, expr(e->a.get()));
         }
         if (!ok.contains(e->text)) {
             error(e->line, QObject::tr("The method “%1” isn't supported in exported C code yet. It needs the XML runtime.").arg(e->text));
@@ -573,8 +573,8 @@ private:
         if (e->text == QLatin1String("animate")) m_r.features << QStringLiteral("anim");
         const QString base = expr(e->a.get());
         auto a = args(e->args);
-        const QString arr = a.second.isEmpty() ? QStringLiteral("0") : QStringLiteral("(const mgs_val[]){ %1 }").arg(a.second.join(QStringLiteral(", ")));
-        return wrap(a.first, QStringLiteral("mgs_method(%1, %2, %3, %4)").arg(base, cString(e->text)).arg(a.second.size()).arg(arr));
+        const QString arr = a.second.isEmpty() ? QStringLiteral("0") : QStringLiteral("(const muis_val[]){ %1 }").arg(a.second.join(QStringLiteral(", ")));
+        return wrap(a.first, QStringLiteral("muis_method(%1, %2, %3, %4)").arg(base, cString(e->text)).arg(a.second.size()).arg(arr));
     }
 
     QString call(const Ts::Expr *e)
@@ -589,11 +589,11 @@ private:
             if (n == QLatin1String("append")) {
                 const QString sym = templateFor(e->args[1].get(), false, QStringLiteral("append()"));
                 if (sym.isEmpty()) return QStringLiteral("0");
-                return QStringLiteral("mgs_append(%1, %2)").arg(expr(e->args[0].get()), sym);
+                return QStringLiteral("muis_append(%1, %2)").arg(expr(e->args[0].get()), sym);
             }
             if (n == QLatin1String("remove")) {
                 m_r.features << QStringLiteral("dyn");
-                return QStringLiteral("mgs_remove(%1)").arg(expr(e->args[0].get()));
+                return QStringLiteral("muis_remove(%1)").arg(expr(e->args[0].get()));
             }
             if (n == QLatin1String("call")) {
                 const Ts::Expr *f = e->args[0].get();
@@ -604,7 +604,7 @@ private:
                 }
                 m_natives.insert(f->text);
                 m_r.features << QStringLiteral("natives");
-                return QStringLiteral("((mgs_val)%1(mgs_argtext(%2)))").arg(nativeName(f->text), expr(e->args[1].get()));
+                return QStringLiteral("((muis_val)%1(muis_argtext(%2)))").arg(nativeName(f->text), expr(e->args[1].get()));
             }
             if (n == QLatin1String("navigate") || n == QLatin1String("back")) m_r.features << QStringLiteral("nav");
             if (n == QLatin1String("after") || n == QLatin1String("every") || n == QLatin1String("cancel")) m_r.features << QStringLiteral("timers");
@@ -612,9 +612,9 @@ private:
             auto a = args(e->args);
             QString body;
             if (n == QLatin1String("after") || n == QLatin1String("every"))
-                body = QStringLiteral("mgs_timer(%1, %2, %3)").arg(a.second[0], n == QLatin1String("every") ? "1" : "0", a.second[1]);
+                body = QStringLiteral("muis_timer(%1, %2, %3)").arg(a.second[0], n == QLatin1String("every") ? "1" : "0", a.second[1]);
             else
-                body = QStringLiteral("mgs_%1(%2)").arg(n, a.second.join(QStringLiteral(", ")));
+                body = QStringLiteral("muis_%1(%2)").arg(n, a.second.join(QStringLiteral(", ")));
             return wrap(a.first, body);
         }
         auto f = m_fns.find(n);
@@ -655,7 +655,7 @@ private:
             }
             if (m_scopes.last().contains(s->name)) return QStringLiteral("%1%2 = %3;\n").arg(ind(), m_scopes.last()[s->name].expr, init);
             Sym *l = declareLocal(s->name, false, 0);
-            return QStringLiteral("%1mgs_val %2 = %3;\n").arg(ind(), l->expr, init);
+            return QStringLiteral("%1muis_val %2 = %3;\n").arg(ind(), l->expr, init);
         }
         case K::On: {
             // The runtime can't attach a handler to a dialog: `on` gives a member error. The dialog's own
@@ -667,7 +667,7 @@ private:
             }
             m_r.features << QStringLiteral("on");
             const int ev = s->name == QLatin1String("click") ? 0 : s->name == QLatin1String("change") ? 1 : 2;
-            return QStringLiteral("%1(void)mgs_on(%2, %3, %4);\n").arg(ind(), expr(s->target.get())).arg(ev).arg(cString(m_onNames.value(s)));
+            return QStringLiteral("%1(void)muis_on(%2, %3, %4);\n").arg(ind(), expr(s->target.get())).arg(ev).arg(cString(m_onNames.value(s)));
         }
         case K::Bind: return bindStatement(s);
         case K::ArrayDef: return arrayDef(s);
@@ -682,10 +682,10 @@ private:
             if (isStore(s->target.get())) {
                 if (!storeKey(s->name, s->line)) return {};
                 m_r.features << QStringLiteral("store");
-                return QStringLiteral("%1(void)mgs_store_set(%2, %3);\n").arg(ind(), cString(s->name), expr(s->values[0].get()));
+                return QStringLiteral("%1(void)muis_store_set(%2, %3);\n").arg(ind(), cString(s->name), expr(s->values[0].get()));
             }
             const QString base = expr(s->target.get());
-            return QStringLiteral("%1(void)mgs_mset(%2, %3, %4);\n").arg(ind(), base, cString(s->name), expr(s->values[0].get()));
+            return QStringLiteral("%1(void)muis_mset(%2, %3, %4);\n").arg(ind(), base, cString(s->name), expr(s->values[0].get()));
         }
         case K::Expr: return QStringLiteral("%1(void)%2;\n").arg(ind(), expr(s->values[0].get()));
         case K::If: {
@@ -703,10 +703,10 @@ private:
             m_r.features << QStringLiteral("print");
             QString out;
             for (const auto &v : s->values) {
-                if (v->kind == Ts::Expr::Kind::String) out += QStringLiteral("%1mgs_pstr(%2);\n").arg(ind(), cString(v->text));
-                else out += QStringLiteral("%1mgs_pnum(%2);\n").arg(ind(), expr(v.get()));
+                if (v->kind == Ts::Expr::Kind::String) out += QStringLiteral("%1muis_pstr(%2);\n").arg(ind(), cString(v->text));
+                else out += QStringLiteral("%1muis_pnum(%2);\n").arg(ind(), expr(v.get()));
             }
-            return out + ind() + QStringLiteral("mgs_pnl();\n");
+            return out + ind() + QStringLiteral("muis_pnl();\n");
         }
         case K::Return: {
             const QString v = expr(s->values[0].get());
@@ -745,8 +745,8 @@ private:
         m_temps = savedTemps;
         m_depth = savedDepth;
         m_bindFns << fn;
-        m_bindCode += QStringLiteral("static mgs_val %1(void)\n{\n%2    return %3;\n}\n\n").arg(fn, tmp, body);
-        return QStringLiteral("%1(void)mgs_bind(%2, %3, %4, %5);\n").arg(ind(), target, cString(s->name), fn).arg(vars ? 1 : 0);
+        m_bindCode += QStringLiteral("static muis_val %1(void)\n{\n%2    return %3;\n}\n\n").arg(fn, tmp, body);
+        return QStringLiteral("%1(void)muis_bind(%2, %3, %4, %5);\n").arg(ind(), target, cString(s->name), fn).arg(vars ? 1 : 0);
     }
 
     QString blockCode(const Ts::Block &b)
@@ -774,15 +774,15 @@ private:
             auto g = m_globals.find(s->name);
             if (g == m_globals.end()) return {};
             handle = g->expr;
-            out += QStringLiteral("%1mgs_ainit((mgs_val *)%2, %3);\n").arg(ind(), handle).arg(len);
+            out += QStringLiteral("%1muis_ainit((muis_val *)%2, %3);\n").arg(ind(), handle).arg(len);
         } else {
             Sym *l = declareLocal(s->name, true, len);
             const QString store = QStringLiteral("s%1").arg(m_serial++);
-            out += QStringLiteral("%1mgs_val %2[%3];\n%1mgs_val %4 = (mgs_val)%2;\n%1mgs_ainit((mgs_val *)%4, %5);\n").arg(ind(), store).arg(len + 1).arg(l->expr).arg(len);
+            out += QStringLiteral("%1muis_val %2[%3];\n%1muis_val %4 = (muis_val)%2;\n%1muis_ainit((muis_val *)%4, %5);\n").arg(ind(), store).arg(len + 1).arg(l->expr).arg(len);
             handle = l->expr;
         }
         for (size_t i = 0; i < s->values.size(); ++i)
-            out += QStringLiteral("%1mgs_aset((mgs_val *)%2, %3, %4);\n").arg(ind(), handle).arg(i).arg(expr(s->values[i].get()));
+            out += QStringLiteral("%1muis_aset((muis_val *)%2, %3, %4);\n").arg(ind(), handle).arg(i).arg(expr(s->values[i].get()));
         return out;
     }
 
@@ -794,9 +794,9 @@ private:
             QString out = QStringLiteral("%1{\n").arg(ind());
             ++m_depth;
             const QString ix = QStringLiteral("ix%1").arg(m_serial++);
-            out += QStringLiteral("%1mgs_val %2 = %3;\n").arg(ind(), ix, s->index ? expr(s->index.get()) : QStringLiteral("0"));
+            out += QStringLiteral("%1muis_val %2 = %3;\n").arg(ind(), ix, s->index ? expr(s->index.get()) : QStringLiteral("0"));
             for (size_t i = 0; i < s->values.size(); ++i)
-                out += QStringLiteral("%1mgs_aset((mgs_val *)%2, %3 + %4, %5);\n").arg(ind(), a->expr, ix).arg(i).arg(expr(s->values[i].get()));
+                out += QStringLiteral("%1muis_aset((muis_val *)%2, %3 + %4, %5);\n").arg(ind(), a->expr, ix).arg(i).arg(expr(s->values[i].get()));
             --m_depth;
             return out + ind() + QStringLiteral("}\n");
         }
@@ -823,14 +823,14 @@ private:
         QStringList params;
         for (const QString &p : fparams) {
             Sym *l = declareLocal(p, false, 0);
-            params << QStringLiteral("mgs_val %1").arg(l->expr);
+            params << QStringLiteral("muis_val %1").arg(l->expr);
         }
         push();
         QString body;
         for (const auto &st : fbody) body += statement(st.get());
         pop();
         pop();
-        return QStringLiteral("static mgs_val f_%1_%2(%3)\n{\n%4%5    return 0;\n}\n\n")
+        return QStringLiteral("static muis_val f_%1_%2(%3)\n{\n%4%5    return 0;\n}\n\n")
             .arg(m_sid, cIdent(fname), params.isEmpty() ? QStringLiteral("void") : params.join(QStringLiteral(", ")), temps(), body);
     }
 
@@ -962,12 +962,12 @@ Result generate(const QList<ScriptSource> &sources, const QStringList &screens, 
     for (auto &s : list) s->compile();
     if (!r.errors.isEmpty()) return r;
 
-    r.header = QStringLiteral("/* Generated by mUI Studio. Don't edit this file. */\n#ifndef UI_SCRIPT_H\n#define UI_SCRIPT_H\n\n#include \"mgs.h\"\n\n");
+    r.header = QStringLiteral("/* Generated by mUI Studio. Don't edit this file. */\n#ifndef UI_SCRIPT_H\n#define UI_SCRIPT_H\n\n#include \"muis.h\"\n\n");
     r.code = QStringLiteral("/* Generated by mUI Studio. Don't edit this file. */\n#include \"ui_script.h\"\n#include \"ui.h\"\n\n");
     for (auto &s : list) {
-        r.header += QStringLiteral("extern const mgs_script_t %1;\n").arg(scriptSymbol(s->name()));
+        r.header += QStringLiteral("extern const muis_script_t %1;\n").arg(scriptSymbol(s->name()));
         for (const Template &t : s->templates()) {
-            r.header += QStringLiteral("bool %1(mg_obj_t *parent);\n").arg(t.symbol);
+            r.header += QStringLiteral("bool %1(mui_obj_t *parent);\n").arg(t.symbol);
             r.templates.append(t);
         }
         r.templateIds.insert(s->name(), s->templateIds());

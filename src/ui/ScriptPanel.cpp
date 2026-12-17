@@ -115,7 +115,7 @@ void ScriptPanel::retarget()
     }
     m_stack->setCurrentIndex(0);
     m_kind = shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"));
-    m_edit->setTyped(m_kind == QLatin1String("mgs"));
+    m_edit->setTyped(m_kind == QLatin1String("muis"));
     updateTitle();
     if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
         m_uid = shown->uid;
@@ -183,7 +183,7 @@ void ScriptPanel::refreshIds()
 void ScriptPanel::checkNow()
 {
     m_checkTimer->stop();
-    if (script() && m_kind == QLatin1String("mgs")) {
+    if (script() && m_kind == QLatin1String("muis")) {
         checkTypedScript();
         updateTitle();
         return;
@@ -208,7 +208,7 @@ void ScriptPanel::checkTypedScript()
     QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
     int shown = -1;
     std::function<void(Node *)> walk = [&](Node *n) {
-        if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("mgs")) {
+        if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("muis")) {
             if (n->uid == m_uid) shown = int(blocks.size());
             blocks.append({ n->uid == m_uid ? m_edit->toPlainText() : n->text, 1, 1 });
         }

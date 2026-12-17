@@ -21,14 +21,14 @@ int main(void)
     const char *expected =
         "add 5|fib 55|loops 13|arr 139|eq 1|n 14|nor 0|"
         "tick 1|tick 2|tick 3|a|script: index out of bounds|";
-    mgs_set_log(logger);
-    mgs_load(&ui_script_main);
-    mgs_tick(50);
-    mgs_tick(50);
-    mgs_tick(100);
-    mgs_dispatch("stop", 0, 0);
-    mgs_tick(500);
-    mgs_dispatch("bad", 0, 0);
+    muis_set_log(logger);
+    muis_load(&ui_script_main);
+    muis_tick(50);
+    muis_tick(50);
+    muis_tick(100);
+    muis_dispatch("stop", 0, 0);
+    muis_tick(500);
+    muis_dispatch("bad", 0, 0);
     if (strcmp(g_log, expected)) {
         printf("expected: %s\n     got: %s\n", expected, g_log);
         return 1;

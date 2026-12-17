@@ -7,8 +7,8 @@
 #include "core/ScriptSyntax.h"
 
 extern "C" {
-#include "mui/mg_rt_lang.h"
-#include "mui/mg_rt_schema.h"
+#include "mui/mui_rt_lang.h"
+#include "mui/mui_rt_schema.h"
 }
 
 namespace ScriptIntel {
@@ -20,29 +20,29 @@ bool isPart(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_'); }
 QString kindName(uint8_t kind)
 {
     switch (kind) {
-    case MG_RT_LANG_NUMBER: return QStringLiteral("number");
-    case MG_RT_LANG_TEXT: return QStringLiteral("text");
-    case MG_RT_LANG_ELEMENT: return QStringLiteral("element");
-    case MG_RT_LANG_NAME: return QStringLiteral("function name");
-    case MG_RT_LANG_ANY: return QStringLiteral("number or text");
+    case MUI_RT_LANG_NUMBER: return QStringLiteral("number");
+    case MUI_RT_LANG_TEXT: return QStringLiteral("text");
+    case MUI_RT_LANG_ELEMENT: return QStringLiteral("element");
+    case MUI_RT_LANG_NAME: return QStringLiteral("function name");
+    case MUI_RT_LANG_ANY: return QStringLiteral("number or text");
     default: return QString();
     }
 }
 
-QString typeName(const mg_rt_schema_row_t *r)
+QString typeName(const mui_rt_schema_row_t *r)
 {
     switch (r->type) {
-    case MG_RT_SCHEMA_NUMBER: return QStringLiteral("number");
-    case MG_RT_SCHEMA_BOOL: return QStringLiteral("0 or 1");
-    case MG_RT_SCHEMA_TEXT: return QStringLiteral("text");
-    case MG_RT_SCHEMA_COLOR: return QStringLiteral("color");
-    case MG_RT_SCHEMA_SIZE: return QStringLiteral("pixels or %");
-    case MG_RT_SCHEMA_CHOICE: return QString::fromUtf8(r->choices ? r->choices : "").replace(QLatin1Char(','), QStringLiteral(" | "));
+    case MUI_RT_SCHEMA_NUMBER: return QStringLiteral("number");
+    case MUI_RT_SCHEMA_BOOL: return QStringLiteral("0 or 1");
+    case MUI_RT_SCHEMA_TEXT: return QStringLiteral("text");
+    case MUI_RT_SCHEMA_COLOR: return QStringLiteral("color");
+    case MUI_RT_SCHEMA_SIZE: return QStringLiteral("pixels or %");
+    case MUI_RT_SCHEMA_CHOICE: return QString::fromUtf8(r->choices ? r->choices : "").replace(QLatin1Char(','), QStringLiteral(" | "));
     }
     return QString();
 }
 
-QStringList parameters(const mg_rt_lang_func_t *f)
+QStringList parameters(const mui_rt_lang_func_t *f)
 {
     QStringList out;
     for (int i = 0; i < f->count; ++i) {
@@ -72,16 +72,16 @@ bool codeBefore(const QString &text, int position, QString *line, int *lineStart
     return quote.isNull();
 }
 
-const mg_rt_lang_func_t *findFunction(const QString &name)
+const mui_rt_lang_func_t *findFunction(const QString &name)
 {
-    for (size_t i = 0; auto *f = mg_rt_lang_function(i); ++i)
+    for (size_t i = 0; auto *f = mui_rt_lang_function(i); ++i)
         if (name == QLatin1String(f->name)) return f;
     return nullptr;
 }
 
-const mg_rt_lang_func_t *findMethod(const QString &name)
+const mui_rt_lang_func_t *findMethod(const QString &name)
 {
-    for (size_t i = 0; auto *f = mg_rt_lang_method(i); ++i)
+    for (size_t i = 0; auto *f = mui_rt_lang_method(i); ++i)
         if (name == QLatin1String(f->name)) return f;
     return nullptr;
 }
@@ -107,20 +107,20 @@ Declared declarations(const QString &text)
     return d;
 }
 
-Item memberItem(const mg_rt_schema_row_t *r)
+Item memberItem(const mui_rt_schema_row_t *r)
 {
     Item it;
     it.label = it.insert = QString::fromUtf8(r->name);
     it.kind = ItemKind::Member;
     QString note = typeName(r);
-    if (r->access == MG_RT_SCHEMA_READ_ONLY) note += QStringLiteral(" · read-only");
-    if (r->access == MG_RT_SCHEMA_WRITE_ONLY) note += QStringLiteral(" · write-only");
+    if (r->access == MUI_RT_SCHEMA_READ_ONLY) note += QStringLiteral(" · read-only");
+    if (r->access == MUI_RT_SCHEMA_WRITE_ONLY) note += QStringLiteral(" · write-only");
     it.detail = note;
     it.doc = QObject::tr("A member of %1. Type: %2.").arg(QString::fromUtf8(r->tag) == QLatin1String("*") ? QObject::tr("every element") : QObject::tr("a %1").arg(QString::fromUtf8(r->tag)), note);
     return it;
 }
 
-Item callItem(const mg_rt_lang_func_t *f, ItemKind kind)
+Item callItem(const mui_rt_lang_func_t *f, ItemKind kind)
 {
     Item it;
     it.label = QString::fromUtf8(f->name);
@@ -347,7 +347,7 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
         }
     } else if (ctx.kind == Context::Member) {
         if (ctx.handlerEvent) {
-            for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i) {
+            for (size_t i = 0; auto *e = mui_rt_lang_event(i); ++i) {
                 Item it;
                 it.label = it.insert = QString::fromUtf8(e->name);
                 it.kind = ItemKind::Event;
@@ -369,12 +369,12 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
             // variable that holds an element, gives the members that every element has.
             const QString tag = scope.elements.value(ctx.base);
             const bool known = !tag.isEmpty();
-            for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i) {
-                if (r->kind != MG_RT_SCHEMA_MEMBER) continue;
+            for (size_t i = 0; auto *r = mui_rt_schema_at(i); ++i) {
+                if (r->kind != MUI_RT_SCHEMA_MEMBER) continue;
                 const QString rt = QString::fromUtf8(r->tag);
                 if (rt != QLatin1String("*") && (!known || rt != tag)) continue;
                 // A member that you can't read is no use on the right of an equals sign.
-                if (!ctx.statementStart && r->access == MG_RT_SCHEMA_WRITE_ONLY) continue;
+                if (!ctx.statementStart && r->access == MUI_RT_SCHEMA_WRITE_ONLY) continue;
                 items << memberItem(r);
             }
             if (ctx.base == QLatin1String("who")) {
@@ -385,7 +385,7 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
                 ch.doc = QObject::tr("In a dialog's handler, the number of the button that the user pressed, or -1 for Esc.");
                 items << ch;
             }
-            for (size_t i = 0; auto *m = mg_rt_lang_method(i); ++i) items << callItem(m, ItemKind::Method);
+            for (size_t i = 0; auto *m = mui_rt_lang_method(i); ++i) items << callItem(m, ItemKind::Method);
         }
     } else {
         const Declared d = declarations(text);
@@ -414,7 +414,7 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
             e.doc = QObject::tr("The %1 with the id “%2”.").arg(it.value(), it.key());
             items << e;
         }
-        for (size_t i = 0; auto *k = mg_rt_lang_keyword(i); ++i) {
+        for (size_t i = 0; auto *k = mui_rt_lang_keyword(i); ++i) {
             Item it;
             it.label = it.insert = QString::fromUtf8(k->name);
             it.kind = ItemKind::Keyword;
@@ -423,8 +423,8 @@ QList<Item> complete(const QString &text, int position, const Scope &scope)
             it.runtimeOnly = !k->export_ok;
             items << it;
         }
-        for (size_t i = 0; auto *f = mg_rt_lang_function(i); ++i) items << callItem(f, ItemKind::Function);
-        for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i) {
+        for (size_t i = 0; auto *f = mui_rt_lang_function(i); ++i) items << callItem(f, ItemKind::Function);
+        for (size_t i = 0; auto *e = mui_rt_lang_event(i); ++i) {
             if (!e->constant) continue;
             Item it;
             it.label = it.insert = QString::fromUtf8(e->constant);
@@ -509,7 +509,7 @@ Call callAt(const QString &text, int position)
         while (bb > 0 && isPart(line[bb - 1])) --bb;
         call.base = line.mid(bb, be - bb);
     }
-    const mg_rt_lang_func_t *f = method ? findMethod(call.name) : findFunction(call.name);
+    const mui_rt_lang_func_t *f = method ? findMethod(call.name) : findFunction(call.name);
     if (f) {
         call.parameters = parameters(f);
         call.result = kindName(f->result);
@@ -668,8 +668,8 @@ Help helpAt(const QString &text, int position, const Scope &scope)
                 return h;
             }
         }
-        for (size_t i = 0; auto *r = mg_rt_schema_at(i); ++i) {
-            if (r->kind != MG_RT_SCHEMA_MEMBER || word != QLatin1String(r->name)) continue;
+        for (size_t i = 0; auto *r = mui_rt_schema_at(i); ++i) {
+            if (r->kind != MUI_RT_SCHEMA_MEMBER || word != QLatin1String(r->name)) continue;
             const QString rt = QString::fromUtf8(r->tag);
             if (rt != QLatin1String("*") && !tag.isEmpty() && rt != tag) continue;
             const Item it = memberItem(r);
@@ -700,7 +700,7 @@ Help helpAt(const QString &text, int position, const Scope &scope)
             return h;
         }
     }
-    for (size_t i = 0; auto *k = mg_rt_lang_keyword(i); ++i)
+    for (size_t i = 0; auto *k = mui_rt_lang_keyword(i); ++i)
         if (word == QLatin1String(k->name)) {
             h.title = word;
             h.doc = QString::fromUtf8(k->doc);
@@ -712,7 +712,7 @@ Help helpAt(const QString &text, int position, const Scope &scope)
         h.doc = QObject::tr("An element of this screen.");
         return h;
     }
-    for (size_t i = 0; auto *ev = mg_rt_lang_event(i); ++i)
+    for (size_t i = 0; auto *ev = mui_rt_lang_event(i); ++i)
         if (ev->constant && word == QLatin1String(ev->constant)) {
             h.title = word;
             h.doc = QString::fromUtf8(ev->doc);

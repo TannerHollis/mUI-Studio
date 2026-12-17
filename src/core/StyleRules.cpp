@@ -3,13 +3,13 @@
 #include <QSet>
 
 #include "core/Document.h"
-#include "mui/mg_rt_schema.h"
+#include "mui/mui_rt_schema.h"
 
 namespace StyleRules {
 
 namespace {
 
-constexpr int kMaxDecls = 8;            // MG_RT_RULE_DECLS: the runtime keeps this many in one rule
+constexpr int kMaxDecls = 8;            // MUI_RT_RULE_DECLS: the runtime keeps this many in one rule
 constexpr int kMaxHits = 8;             // and this many matching rules for one element and one pass
 
 int lineOf(const QString &text, int pos)
@@ -22,9 +22,9 @@ int lineOf(const QString &text, int pos)
 QStringList properties()
 {
     QStringList out;
-    for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
-        if (r->kind == MG_RT_SCHEMA_RULE) out << QString::fromLatin1(r->name);
+    for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+        const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
+        if (r->kind == MUI_RT_SCHEMA_RULE) out << QString::fromLatin1(r->name);
     }
     return out;
 }

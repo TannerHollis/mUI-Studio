@@ -13,7 +13,7 @@ the `c` folder inside the project's output folder.
 | `config.h` | The library features that your screens use, and nothing else. Studio writes it again on every export. |
 | `ui.c`, `ui.h` | The widget tree of each screen, `ui_init()`, `ui_show()`, and `ui_tick()`. Elements with an `id` are global pointers such as `ui_main_title`. |
 | `ui_script.c`, `ui_script.h` | Your scripts, turned into C. One script per screen, with names of its own. |
-| `mgs.c`, `mgs.h` | A small support layer for the scripts. |
+| `muis.c`, `muis.h` | A small support layer for the scripts. |
 | `ui_assets.c`, `assets.h` | Your fonts and images, at the addresses where Studio placed them. |
 | `ui_hooks.h` | The functions that you write. |
 | `ui_port.c`, `ui_port.h` | The functions that only your board can provide. Studio writes `ui_port.c` once and never overwrites it. |
@@ -23,7 +23,7 @@ the `c` folder inside the project's output folder.
 - **Board functions** in `ui_port.c`: send a band of pixels to the display, and
   read external memory.
 - **Handlers** that a screen names but no script defines. For `onclick="save"`,
-  write `void ui_on_save(mg_obj_t *obj, mg_event_t event)`.
+  write `void ui_on_save(mui_obj_t *obj, mui_event_t event)`.
 - **Native functions** that a script calls. For `call("backlight", 80)`, write
   `int32_t ui_native_backlight(const char *argument)`. The argument arrives as
   text, and the return value goes back to the script as a number.
@@ -31,32 +31,32 @@ the `c` folder inside the project's output folder.
 ## Build and run
 
 1. Compile the library (`src/*.c` and `src/widgets/*.c`) and the exported files
-   with `-DMG_CONFIG_FILE=\"config.h\"`. Put the `c` folder and the library's
+   with `-DMUI_CONFIG_FILE=\"config.h\"`. Put the `c` folder and the library's
    `include` folder on the include path.
 2. Program each `.bin` file at its base address. See `assets.h`.
-3. Call `ui_init()` once, and then call `ui_tick()` and `mg_refresh_step()` from
+3. Call `ui_init()` once, and then call `ui_tick()` and `mui_refresh_step()` from
    your main loop.
 
 ## Scripts in the typed language
 
-A project whose scripts are of type `mgs`, or that has a global script, exports
-them as `mgs_scripts.c` and `mgs_scripts.h`, with no VM and no bytecode. Add
-`mgs_scripts.c` to your build. The export takes one script language, so change
-any other script of the project to `mgs`.
+A project whose scripts are of type `muis`, or that has a global script, exports
+them as `muis_scripts.c` and `muis_scripts.h`, with no VM and no bytecode. Add
+`muis_scripts.c` to your build. The export takes one script language, so change
+any other script of the project to `muis`.
 
 A handler that a screen names, as in `onclick="save"`, runs the script function
 of that name, if there is one. The function takes nothing, or the element, such
 as `button *who`. A name that no script has stays a function that you write, in
 `ui_hooks.h`.
 
-You write the functions that the end of `mgs_scripts.h` lists and your scripts
-use: the `board` functions, `mgs_print()`, and `mgs_load()` and `mgs_save()` for
+You write the functions that the end of `muis_scripts.h` lists and your scripts
+use: the `board` functions, `muis_print()`, and `muis_load()` and `muis_save()` for
 `persist` variables. `ui.c` reads and writes the elements for the scripts. To
-raise an event, call `mgs_call()` from your main loop:
+raise an event, call `muis_call()` from your main loop:
 
 ```c
 const int32_t code = 42;
-mgs_call("alarm_raised", "vi", &code);
+muis_call("alarm_raised", "vi", &code);
 ```
 
 The next section is about TinyScript.
@@ -109,9 +109,9 @@ Keep these rules in mind:
 - **`call()` takes the name of your C function as a string in quotes.** Studio
   declares `ui_native_<name>` in `ui_hooks.h` for you.
 - **A mistake in a running script is logged, and it stops that handler.** Set the
-  log function with `mgs_set_log()`.
+  log function with `muis_set_log()`.
 - Text that `begin()` and `print` build, and text that a script reads from an
-  element, live in buffers of `MG_SCRIPT_TEXT` bytes (96 by default), as in the
+  element, live in buffers of `MUI_SCRIPT_TEXT` bytes (96 by default), as in the
   runtime.
 
 ### Attach a handler with `on`
@@ -143,7 +143,7 @@ the generated code, it keeps these rules, which are the runtime's rules:
   `slider.value = 5` doesn't run an `on slider.change` handler. Only the user does.
 
 The generated code keeps one small record for each element that has an `on`, and
-it is 24 bytes on a 32-bit chip. `config.h` sets `MG_SCRIPT_ON` to the number of
+it is 24 bytes on a 32-bit chip. `config.h` sets `MUI_SCRIPT_ON` to the number of
 records, and it is 0 when no screen uses `on`, so a program that doesn't use it
 doesn't pay for it. On a Cortex-M0+ with GCC 13 at `-Os`, the support code for `on` is
 221 bytes of flash and 4 bytes of RAM, and each record adds 24 bytes of RAM. Each
@@ -174,7 +174,7 @@ Keep these rules in mind:
 - A variable named `store` in your script takes the place of the store.
 
 A program with no script that uses `store` doesn't need these functions, and its
-`config.h` sets `MG_SCRIPT_STORE` to 0. The support code is 125 bytes of flash
+`config.h` sets `MUI_SCRIPT_STORE` to 0. The support code is 125 bytes of flash
 on a Cortex-M0+ with GCC 13 at `-Os`, and it uses no RAM.
 
 ### Add and remove elements
@@ -217,7 +217,7 @@ the script writes out. Keep these rules in mind:
   same rule.
 - A screen's root can't be removed. `remove` gives 0 for it.
 
-Programs that don't use these functions set `MG_SCRIPT_DYN` to 0 in `config.h`.
+Programs that don't use these functions set `MUI_SCRIPT_DYN` to 0 in `config.h`.
 The support code is 104 bytes of flash on a Cortex-M0+ with GCC 13 at `-Os`, and it
 uses no RAM. Each template is a function of its own: 96 to 228 bytes for templates
 of one to three elements.
@@ -243,9 +243,9 @@ The generated code follows the runtime's engine, so a binding runs again when:
 - Script code ran, and the expression reads a variable, an array, the `store`,
   or calls a function. Any script code counts: the statements outside a function, a
   handler, an `on` body, and a timer function. It counts even when the code fails.
-- Your C code calls `mg_rt_changed(obj)`. The library's setters, such as
-  `mg_slider_set()`, are quiet, so call it after you set a value that a binding
-  reads. Call `mg_rt_changed(NULL)` after C code changes the store or removes an
+- Your C code calls `mui_rt_changed(obj)`. The library's setters, such as
+  `mui_slider_set()`, are quiet, so call it after you set a value that a binding
+  reads. Call `mui_rt_changed(NULL)` after C code changes the store or removes an
   element.
 - An animation that a script started on an element that it reads ends. A binding
   doesn't follow an animation frame by frame.
@@ -266,17 +266,17 @@ Keep these rules in mind:
 - Binding the same member again replaces the binding.
 - A binding whose element is gone is dropped, and the log says "bind: dropped". A script
   that removes an element drops its bindings at once, so a new element with the same id
-  doesn't inherit them. After C code removes an element, call `mg_rt_changed(NULL)`.
+  doesn't inherit them. After C code removes an element, call `mui_rt_changed(NULL)`.
 - A change of screen drops all the bindings.
-- `MG_SCRIPT_BINDS` is the number of bindings that can be live. Studio sets it to the
+- `MUI_SCRIPT_BINDS` is the number of bindings that can be live. Studio sets it to the
   number of `bind` statements in the screen with the most, and at most 8, as in the
-  runtime. `MG_SCRIPT_WATCH` is the number of elements that the user's changes reach
+  runtime. `MUI_SCRIPT_WATCH` is the number of elements that the user's changes reach
   (3 for each binding). It costs 12 bytes each. An element that doesn't fit works, except
   that a change from the user doesn't run the binding.
-- `mg_rt_changed()` has the same name and meaning as in the runtime, so the same firmware
+- `mui_rt_changed()` has the same name and meaning as in the runtime, so the same firmware
   code works with both.
 
-Programs without a `bind` set `MG_SCRIPT_BINDS` to 0 in `config.h`. On a Cortex-M0+ with
+Programs without a `bind` set `MUI_SCRIPT_BINDS` to 0 in `config.h`. On a Cortex-M0+ with
 GCC 13 at `-Os`, the engine is about 1,340 bytes of flash and 560 bytes of RAM for 8
 bindings and 24 watched elements. Each binding is also a small function.
 

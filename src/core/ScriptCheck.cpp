@@ -14,8 +14,8 @@
 
 #include "core/Project.h"
 #include "core/XmlIO.h"
-#include "mg_sc.h"
-#include "mg_sc_xml.h"
+#include "mui_sc.h"
+#include "mui_sc_xml.h"
 
 namespace ScriptCheck {
 
@@ -124,39 +124,39 @@ void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHas
     for (const TypedBlock &b : blocks) utf8 << b.text.toUtf8();
     const QByteArray boardUtf8 = board.toUtf8();
 
-    QList<mg_sc_source_t> units;
+    QList<mui_sc_source_t> units;
     for (int i = 0; i < blocks.size(); ++i)
         units.append({ "script", utf8[i].constData(), size_t(utf8[i].size()), blocks[i].firstLine, blocks[i].screen, nullptr });
-    const mg_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1, 0, nullptr };
+    const mui_sc_source_t boardUnit{ "board", boardUtf8.constData(), size_t(boardUtf8.size()), 1, 0, nullptr };
 
-    mg_sc_input_t in{};
+    mui_sc_input_t in{};
     in.units = units.constData();
     in.unit_count = size_t(units.size());
     in.board = board.isEmpty() ? nullptr : &boardUnit;
     // A screen whose XML is wrong adds the elements that came before the mistake. Its own check reports it.
-    mg_sc_elements_t elements{};
+    mui_sc_elements_t elements{};
     for (auto it = screenXml.cbegin(); it != screenXml.cend(); ++it)
-        mg_sc_elements_from_xml(it.value().constData(), size_t(it.value().size()), it.key(), &elements);
+        mui_sc_elements_from_xml(it.value().constData(), size_t(it.value().size()), it.key(), &elements);
     in.elements = elements.list;
     in.element_count = elements.count;
     use(in, utf8, boardUtf8);
-    mg_sc_elements_free(&elements);
+    mui_sc_elements_free(&elements);
 }
 }  // namespace
 
 QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml)
 {
     QList<ScriptIntel::Scope::Name> out;
-    withInput(blocks, board, screenXml, [&](const mg_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
-        mg_sc_symbols_t symbols{};
-        mg_sc_symbols(&in, &symbols);
+    withInput(blocks, board, screenXml, [&](const mui_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
+        mui_sc_symbols_t symbols{};
+        mui_sc_symbols(&in, &symbols);
         for (size_t i = 0; i < symbols.count; ++i) {
-            const mg_sc_symbol_t &s = symbols.list[i];
-            if (s.kind == MG_SC_SYM_EVENT) continue;        // the firmware raises those
+            const mui_sc_symbol_t &s = symbols.list[i];
+            if (s.kind == MUI_SC_SYM_EVENT) continue;       // the firmware raises those
             out.append({ QString::fromUtf8(s.name), QString::fromUtf8(s.type), QString::fromUtf8(s.function),
-                         s.kind == MG_SC_SYM_FUNCTION || s.kind == MG_SC_SYM_BOARD });
+                         s.kind == MUI_SC_SYM_FUNCTION || s.kind == MUI_SC_SYM_BOARD });
         }
-        mg_sc_symbols_free(&symbols);
+        mui_sc_symbols_free(&symbols);
     });
     return out;
 }
@@ -164,16 +164,16 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml)
 {
     QList<Problem> out;
-    withInput(blocks, board, screenXml, [&](const mg_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
-    mg_sc_input_t in = input;
+    withInput(blocks, board, screenXml, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
+    mui_sc_input_t in = input;
     in.check_only = true;
-    mg_sc_result_t result{};
-    mg_sc_compile(&in, &result);
+    mui_sc_result_t result{};
+    mui_sc_compile(&in, &result);
 
     for (size_t i = 0; i < result.diag_count; ++i) {
-        const mg_sc_diag_t &d = result.diags[i];
+        const mui_sc_diag_t &d = result.diags[i];
         Problem p;
-        p.block = d.unit == MG_SC_UNIT_BOARD ? kBoard : d.unit;
+        p.block = d.unit == MUI_SC_UNIT_BOARD ? kBoard : d.unit;
         p.line = d.line;
         p.warning = d.warning;
         p.message = QString::fromUtf8(d.message);
@@ -187,7 +187,7 @@ QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board,
         p.length = QString::fromUtf8(line.mid(d.column - 1, d.length)).size();
         out.append(p);
     }
-    mg_sc_result_free(&result);
+    mui_sc_result_free(&result);
     });
     return out;
 }

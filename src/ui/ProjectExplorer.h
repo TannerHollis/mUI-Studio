@@ -2,8 +2,8 @@
 // resources. Double-click a screen to open it, or a resource to edit how it is
 // baked. Click a script of a screen to edit it.
 //
-// The root script is the project's global.mgs. A screen's scripts are its
-// <script> elements, and the ones with type="mgs" share the scope of the screen.
+// The root script is the project's global.muis. A screen's scripts are its
+// <script> elements, and the ones with type="muis" share the scope of the screen.
 #pragma once
 
 #include <QTreeWidget>

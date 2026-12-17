@@ -95,7 +95,7 @@ private slots:
         QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
         QVERIFY(r.features.contains(QStringLiteral("on")));
         QCOMPARE(r.onHandlers, 3);
-        QVERIFY2(r.code.contains(QStringLiteral("mgs_on(")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("muis_on(")), qPrintable(r.code));
         // The body of an `on` is not a function that a script can name.
         QVERIFY(r.functions.value("main").isEmpty());
     }
@@ -152,9 +152,9 @@ private slots:
         const Result r = compile(QStringLiteral("store.vol = 30\nvar x = store.vol + store.get(\"other\", 4)\n"));
         QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
         QVERIFY(r.features.contains(QStringLiteral("store")));
-        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_set(\"vol\", 30)")), qPrintable(r.code));
-        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_get(\"vol\")")), qPrintable(r.code));
-        QVERIFY2(r.code.contains(QStringLiteral("mgs_store_get_or(")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("muis_store_set(\"vol\", 30)")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("muis_store_get(\"vol\")")), qPrintable(r.code));
+        QVERIFY2(r.code.contains(QStringLiteral("muis_store_get_or(")), qPrintable(r.code));
     }
 
     void storeKeysAndMethodsAreChecked()

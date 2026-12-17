@@ -9,7 +9,7 @@
  *  - Step 1: pa and pb feed each other. They stop at 19 and 20, after 8 rounds, and the log says "bind: loop dropped".
  *  - Step 5 and 6: hid is hidden * 10 + enabled, so hide() and disable() give 10, and show() and enable() give 1.
  *  - Step 10: lab reads the variable n, so the end of the script marks it, and it sees the new slider value (220).
- *    bar reads only elements, so it stays at 41 until step 11 calls mg_rt_changed(sl).
+ *    bar reads only elements, so it stays at 41 until step 11 calls mui_rt_changed(sl).
  *  - Step 13: the script removes tt and appends a new tt, which can take the old one's memory. The new one keeps
  *    its text ("new") when the slider moves, so it didn't inherit the binding.
  *  - Step 15: a binding with four sources fails, which also drops the binding of lab, so lab stays at 240. */

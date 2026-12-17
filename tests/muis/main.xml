@@ -4,7 +4,7 @@
   <button id="ext" x="190" y="10" w="80" h="30" text="Ext" onclick="in_firmware"/>
   <label id="status" x="10" y="50">-</label>
   <slider id="level" x="10" y="90" w="100" h="20" min="0" max="100" value="5"/>
-  <script type="mgs"><![CDATA[
+  <script type="muis"><![CDATA[
 void pressed(button *who) {
     presses++;
     status->text = "pressed";

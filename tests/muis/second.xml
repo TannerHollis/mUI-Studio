@@ -5,7 +5,7 @@
   <label id="gone" x="10" y="90">gone</label>
   <label id="copy" x="10" y="120">-</label>
   <progress id="bar" x="10" y="150" w="100" h="10" value="0"/>
-  <script type="mgs"><![CDATA[
+  <script type="muis"><![CDATA[
 int visits;
 bind copy->text = visits > 1 ? "often" : "new";
 void later() { report(7); back(); }

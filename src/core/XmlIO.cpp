@@ -67,6 +67,10 @@ public:
                 bool selfClosing = false;
                 Node *node = readStartTag(selfClosing, fail, result);
                 if (!node) return result;
+                // The typed script language was called mgs.
+                if (node->tag == QLatin1String("script"))
+                    for (Attr &a : node->attrs)
+                        if (a.name == QLatin1String("type") && a.value == QLatin1String("mgs")) a.value = QStringLiteral("muis");
                 if (stack.empty()) root.reset(node);
                 else addChild(stack.back(), node);
                 if (!selfClosing) stack.push_back(node);

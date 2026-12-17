@@ -2222,7 +2222,7 @@ void MainWindow::addScript(const QString &screen)
     int number = 1;
     while (used.contains(QStringLiteral("script%1").arg(number))) ++number;
     auto *n = new Node(QStringLiteral("script"));
-    n->attrs.append({ "type", "mgs", false });
+    n->attrs.append({ "type", "muis", false });
     n->attrs.append({ "name", QStringLiteral("script%1").arg(number), false });
     n->cdata = true;
     m_doc->undo()->push(new InsertCommand(m_doc, m_doc->root(), int(m_doc->root()->children.size()), n, tr("Add script")));

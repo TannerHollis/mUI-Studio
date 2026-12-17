@@ -3,7 +3,7 @@
 // and a line of help for a word.
 //
 // The language data, which is keywords, functions, methods, and events, comes
-// from `mg_rt_lang.h`. The members of each element come from `mg_rt_schema.h`.
+// from `mui_rt_lang.h`. The members of each element come from `mui_rt_schema.h`.
 // Nothing here keeps a list of its own, so a word that the runtime learns is
 // offered without a change.
 #pragma once

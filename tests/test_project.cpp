@@ -60,7 +60,7 @@ private slots:
         QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
     }
 
-    // A name that you type by hand in a .muiproj must be a C identifier, because the baker uses it as MG_ASSET_<NAME>_ADDR.
+    // A name that you type by hand in a .muiproj must be a C identifier, because the baker uses it as MUI_ASSET_<NAME>_ADDR.
     // The project says so, and the export stops before it runs the baker.
     void aHandTypedNameThatIsNotAnIdentifierIsReported()
     {
@@ -115,13 +115,13 @@ private slots:
         QFile h(rep.headerPath);
         QVERIFY(h.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(h.readAll());
-        for (const char *macro : { "MG_DOC_MAIN_MENU_ADDR", "MG_DOC_MY_SCREEN_ADDR", "MG_DOC_1ST_ADDR", "MG_DOC_MY_SCREEN_SIZE" })
+        for (const char *macro : { "MUI_DOC_MAIN_MENU_ADDR", "MUI_DOC_MY_SCREEN_ADDR", "MUI_DOC_1ST_ADDR", "MUI_DOC_MY_SCREEN_SIZE" })
             QVERIFY2(text.contains(macro), macro);
         // No macro name holds a hyphen or a space.
-        static const QRegularExpression bad("#define\\s+MG_DOC_\\w*[^\\w\\s]");
+        static const QRegularExpression bad("#define\\s+MUI_DOC_\\w*[^\\w\\s]");
         QVERIFY2(!text.contains(bad), qPrintable(text));
-        QVERIFY(!text.contains("MG_DOC_MAIN-MENU"));
-        QVERIFY(!text.contains("MG_DOC_MY SCREEN"));
+        QVERIFY(!text.contains("MUI_DOC_MAIN-MENU"));
+        QVERIFY(!text.contains("MUI_DOC_MY SCREEN"));
     }
 
     void twoScreensThatBecomeTheSameMacroAreAnError()
@@ -133,7 +133,7 @@ private slots:
         const ExportReport rep = exportDocuments(p, dir, false, names);
         QVERIFY(!rep.ok);
         const QString all = rep.errors.join("\n");
-        QVERIFY2(all.contains("my screen.xml") && all.contains("my-screen.xml") && all.contains("MG_DOC_MY_SCREEN"), qPrintable(all));
+        QVERIFY2(all.contains("my screen.xml") && all.contains("my-screen.xml") && all.contains("MUI_DOC_MY_SCREEN"), qPrintable(all));
     }
 
     // The C export names the symbols of a screen from its file name too: they are made safe, and a clash is reported.
@@ -180,11 +180,11 @@ private slots:
             f.close();
             return StaticExporter::run(p, options).errors.join('\n');
         };
-        const QByteArray typed = "<script type=\"mgs\">void two(int a, int b) { }</script>";
+        const QByteArray typed = "<script type=\"muis\">void two(int a, int b) { }</script>";
         QVERIFY(errors("<mui><button onclick=\"two\"/>" + typed + "</mui>").contains("nothing, or the element"));
         QVERIFY(errors("<mui>" + typed + "<script>print(1)</script></mui>").contains("one script language"));
-        QVERIFY(errors("<mui><script type=\"mgs\">void f() { gone(); }</script></mui>").contains("a, script"));
-        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"mgs\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("XML runtime"));
+        QVERIFY(errors("<mui><script type=\"muis\">void f() { gone(); }</script></mui>").contains("a, script"));
+        QVERIFY(errors("<mui><panel id=\"list\"/><script type=\"muis\">void f() { list->add(\"<label/>\"); }</script></mui>").contains("XML runtime"));
     }
 
     void theScreenStyleIsSavedDrawnAndExported()
@@ -208,10 +208,10 @@ private slots:
         StaticExportOptions options;
         options.exportAssets = false;
         const StaticExportReport r = StaticExporter::run(again, options);
-        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
+        QVERIFY2(r.ok, qPrintable(r.errors.join("\n")));
         QFile ui(r.outputDir + "/ui.c");
         QVERIFY(ui.open(QIODevice::ReadOnly));
-        QVERIFY(ui.readAll().contains("mg_style_mui_light();"));
+        QVERIFY(ui.readAll().contains("mui_style_mui_light();"));
 
         // The canvas draws the cream background, and the dark one again when the style goes back.
         Document doc;
@@ -233,22 +233,37 @@ private slots:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("<mguiproj name=\"Old\" output=\"build\">\n"
                 "  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
+                "  <screen src=\"old.xml\"/>\n"
+                "  <scripts global=\"global.mgs\"/>\n"
                 "</mguiproj>\n");
         f.close();
         Project p;
         QString err;
         QVERIFY2(p.load(dir.filePath("old.mguiproj"), &err), qPrintable(err));
         QCOMPARE(p.name(), QString("Old"));
+        QCOMPARE(p.globalScript, QString("global.mgs"));
 
         QFile s(dir.filePath("old.xml"));
         QVERIFY(s.open(QIODevice::WriteOnly));
-        s.write("<mgui>\n  <label id=\"a\" text=\"Hello\"/>\n</mgui>\n");
+        s.write("<mgui>\n  <label id=\"a\" text=\"Hello\" onclick=\"go\"/>\n"
+                "  <script type=\"mgs\">void go() { count++; a->text = \"Hi\"; }</script>\n</mgui>\n");
         s.close();
         Document doc;
         QVERIFY2(XmlIO::load(doc, dir.filePath("old.xml"), &err), qPrintable(err));
         QCOMPARE(doc.root()->tag, QString("mui"));
         const QString text = XmlIO::write(doc.root(), doc.device());
         QVERIFY2(text.contains("<mui") && !text.contains("mgui"), qPrintable(text));
+        QVERIFY2(text.contains("type=\"muis\"") && !text.contains("mgs"), qPrintable(text));
+
+        // The scripts still compile, and the global one keeps its file name.
+        QFile g(dir.filePath("global.mgs"));
+        QVERIFY(g.open(QIODevice::WriteOnly));
+        g.write("int count;\n");
+        g.close();
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport r = StaticExporter::run(p, options);
+        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
     }
 
     void fileRoundTrip()
@@ -386,8 +401,8 @@ private slots:
         QFile header(rep.headerPath);
         QVERIFY(header.open(QIODevice::ReadOnly));
         const QString h = QString::fromUtf8(header.readAll());
-        QVERIFY(h.contains("MG_DOC_MAIN0_SIZE " + QString::number(rep.documents[0].storedSize) + "u"));
-        QVERIFY(h.contains("MG_DOC_MAIN0_ORIGINAL_SIZE"));
+        QVERIFY(h.contains("MUI_DOC_MAIN0_SIZE " + QString::number(rep.documents[0].storedSize) + "u"));
+        QVERIFY(h.contains("MUI_DOC_MAIN0_ORIGINAL_SIZE"));
         // And the settings survive a save and a load.
         QString err;
         QVERIFY(p.save(&err));
@@ -465,10 +480,10 @@ private slots:
         QFile h(r.headerPath);
         QVERIFY(h.open(QIODevice::ReadOnly));
         const QString header = QString::fromUtf8(h.readAll());
-        QVERIFY(header.contains("#define MG_ASSET_LOGO MG_ASSET_EXT(0x90000000u)"));
-        QVERIFY(header.contains("#define MG_ASSET_UI_FONT MG_ASSET_MEM((const uint8_t *)0x08040000u)"));
-        QVERIFY(header.contains("#define MG_MEM_QSPI_BASE 0x90000000u"));
-        QVERIFY(header.contains("#define MG_PROJECT_WIDTH 320"));
+        QVERIFY(header.contains("#define MUI_ASSET_LOGO MUI_ASSET_EXT(0x90000000u)"));
+        QVERIFY(header.contains("#define MUI_ASSET_UI_FONT MUI_ASSET_MEM((const uint8_t *)0x08040000u)"));
+        QVERIFY(header.contains("#define MUI_MEM_QSPI_BASE 0x90000000u"));
+        QVERIFY(header.contains("#define MUI_PROJECT_WIDTH 320"));
     }
 
     void overflowIsAnError()

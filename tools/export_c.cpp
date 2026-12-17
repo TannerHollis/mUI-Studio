@@ -6,7 +6,7 @@
 //
 // With --bundle it builds the screen bundle instead, and with --split as one file for each section, in the
 // project's first memory. It writes the C folder and prints the files, warnings and errors. It needs
-// mg_bake next to it, or in the MUI_BAKE environment variable.
+// mui_bake next to it, or in the MUI_BAKE environment variable.
 #include <QCoreApplication>
 #include <QTextStream>
 

@@ -19,13 +19,13 @@
 #include "render/Quantizer.h"
 
 extern "C" {
-#include "mui/mg_rt.h"
+#include "mui/mui_rt.h"
 extern const uint8_t studio_font[];
 }
 
 namespace {
 
-const mg_font_t g_font = MG_FONT_MEM(studio_font);
+const mui_font_t g_font = MUI_FONT_MEM(studio_font);
 
 // A picture that stands in for every image, so that the load never fails because
 // of one. It is a checker with a cross, which is plainly not a real picture.
@@ -33,7 +33,7 @@ const mg_font_t g_font = MG_FONT_MEM(studio_font);
 // 28-byte header, and 32-bit ARGB pixels.
 constexpr int kPlaceholderSide = 48;
 uint8_t g_placeholderData[28 + kPlaceholderSide * kPlaceholderSide * 4];
-const mg_image_t g_placeholder = MG_IMAGE_MEM(g_placeholderData);
+const mui_image_t g_placeholder = MUI_IMAGE_MEM(g_placeholderData);
 
 uint32_t crc32(const uint8_t *p, size_t n)
 {
@@ -55,7 +55,7 @@ void buildPlaceholder()
     const uint32_t payload = kPlaceholderSide * kPlaceholderSide * 4;
     h[0] = 'M'; h[1] = 'I'; h[2] = 1;
     put32(h + 4, sizeof g_placeholderData);
-    h[12] = 32;                                     // MG_IMG_ARGB
+    h[12] = 32;                                     // MUI_IMG_ARGB
     put16(h + 14, kPlaceholderSide);
     put16(h + 16, kPlaceholderSide);
     put32(h + 24, payload);
@@ -82,14 +82,14 @@ const void *resolve(char kind, const char *name, void *)
     return nullptr;
 }
 
-const mg_rt_tag_t *const g_tags[] = {
-    &mg_rt_tag_mui,    &mg_rt_tag_panel,    &mg_rt_tag_label,    &mg_rt_tag_button,
-    &mg_rt_tag_checkbox, &mg_rt_tag_toggle,  &mg_rt_tag_slider,   &mg_rt_tag_progress,
-    &mg_rt_tag_separator, &mg_rt_tag_textfield, &mg_rt_tag_image, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
-    &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
+const mui_rt_tag_t *const g_tags[] = {
+    &mui_rt_tag_mui,   &mui_rt_tag_panel,   &mui_rt_tag_label,   &mui_rt_tag_button,
+    &mui_rt_tag_checkbox, &mui_rt_tag_toggle, &mui_rt_tag_slider,    &mui_rt_tag_progress,
+    &mui_rt_tag_separator, &mui_rt_tag_textfield, &mui_rt_tag_image, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
+    &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
 };
 
-void flushNothing(void *, const mg_rect_t *, const uint8_t *, uint32_t) {}
+void flushNothing(void *, const mui_rect_t *, const uint8_t *, uint32_t) {}
 
 // Writes the tree the way the runtime reads it, with the element's uid as its
 // id, so that each one can be found again after the load.
@@ -113,11 +113,11 @@ void serialize(QString &out, const Node *n)
     out += QLatin1String("</") + n->tag + QLatin1Char('>');
 }
 
-void collect(const Node *n, mg_rt_doc_t *doc, QHash<quint64, QRect> &rects)
+void collect(const Node *n, mui_rt_doc_t *doc, QHash<quint64, QRect> &rects)
 {
     if (!n->isElement()) return;
-    if (mg_obj_t *o = mg_rt_find(doc, QByteArray("u" + QByteArray::number(n->uid)).constData())) {
-        const mg_rect_t r = mg_obj_screen_rect(o);
+    if (mui_obj_t *o = mui_rt_find(doc, QByteArray("u" + QByteArray::number(n->uid)).constData())) {
+        const mui_rect_t r = mui_obj_screen_rect(o);
         rects.insert(n->uid, QRect(r.x, r.y, r.w, r.h));
     }
     for (const Node *c : n->children) collect(c, doc, rects);
@@ -134,24 +134,24 @@ Renderer &Renderer::instance()
 bool Renderer::prepare(int w, int h)
 {
     if (m_ready && w == m_w && h == m_h) return true;
-    if (m_ready) mg_deinit();
+    if (m_ready) mui_deinit();
     m_ready = false;
     m_frame = QImage(w, h, QImage::Format_ARGB32);
     m_frame.fill(0);
 
-    mg_display_t d;
+    mui_display_t d;
     std::memset(&d, 0, sizeof d);
     d.width = int16_t(w);
     d.height = int16_t(h);
     d.band_lines = 1;
     d.flush = flushNothing;
     d.framebuffer = m_frame.bits();
-    if (!mg_init(&d)) return false;
-    mg_style_dark();
-    mg_style()->font = &g_font;
-    mg_rt_register(g_tags, uint8_t(sizeof g_tags / sizeof g_tags[0]));
-    mg_rt_set_resolver(resolve, nullptr);
-    mg_rt_set_preview(true);       // draw every dialog open, so you can design it
+    if (!mui_init(&d)) return false;
+    mui_style_dark();
+    mui_style()->font = &g_font;
+    mui_rt_register(g_tags, uint8_t(sizeof g_tags / sizeof g_tags[0]));
+    mui_rt_set_resolver(resolve, nullptr);
+    mui_rt_set_preview(true);      // draw every dialog open, so you can design it
     m_w = w;
     m_h = h;
     m_ready = true;
@@ -171,36 +171,36 @@ RenderResult Renderer::render(const Document &doc)
     }
 
     // The first font resource is the default font, as in the exported code.
-    const mg_font_t *defaultFont = &g_font;
+    const mui_font_t *defaultFont = &g_font;
     if (m_project)
         for (const Resource &r : m_project->resources)
             if (r.kind == Resource::Kind::Font) {
-                if (const void *f = asset('f', r.name.toUtf8().constData())) { defaultFont = static_cast<const mg_font_t *>(f); break; }
+                if (const void *f = asset('f', r.name.toUtf8().constData())) { defaultFont = static_cast<const mui_font_t *>(f); break; }
             }
     // The style of the project's screens. A preset keeps the font, which the next line sets anyway.
     const QString style = m_project ? m_project->display.styleFunction() : QString();
-    if (style == QLatin1String("mg_style_light")) mg_style_light();
-    else if (style == QLatin1String("mg_style_mono")) mg_style_mono();
-    else if (style == QLatin1String("mg_style_mui_light")) mg_style_mui_light();
-    else if (style == QLatin1String("mg_style_mui_dark")) mg_style_mui_dark();
-    else mg_style_dark();
-    mg_style()->font = defaultFont;
+    if (style == QLatin1String("mui_style_light")) mui_style_light();
+    else if (style == QLatin1String("mui_style_mono")) mui_style_mono();
+    else if (style == QLatin1String("mui_style_mui_light")) mui_style_mui_light();
+    else if (style == QLatin1String("mui_style_mui_dark")) mui_style_mui_dark();
+    else mui_style_dark();
+    mui_style()->font = defaultFont;
 
     QString xml;
     serialize(xml, doc.root());
     const QByteArray utf8 = xml.toUtf8();
 
-    mg_rt_error_t err;
+    mui_rt_error_t err;
     std::memset(&err, 0, sizeof err);
-    mg_rt_doc_t *loaded = mg_rt_load(mg_screen(), utf8.constData(), size_t(utf8.size()), &err);
-    if (!loaded) out.problems << QString::fromUtf8(mg_rt_error_text(&err));
+    mui_rt_doc_t *loaded = mui_rt_load(mui_screen(), utf8.constData(), size_t(utf8.size()), &err);
+    if (!loaded) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
 
-    mg_obj_set_size(mg_screen(), int16_t(m_w), int16_t(m_h));
-    mg_invalidate_all();
-    mg_refresh();
+    mui_obj_set_size(mui_screen(), int16_t(m_w), int16_t(m_h));
+    mui_invalidate_all();
+    mui_refresh();
 
     if (loaded) {
-        if (err.status != MG_RT_OK) out.problems << QString::fromUtf8(mg_rt_error_text(&err));
+        if (err.status != MUI_RT_OK) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
         collect(doc.root(), loaded, out.rects);
     }
 
@@ -210,7 +210,7 @@ RenderResult Renderer::render(const Document &doc)
     out.image = out.image.convertToFormat(QImage::Format_RGB32);
     Quantizer::apply(out.image, dev.format);
 
-    if (loaded) mg_rt_unload(loaded);
+    if (loaded) mui_rt_unload(loaded);
     return out;
 }
 
@@ -221,8 +221,8 @@ struct Renderer::Baked {
     QString name;
     bool font = false;
     QByteArray data;
-    mg_font_t fontAsset;
-    mg_image_t imageAsset;
+    mui_font_t fontAsset;
+    mui_image_t imageAsset;
 };
 
 namespace {
@@ -286,8 +286,8 @@ QStringList Renderer::refreshAssets()
                     b->font = r.kind == Resource::Kind::Font;
                     b->data = bytes;
                     const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
-                    b->fontAsset = mg_font_t MG_FONT_MEM(mem);
-                    b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
+                    b->fontAsset = mui_font_t MUI_FONT_MEM(mem);
+                    b->imageAsset = mui_image_t MUI_IMAGE_MEM(mem);
                     m_cache.insert(key, b);
                     next.push_back(b);
                     continue;
@@ -334,8 +334,8 @@ void Renderer::startBake(const Resource &r, const QString &key, const QString &b
             b->font = font;
             b->data = bin.readAll();
             const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
-            b->fontAsset = mg_font_t MG_FONT_MEM(mem);
-            b->imageAsset = mg_image_t MG_IMAGE_MEM(mem);
+            b->fontAsset = mui_font_t MUI_FONT_MEM(mem);
+            b->imageAsset = mui_image_t MUI_IMAGE_MEM(mem);
             m_cache.insert(key, b);
             QFile out(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
             if (out.open(QIODevice::WriteOnly)) out.write(b->data);
@@ -386,21 +386,21 @@ RenderResult Renderer::renderPacked(const QByteArray &packed, const DeviceSettin
         out.problems << QObject::tr("The renderer could not start.");
         return out;
     }
-    mg_style()->font = &g_font;
+    mui_style()->font = &g_font;
     const uint8_t *mem = reinterpret_cast<const uint8_t *>(packed.constData());
-    const mg_asset_t asset = MG_ASSET_MEM(mem);
-    mg_rt_error_t err;
+    const mui_asset_t asset = MUI_ASSET_MEM(mem);
+    mui_rt_error_t err;
     std::memset(&err, 0, sizeof err);
-    mg_rt_doc_t *loaded = mg_rt_load_packed(mg_screen(), &asset, uint32_t(packed.size()), &err);
-    if (!loaded) out.problems << QString::fromUtf8(mg_rt_error_text(&err));
-    mg_obj_set_size(mg_screen(), int16_t(m_w), int16_t(m_h));
-    mg_invalidate_all();
-    mg_refresh();
+    mui_rt_doc_t *loaded = mui_rt_load_packed(mui_screen(), &asset, uint32_t(packed.size()), &err);
+    if (!loaded) out.problems << QString::fromUtf8(mui_rt_error_text(&err));
+    mui_obj_set_size(mui_screen(), int16_t(m_w), int16_t(m_h));
+    mui_invalidate_all();
+    mui_refresh();
     out.image = m_frame.copy();
     out.image.reinterpretAsFormat(QImage::Format_RGB32);
     out.image = out.image.convertToFormat(QImage::Format_RGB32);
     Quantizer::apply(out.image, dev.format);
-    if (loaded) mg_rt_unload(loaded);
+    if (loaded) mui_rt_unload(loaded);
     return out;
 }
 

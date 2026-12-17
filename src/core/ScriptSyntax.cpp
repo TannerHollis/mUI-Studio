@@ -3,7 +3,7 @@
 #include <QHash>
 
 extern "C" {
-#include "mui/mg_rt_lang.h"
+#include "mui/mui_rt_lang.h"
 }
 
 namespace ScriptSyntax {
@@ -13,10 +13,10 @@ struct Words {
     QSet<QString> keywords, functions, methods, constants;
     Words()
     {
-        for (size_t i = 0; auto *k = mg_rt_lang_keyword(i); ++i) keywords.insert(QString::fromUtf8(k->name));
-        for (size_t i = 0; auto *f = mg_rt_lang_function(i); ++i) functions.insert(QString::fromUtf8(f->name));
-        for (size_t i = 0; auto *m = mg_rt_lang_method(i); ++i) methods.insert(QString::fromUtf8(m->name));
-        for (size_t i = 0; auto *e = mg_rt_lang_event(i); ++i)
+        for (size_t i = 0; auto *k = mui_rt_lang_keyword(i); ++i) keywords.insert(QString::fromUtf8(k->name));
+        for (size_t i = 0; auto *f = mui_rt_lang_function(i); ++i) functions.insert(QString::fromUtf8(f->name));
+        for (size_t i = 0; auto *m = mui_rt_lang_method(i); ++i) methods.insert(QString::fromUtf8(m->name));
+        for (size_t i = 0; auto *e = mui_rt_lang_event(i); ++i)
             if (e->constant) constants.insert(QString::fromUtf8(e->constant));
     }
 };

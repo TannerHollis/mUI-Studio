@@ -5,7 +5,7 @@
 #include "core/ScriptCheck.h"
 #include "core/ScriptIntel.h"
 #include "core/ScriptSyntax.h"
-#include "mg_sc.h"
+#include "mui_sc.h"
 
 using ScriptCheck::checkTyped;
 
@@ -136,20 +136,20 @@ private slots:
     void theVmRunsWhatTheCompilerMakes()
     {
         const QByteArray text = "int twice(int x) { return x * 2; }\n";
-        const mg_sc_source_t unit{ "script", text.constData(), size_t(text.size()), 1 };
-        mg_sc_input_t in{};
+        const mui_sc_source_t unit{ "script", text.constData(), size_t(text.size()), 1 };
+        mui_sc_input_t in{};
         in.units = &unit;
         in.unit_count = 1;
-        mg_sc_result_t made{};
-        QVERIFY(mg_sc_compile(&in, &made));
-        mg_sc_vm_t vm;
+        mui_sc_result_t made{};
+        QVERIFY(mui_sc_compile(&in, &made));
+        mui_sc_vm_t vm;
         quint32 memory[64];
-        QCOMPARE(mg_sc_init(&vm, made.image, made.size, memory, sizeof memory, nullptr, 0, nullptr), MG_SC_OK);
-        mg_sc_value_t arg, out;
+        QCOMPARE(mui_sc_init(&vm, made.image, made.size, memory, sizeof memory, nullptr, 0, nullptr), MUI_SC_OK);
+        mui_sc_value_t arg, out;
         arg.i = 21;
-        QCOMPARE(mg_sc_call(&vm, "twice", "ii", &arg, &out), MG_SC_OK);
+        QCOMPARE(mui_sc_call(&vm, "twice", "ii", &arg, &out), MUI_SC_OK);
         QCOMPARE(out.i, 42);
-        mg_sc_result_free(&made);
+        mui_sc_result_free(&made);
     }
 };
 

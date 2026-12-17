@@ -6,46 +6,46 @@
 #include "ui.h"
 #include "ui_hooks.h"
 #include "ui_port.h"
-#include "mgs_scripts.h"
+#include "muis_scripts.h"
 
 static int g_reports[16], g_count, g_hook;
 static int32_t g_stored = 40;          /* the persist variable, as the storage holds it */
 
 void board_report(int32_t value) { if (g_count < 16) g_reports[g_count++] = value; }
-void mgs_print(const char *text) { (void)text; }
-bool mgs_load(uint32_t key, void *data, uint32_t size)
+void muis_print(const char *text) { (void)text; }
+bool muis_load(uint32_t key, void *data, uint32_t size)
 {
     (void)key;
     if (size != sizeof g_stored) return false;
     memcpy(data, &g_stored, size);
     return true;
 }
-void mgs_save(uint32_t key, const void *data, uint32_t size)
+void muis_save(uint32_t key, const void *data, uint32_t size)
 {
     (void)key;
     if (size == sizeof g_stored) memcpy(&g_stored, data, size);
 }
-void ui_on_in_firmware(mg_obj_t *obj, mg_event_t event) { (void)obj; (void)event; g_hook++; }
-void ui_port_flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
+void ui_on_in_firmware(mui_obj_t *obj, mui_event_t event) { (void)obj; (void)event; g_hook++; }
+void ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
     (void)ctx; (void)area; (void)pixels; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 void ui_port_idle(void *ctx) { (void)ctx; }
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
-static void click(const mg_obj_t *o)
+static void click(const mui_obj_t *o)
 {
-    const mg_rect_t r = mg_obj_screen_rect(o);
-    mg_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), true);
-    mg_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), false);
+    const mui_rect_t r = mui_obj_screen_rect(o);
+    mui_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), true);
+    mui_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), false);
     ui_tick(20);
 }
 
 int main(void)
 {
-    mg_display_t d;
+    mui_display_t d;
     memset(&d, 0, sizeof d);
     d.width = 320;
     d.height = 240;
@@ -53,13 +53,13 @@ int main(void)
     d.flush = ui_port_flush;
     d.idle = ui_port_idle;
     CHECK(ui_init(&d));
-    mg_refresh();
+    mui_refresh();
 
     /* A handler of the screen: it reads and writes elements, and calls the board and the root script. */
     click(ui_main_go);
     CHECK(g_count == 1 && g_reports[0] == 1 + 100 + 10 + 6);
-    CHECK(!strcmp(mg_label_text(ui_main_status), "pressed"));
-    CHECK(mg_slider_value(ui_main_level) == 6);
+    CHECK(!strcmp(mui_label_text(ui_main_status), "pressed"));
+    CHECK(mui_slider_value(ui_main_level) == 6);
 
     /* A name that no script has is still yours. */
     click(ui_main_ext);
@@ -67,9 +67,9 @@ int main(void)
 
     /* An event that the firmware raises. */
     const int32_t code = 42;
-    CHECK(mgs_call("alarm_raised", "vi", &code));
+    CHECK(muis_call("alarm_raised", "vi", &code));
     CHECK(g_count == 2 && g_reports[1] == 42);
-    CHECK(!strcmp(mg_label_text(ui_main_status), "alarm"));
+    CHECK(!strcmp(mui_label_text(ui_main_status), "alarm"));
 
     /* A screen with no script runs the root's handlers. */
     CHECK(ui_show("plain"));
@@ -84,17 +84,17 @@ int main(void)
     click(ui_second_mark);
     click(ui_second_mark);
     CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
-    CHECK(!strcmp(mg_label_text(ui_second_status), "two"));
+    CHECK(!strcmp(mui_label_text(ui_second_status), "two"));
 
     /* A bind statement, find(), remove(), animate(), a timer, and back(). */
-    CHECK(!strcmp(mg_label_text(ui_second_copy), "often"));
+    CHECK(!strcmp(mui_label_text(ui_second_copy), "often"));
     click(ui_second_more);
-    CHECK(!mg_obj_valid(ui_second_gone));
+    CHECK(!mui_obj_valid(ui_second_gone));
     CHECK(g_count == 5);                            /* the timer isn't due yet */
     for (int i = 0; i < 20; i++) ui_tick(20);
     CHECK(g_count == 6 && g_reports[5] == 7);
     CHECK(ui_main_go != NULL && ui_second_more == NULL);
-    CHECK(mgs_fault == MGS_OK);
+    CHECK(muis_fault == MUIS_OK);
     printf("ok\n");
     return 0;
 }

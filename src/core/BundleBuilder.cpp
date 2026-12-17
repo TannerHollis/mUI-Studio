@@ -15,12 +15,12 @@
 #include "core/XmlIO.h"
 
 extern "C" {
-#include "mui/mg_bundle.h"
+#include "mui/mui_bundle.h"
 }
 
 namespace {
 
-const char *const kSection[MG_BUNDLE_SECTIONS] = { "screens", "scripts", "fonts", "images" };
+const char *const kSection[MUI_BUNDLE_SECTIONS] = { "screens", "scripts", "fonts", "images" };
 
 struct Item {
     QByteArray name, data;
@@ -40,13 +40,13 @@ QString hex32(quint32 v) { return QStringLiteral("0x%1u").arg(v, 8, 16, QLatin1C
 // Compiles the program into `image`. Problems go to the report.
 void compile(ScriptProgram &program, BundleReport &rep, QByteArray *image)
 {
-    const mg_sc_input_t in = program.input();
-    mg_sc_result_t result{};
-    mg_sc_compile(&in, &result);
+    const mui_sc_input_t in = program.input();
+    mui_sc_result_t result{};
+    mui_sc_compile(&in, &result);
     for (size_t i = 0; i < result.diag_count; ++i)
         (result.diags[i].warning ? rep.warnings : rep.errors) << program.describe(result.diags[i]);
     if (!result.error_count && result.image) *image = QByteArray(reinterpret_cast<const char *>(result.image), qsizetype(result.size));
-    mg_sc_result_free(&result);
+    mui_sc_result_free(&result);
 }
 
 // The writer takes only powers of 2, from 4 to 1 MB.
@@ -91,13 +91,13 @@ QByteArray cArray(const QString &name, const uint8_t *data, uint32_t size)
 QString assetAt(const Project &project, const QString &memory, quint32 address)
 {
     const MemoryRegion *m = project.memory(memory);
-    return m && m->kind == MemoryRegion::Kind::Mapped ? QStringLiteral("MG_ASSET_MEM((const uint8_t *)%1)").arg(hex32(address))
-                                                      : QStringLiteral("MG_ASSET_EXT(%1)").arg(hex32(address));
+    return m && m->kind == MemoryRegion::Kind::Mapped ? QStringLiteral("MUI_ASSET_MEM((const uint8_t *)%1)").arg(hex32(address))
+                                                      : QStringLiteral("MUI_ASSET_EXT(%1)").arg(hex32(address));
 }
 
 const char *const kStorageStub = R"(/* The storage driver of your board, for the memories that the CPU can't read.
  * mUI Studio wrote this file once and doesn't change it again. Fill it in, and
- * call `mui_storage_start()` after `mg_init()`, which clears the driver, and
+ * call `ui_storage_start()` after `mui_init()`, which clears the driver, and
  * before you open the bundle. */
 #include "mui/mui.h"
 
@@ -108,14 +108,14 @@ static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
     (void)dst;
     (void)len;
     /* TODO: start reading `len` bytes at `addr` into `dst`. When they have
-     * arrived, call mg_storage_read_done(). */
-    mg_storage_read_failed();
+     * arrived, call mui_storage_read_done(). */
+    mui_storage_read_failed();
 }
 
-bool mui_storage_start(void)
+bool ui_storage_start(void)
 {
-    static const mg_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
-    return mg_storage_init(&driver, 4096);
+    static const mui_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
+    return mui_storage_init(&driver, 4096);
 }
 )";
 
@@ -136,7 +136,7 @@ BundleReport run(const Project &project)
     // 1. Collect the entries.
     QList<Item> items;
     QHash<QString, QString> macros;
-    std::array<quint32, MG_BUNDLE_SECTIONS> align{ 4, 4, 4, 4 };
+    std::array<quint32, MUI_BUNDLE_SECTIONS> align{ 4, 4, 4, 4 };
     ScriptProgram program;
     bool tinyScript = false;
     auto readText = [&](const QString &relative, QByteArray *out) {
@@ -180,59 +180,59 @@ BundleReport run(const Project &project)
         uint8_t *compiled = nullptr;
         uint32_t compiledSize = 0;
         char error[96];
-        if (!mg_bundle_compile_screen(doc.constData(), size_t(doc.size()), &compiled, &compiledSize, error)) {
+        if (!mui_bundle_compile_screen(doc.constData(), size_t(doc.size()), &compiled, &compiledSize, error)) {
             rep.errors << QObject::tr("Could not compile %1: %2").arg(screen, QString::fromUtf8(error));
             continue;
         }
         items << Item{ name.toUtf8(), QByteArray(reinterpret_cast<const char *>(compiled), qsizetype(compiledSize)),
-                       MG_BUNDLE_SCREEN, MG_SECTION_SCREENS, number };
+                       MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, number };
         free(compiled);
     }
-    if (const MemoryRegion *m = project.memory(project.documentMemory)) align[MG_SECTION_SCREENS] = powerOfTwo(m->align);
+    if (const MemoryRegion *m = project.memory(project.documentMemory)) align[MUI_SECTION_SCREENS] = powerOfTwo(m->align);
     QTemporaryDir obj;
     for (const Resource &r : project.resources) {
         const bool font = r.kind == Resource::Kind::Font;
-        const int section = font ? MG_SECTION_FONTS : MG_SECTION_IMAGES;
+        const int section = font ? MUI_SECTION_FONTS : MUI_SECTION_IMAGES;
         QByteArray data;
         QString why;
         if (!bake(project, r, obj.path(), &data, &why)) {
             rep.errors << QObject::tr("Baking “%1” failed: %2").arg(r.name, why);
             continue;
         }
-        items << Item{ r.name.toUtf8(), data, font ? MG_BUNDLE_FONT : MG_BUNDLE_IMAGE, section };
+        items << Item{ r.name.toUtf8(), data, font ? MUI_BUNDLE_FONT : MUI_BUNDLE_IMAGE, section };
         if (const MemoryRegion *m = project.memory(r.memory)) align[section] = qMax(align[section], powerOfTwo(m->align));
     }
     if (!program.isEmpty() && rep.errors.isEmpty()) {
         QByteArray code;
         compile(program, rep, &code);
-        if (!code.isEmpty()) items << Item{ "main", code, MG_BUNDLE_SCRIPT, MG_SECTION_SCRIPTS };
+        if (!code.isEmpty()) items << Item{ "main", code, MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS };
         if (tinyScript)
-            rep.warnings << QObject::tr("The runtime runs one script engine, so the scripts that aren't of type “mgs” don't run.");
+            rep.warnings << QObject::tr("The runtime runs one script engine, so the scripts that aren't of type “muis” don't run.");
     }
     // The C that joins the firmware to the board declarations.
     QByteArray apiHeader, apiSource;
     if (!board.isEmpty() && rep.errors.isEmpty()) {
-        const mg_sc_source_t unit{ "board", board.constData(), size_t(board.size()), 1, 0, nullptr };
-        mg_sc_board_api_t api{};
-        if (mg_sc_board_api(&unit, &api)) {
+        const mui_sc_source_t unit{ "board", board.constData(), size_t(board.size()), 1, 0, nullptr };
+        mui_sc_board_api_t api{};
+        if (mui_sc_board_api(&unit, &api)) {
             apiHeader = api.header;
             apiSource = api.source;
         } else {
             for (size_t i = 0; i < api.result.diag_count; ++i)
                 rep.errors << QObject::tr("board declarations, line %1: %2").arg(api.result.diags[i].line).arg(QString::fromUtf8(api.result.diags[i].message));
         }
-        mg_sc_board_api_free(&api);
+        mui_sc_board_api_free(&api);
     }
     if (!rep.errors.isEmpty()) return rep;
 
     // 2. Lay them out.
-    QList<mg_bundle_item_t> raw;
+    QList<mui_bundle_item_t> raw;
     for (const Item &i : items)
-        raw << mg_bundle_item_t{ i.name.constData(), uint8_t(i.kind), uint8_t(i.section), i.data.constData(), uint32_t(i.data.size()), uint8_t(i.screen) };
-    mg_bundle_image_t image;
-    if (!mg_bundle_write(raw.constData(), size_t(raw.size()), align.data(), &image)) {
+        raw << mui_bundle_item_t{ i.name.constData(), uint8_t(i.kind), uint8_t(i.section), i.data.constData(), uint32_t(i.data.size()), uint8_t(i.screen) };
+    mui_bundle_image_t image;
+    if (!mui_bundle_write(raw.constData(), size_t(raw.size()), align.data(), &image)) {
         rep.errors << QObject::tr("Could not make the bundle: %1").arg(QString::fromUtf8(image.error));
-        mg_bundle_free(&image);
+        mui_bundle_free(&image);
         return rep;
     }
 
@@ -256,7 +256,7 @@ BundleReport run(const Project &project)
     } else {
         auto memoryOf = [&](const QString &m) { return m.isEmpty() ? set.memory : m; };
         place(QStringLiteral("table"), QStringLiteral("bin/ui_table.bin"), set.memory, image.table, image.table_size);
-        for (int i = 0; i < MG_BUNDLE_SECTIONS; ++i)
+        for (int i = 0; i < MUI_BUNDLE_SECTIONS; ++i)
             if (image.section_size[i])
                 place(QString::fromLatin1(kSection[i]), QStringLiteral("bin/ui_%1.bin").arg(kSection[i]), memoryOf(set.sectionMemory[i]),
                       image.section[i], image.section_size[i]);
@@ -268,7 +268,7 @@ BundleReport run(const Project &project)
         if (const MemoryRegion *m = project.memory(it.key()); m && it.value() > m->size)
             rep.errors << QObject::tr("The memory “%1” is %2 bytes too small for the bundle.").arg(it.key()).arg(it.value() - m->size);
     if (!rep.errors.isEmpty()) {
-        mg_bundle_free(&image);
+        mui_bundle_free(&image);
         return rep;
     }
 
@@ -291,7 +291,7 @@ BundleReport run(const Project &project)
         names += QStringLiteral("#define MUI_SCREEN_%1 \"%2\"\n").arg(macroPart(name), name);
     }
 
-    QString bin = from + QStringLiteral("#ifndef MUI_UI_BUNDLE_H\n#define MUI_UI_BUNDLE_H\n\n#include \"mui/mg_bundle.h\"\n\n") + names + QLatin1Char('\n');
+    QString bin = from + QStringLiteral("#ifndef MUI_UI_BUNDLE_H\n#define MUI_UI_BUNDLE_H\n\n#include \"mui/mui_bundle.h\"\n\n") + names + QLatin1Char('\n');
     bool external = false;
     for (int i = 0; i < rep.blocks.size(); ++i) {
         const BundleBlock &b = rep.blocks[i];
@@ -305,15 +305,15 @@ BundleReport run(const Project &project)
         }
         bin += QStringLiteral("#define MUI_%1_SIZE %2u\n").arg(N).arg(b.size);
         if (!b.memory.isEmpty() && !set.split)
-            bin += QStringLiteral("\n/* mg_asset_t file = MUI_UI_FILE; then mg_bundle_open(&ui, &file). */\n#define MUI_UI_FILE %1\n")
+            bin += QStringLiteral("\n/* mui_asset_t file = MUI_UI_FILE; then mui_bundle_open(&ui, &file). */\n#define MUI_UI_FILE %1\n")
                        .arg(assetAt(project, b.memory, b.address));
     }
     if (set.split) {
-        bin += QStringLiteral("\n/* For mg_rt_set_bundle(). It is defined in ui_bundle.c. */\nextern const mg_bundle_t mui_ui;\n");
-        QString c = from + QStringLiteral("#include \"ui_bundle.h\"\n\nconst mg_bundle_t mui_ui = {\n");
+        bin += QStringLiteral("\n/* For mui_rt_set_bundle(). It is defined in ui_bundle.c. */\nextern const mui_bundle_t mui_ui;\n");
+        QString c = from + QStringLiteral("#include \"ui_bundle.h\"\n\nconst mui_bundle_t mui_ui = {\n");
         QString sections;
-        for (int i = 0; i < MG_BUNDLE_SECTIONS; ++i) {
-            QString at = QStringLiteral("MG_ASSET_EXT(0)");         // empty
+        for (int i = 0; i < MUI_BUNDLE_SECTIONS; ++i) {
+            QString at = QStringLiteral("MUI_ASSET_EXT(0)");        // empty
             for (const BundleBlock &b : rep.blocks)
                 if (b.name == QLatin1String(kSection[i])) at = assetAt(project, b.memory, b.address);
             sections += QStringLiteral("        %1,\n").arg(at);
@@ -324,29 +324,29 @@ BundleReport run(const Project &project)
         QFile::remove(out.filePath(QStringLiteral("bin/ui_bundle.c")));
     }
     write(QStringLiteral("bin/ui_bundle.h"), (bin + QStringLiteral("\n#endif\n")).toUtf8());
-    if (external && !QFileInfo::exists(out.filePath(QStringLiteral("bin/mui_storage.c"))))
-        write(QStringLiteral("bin/mui_storage.c"), kStorageStub);
+    if (external && !QFileInfo::exists(out.filePath(QStringLiteral("bin/ui_storage.c"))))
+        write(QStringLiteral("bin/ui_storage.c"), kStorageStub);
 
-    const QString header = from + QStringLiteral("#ifndef MUI_BUNDLE_DATA_H\n#define MUI_BUNDLE_DATA_H\n\n#include \"mui/mg_bundle.h\"\n\n") + names +
-                           QStringLiteral("\n/* For mg_rt_set_bundle(). */\nextern const mg_bundle_t mui_ui;\n\n#endif\n");
-    write(QStringLiteral("c/mui_bundle.h"), header.toUtf8());
+    const QString header = from + QStringLiteral("#ifndef UI_BUNDLE_DATA_H\n#define UI_BUNDLE_DATA_H\n\n#include \"mui/mui_bundle.h\"\n\n") + names +
+                           QStringLiteral("\n/* For mui_rt_set_bundle(). */\nextern const mui_bundle_t mui_ui;\n\n#endif\n");
+    write(QStringLiteral("c/ui_bundle_data.h"), header.toUtf8());
     QByteArray c = (from + QStringLiteral("/* To place an array, define its MUI_..._SECTION macro when you compile this file. */\n"
-                                          "#include \"mui_bundle.h\"\n\n")).toUtf8();
+                                          "#include \"ui_bundle_data.h\"\n\n")).toUtf8();
     c += cArray(QStringLiteral("table"), image.table, image.table_size);
     QString sections;
-    for (int i = 0; i < MG_BUNDLE_SECTIONS; ++i) {
+    for (int i = 0; i < MUI_BUNDLE_SECTIONS; ++i) {
         if (image.section_size[i]) c += cArray(QString::fromLatin1(kSection[i]), image.section[i], image.section_size[i]);
-        sections += image.section_size[i] ? QStringLiteral("        MG_ASSET_MEM(mui_%1.bytes),\n").arg(kSection[i])
-                                          : QStringLiteral("        MG_ASSET_EXT(0),\n");
+        sections += image.section_size[i] ? QStringLiteral("        MUI_ASSET_MEM(mui_%1.bytes),\n").arg(kSection[i])
+                                          : QStringLiteral("        MUI_ASSET_EXT(0),\n");
     }
-    c += QStringLiteral("const mg_bundle_t mui_ui = {\n    MG_ASSET_MEM(mui_table.bytes),\n    {\n%1    },\n};\n").arg(sections).toUtf8();
-    write(QStringLiteral("c/mui_bundle.c"), c);
+    c += QStringLiteral("const mui_bundle_t mui_ui = {\n    MUI_ASSET_MEM(mui_table.bytes),\n    {\n%1    },\n};\n").arg(sections).toUtf8();
+    write(QStringLiteral("c/ui_bundle_data.c"), c);
     for (const char *old : { "board_api.h", "board_api.c" }) QFile::remove(out.filePath(QLatin1String(old)));
     if (!apiSource.isEmpty()) {
         write(QStringLiteral("board_api.h"), apiHeader);
         write(QStringLiteral("board_api.c"), apiSource);
     }
-    mg_bundle_free(&image);
+    mui_bundle_free(&image);
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

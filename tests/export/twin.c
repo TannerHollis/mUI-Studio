@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt_ts.h>
+#include <mui/mui_rt_ts.h>
 
 #include "events.h"
 
@@ -17,10 +17,10 @@
 static char g_seen[128];
 static char g_log[256];
 
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 
 static int32_t seen(const char *arg)
@@ -34,24 +34,24 @@ static void on_log(const char *text) { strncat(g_log, text, sizeof g_log - strle
 
 static bool store_get(const char *key, int32_t *value) { return ev_store_get(key, value); }
 static bool store_set(const char *key, int32_t value) { return ev_store_set(key, value); }
-static const mg_rt_ts_store_t k_store = { store_get, store_set };
+static const mui_rt_ts_store_t k_store = { store_get, store_set };
 
-static const mg_rt_native_t k_seen = { "seen", seen };
-static const mg_rt_native_t *const k_natives[] = { &k_seen };
+static const mui_rt_native_t k_seen = { "seen", seen };
+static const mui_rt_native_t *const k_natives[] = { &k_seen };
 extern const uint8_t studio_font[];
-static const mg_font_t k_font = MG_FONT_MEM(studio_font);
-static const mg_rt_tag_t *const k_tags[] = { &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_dialog };
+static const mui_font_t k_font = MUI_FONT_MEM(studio_font);
+static const mui_rt_tag_t *const k_tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_dialog };
 
 int main(void)
 {
     static char memory[8 * 1024];
     static char xml[4096];
-    mg_display_t d;
-    mg_rt_error_t err;
+    mui_display_t d;
+    mui_rt_error_t err;
     FILE *f = fopen(EVENTS_XML, "rb");
     size_t n;
-    mg_obj_t *b, *c, *dd;
-    mg_rt_doc_t *doc;
+    mui_obj_t *b, *c, *dd;
+    mui_rt_doc_t *doc;
 
     if (!f) { fprintf(stderr, "can't open %s\n", EVENTS_XML); return 1; }
     n = fread(xml, 1, sizeof xml - 1, f);
@@ -62,40 +62,40 @@ int main(void)
     d.height = 240;
     d.band_lines = 16;
     d.flush = flush;
-    if (!mg_init(&d)) { fprintf(stderr, "mg_init failed\n"); return 1; }
-    mg_style()->font = &k_font;
-    mg_rt_register(k_tags, sizeof k_tags / sizeof k_tags[0]);
-    mg_rt_set_natives(k_natives, 1);
-    mg_rt_set_log(on_log);
-    if (!mg_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mg_rt_ts_init failed\n"); return 1; }
-    mg_rt_ts_set_store(&k_store);
-    doc = mg_rt_load(mg_screen(), xml, n, &err);
-    if (!doc) { fprintf(stderr, "load failed: %s (%s)\n", mg_rt_error_text(&err), g_log); return 1; }
+    if (!mui_init(&d)) { fprintf(stderr, "mui_init failed\n"); return 1; }
+    mui_style()->font = &k_font;
+    mui_rt_register(k_tags, sizeof k_tags / sizeof k_tags[0]);
+    mui_rt_set_natives(k_natives, 1);
+    mui_rt_set_log(on_log);
+    if (!mui_rt_ts_init(memory, sizeof memory)) { fprintf(stderr, "mui_rt_ts_init failed\n"); return 1; }
+    mui_rt_ts_set_store(&k_store);
+    doc = mui_rt_load(mui_screen(), xml, n, &err);
+    if (!doc) { fprintf(stderr, "load failed: %s (%s)\n", mui_rt_error_text(&err), g_log); return 1; }
 
-    b = mg_rt_find(doc, "b");
-    c = mg_rt_find(doc, "c");
-    dd = mg_rt_find(doc, "d");
+    b = mui_rt_find(doc, "b");
+    c = mui_rt_find(doc, "c");
+    dd = mui_rt_find(doc, "d");
     if (!b || !c || !dd) { fprintf(stderr, "an element is missing\n"); return 1; }
-    mg_emit(b, MG_EV_CLICKED);
-    mg_emit(b, MG_EV_CHANGED);
-    mg_emit(b, MG_EV_SUBMIT);
-    mg_emit(c, MG_EV_CLICKED);
-    mg_emit(c, MG_EV_SUBMIT);
-    mg_emit(dd, MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "e"), MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "f"), MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "g"), MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "nb"), MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "h"), MG_EV_CLICKED);
-    mg_emit(mg_rt_find(doc, "nb"), MG_EV_CLICKED);
-    mg_tick(10);
-    mg_tick(10);
-    if (!mg_rt_ts_exec("late(0, 0)")) { fprintf(stderr, "late failed: %s\n", mg_rt_ts_last_error()); return 1; }
-    if (!mg_rt_find(doc, "ask")) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
-    mg_input_key(MG_KEY_ESC);
-    mg_tick(10);
-    mg_refresh();
-    if (!mg_rt_ts_exec("probe(0, 0)")) { fprintf(stderr, "probe failed: %s\n", mg_rt_ts_last_error()); return 1; }
+    mui_emit(b, MUI_EV_CLICKED);
+    mui_emit(b, MUI_EV_CHANGED);
+    mui_emit(b, MUI_EV_SUBMIT);
+    mui_emit(c, MUI_EV_CLICKED);
+    mui_emit(c, MUI_EV_SUBMIT);
+    mui_emit(dd, MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "e"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "f"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "g"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "nb"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "h"), MUI_EV_CLICKED);
+    mui_emit(mui_rt_find(doc, "nb"), MUI_EV_CLICKED);
+    mui_tick(10);
+    mui_tick(10);
+    if (!mui_rt_ts_exec("late(0, 0)")) { fprintf(stderr, "late failed: %s\n", mui_rt_ts_last_error()); return 1; }
+    if (!mui_rt_find(doc, "ask")) { fprintf(stderr, "the events dialog isn't open\n"); return 1; }
+    mui_input_key(MUI_KEY_ESC);
+    mui_tick(10);
+    mui_refresh();
+    if (!mui_rt_ts_exec("probe(0, 0)")) { fprintf(stderr, "probe failed: %s\n", mui_rt_ts_last_error()); return 1; }
     if (strcmp(g_seen, EVENTS_EXPECTED)) {
         fprintf(stderr, "the runtime reported [%s] and the test expects [%s]; log [%s]\n", g_seen, EVENTS_EXPECTED, g_log);
         return 1;

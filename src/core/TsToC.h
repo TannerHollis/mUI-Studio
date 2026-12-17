@@ -2,7 +2,7 @@
 //
 // Each screen has its own scripts, and its own names, because the runtime
 // starts every page with a clean script state. The output calls a small support
-// layer (templates/mgs.h and mgs.c). Nothing is interpreted on the device.
+// layer (templates/muis.h and muis.c). Nothing is interpreted on the device.
 #pragma once
 
 #include <QHash>

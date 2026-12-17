@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <QRegularExpression>
-#include "mui/mg_rt_schema.h"
+#include "mui/mui_rt_schema.h"
 
 namespace {
 
@@ -207,10 +207,10 @@ const TagDef *find(const QString &tag)
 // that the runtime changes is changed here too, and the panel never shows a range that the runtime doesn't use.
 static void fromRuntime(PropDef &p, const QString &tag, const QString &parentTag)
 {
-    const mg_rt_schema_row_t *best = nullptr;
-    for (size_t i = 0, n = mg_rt_schema_count(); i < n; ++i) {
-        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
-        if (r->kind != MG_RT_SCHEMA_ATTR || p.name != QLatin1String(r->name)) continue;
+    const mui_rt_schema_row_t *best = nullptr;
+    for (size_t i = 0, n = mui_rt_schema_count(); i < n; ++i) {
+        const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
+        if (r->kind != MUI_RT_SCHEMA_ATTR || p.name != QLatin1String(r->name)) continue;
         const bool own = tag == QLatin1String(r->tag);
         if (!own && QLatin1String(r->tag) != QLatin1String("*")) continue;
         if (r->parent && !parentTag.isEmpty() && !QString::fromLatin1(r->parent).split(',').contains(parentTag)) continue;
@@ -319,12 +319,12 @@ QStringList notUsedBy(const QString &tag)
     static const QList<std::pair<QString, QString>> handlers = { { "onclick", "click" }, { "onchange", "change" }, { "onsubmit", "submit" } };
     for (const auto &h : handlers) {
         bool sends = false;
-        for (size_t i = 0, n = mg_rt_schema_count(); i < n && !sends; ++i) {
-            const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
-            sends = r->kind == MG_RT_SCHEMA_SENDS && tag == QLatin1String(r->tag) && h.second == QLatin1String(r->name);
+        for (size_t i = 0, n = mui_rt_schema_count(); i < n && !sends; ++i) {
+            const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
+            sends = r->kind == MUI_RT_SCHEMA_SENDS && tag == QLatin1String(r->tag) && h.second == QLatin1String(r->name);
         }
         if (!sends) out << h.first;
-        // goto and back are the click handler of the element (mg_rt.c binds them where onclick goes), so they need a tag that sends click.
+        // goto and back are the click handler of the element (mui_rt.c binds them where onclick goes), so they need a tag that sends click.
         if (!sends && h.second == QLatin1String("click")) out << QStringLiteral("goto") << QStringLiteral("back");
     }
     return out;

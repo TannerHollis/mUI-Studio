@@ -450,9 +450,9 @@ private slots:
         QFile ui(rep.outputDir + "/ui.c");
         QVERIFY(ui.open(QIODevice::ReadOnly));
         const QString code = QString::fromUtf8(ui.readAll());
-        QVERIFY(code.contains("mg_tabview_create") && code.contains("mg_tabview_add"));
-        QVERIFY(code.contains("mg_keyboard_create") && code.contains("mg_dialog_create"));
-        QVERIFY(code.contains("mg_tabview_select"));
+        QVERIFY(code.contains("mui_tabview_create") && code.contains("mui_tabview_add"));
+        QVERIFY(code.contains("mui_keyboard_create") && code.contains("mui_dialog_create"));
+        QVERIFY(code.contains("mui_tabview_select"));
     }
 
     // ---- the theme
@@ -668,7 +668,7 @@ private slots:
             SharedScriptDialog dialog(&p);
             QVERIFY(dialog.save());                                 // nothing typed, so no files
             QVERIFY(p.globalScript.isEmpty());
-            QVERIFY(!QFile::exists(m_dir->filePath("global.mgs")));
+            QVERIFY(!QFile::exists(m_dir->filePath("global.muis")));
             dialog.boardEdit()->setPlainText("board int adc_read(int channel);\n");
             dialog.globalEdit()->setPlainText("int level() { return adc_read(1) + nothing; }\n");
             dialog.checkNow();
@@ -676,12 +676,12 @@ private slots:
             QVERIFY(dialog.boardEdit()->problems().isEmpty());
             QVERIFY(dialog.save());                                 // a script with a mistake is still saved
         }
-        QCOMPARE(p.globalScript, QString("global.mgs"));
-        QCOMPARE(p.boardFile, QString("board.mgs"));
+        QCOMPARE(p.globalScript, QString("global.muis"));
+        QCOMPARE(p.boardFile, QString("board.muis"));
         QVERIFY2(p.save(&err), qPrintable(err));
         Project again;
         QVERIFY2(again.load(path, &err), qPrintable(err));
-        QCOMPARE(again.globalScript, QString("global.mgs"));
+        QCOMPARE(again.globalScript, QString("global.muis"));
         SharedScriptDialog reopened(&again);
         QCOMPARE(reopened.globalEdit()->toPlainText(), QString("int level() { return adc_read(1) + nothing; }\n"));
         reopened.reject();                                          // nothing changed, so it doesn't ask
@@ -693,7 +693,7 @@ private slots:
     void savingAsksBeforeItReplacesAFileThatTheProjectDoesNotName()
     {
         QTemporaryDir dir;
-        QFile old(dir.filePath("global.mgs"));
+        QFile old(dir.filePath("global.muis"));
         QVERIFY(old.open(QIODevice::WriteOnly));
         old.write("int mine = 1;\n");
         old.close();
@@ -1509,7 +1509,7 @@ private slots:
         QCOMPARE(abs("b"), b);
     }
 
-    // The group of the export: a panel with no box, as the code that the exporter writes calls it, behind MG_CFG_PANEL_NONE, and config.h
+    // The group of the export: a panel with no box, as the code that the exporter writes calls it, behind MUI_CFG_PANEL_NONE, and config.h
     // turns the switch on only when a screen has a group.
     void theExportTurnsTheBoxOffBehindTheSwitch()
     {
@@ -1529,13 +1529,13 @@ private slots:
         QFile c(QDir(r.outputDir).filePath("ui.c"));
         QVERIFY(c.open(QIODevice::ReadOnly));
         const QString code = QString::fromUtf8(c.readAll());
-        const int at = code.indexOf("mg_panel_set_box(");
+        const int at = code.indexOf("mui_panel_set_box(");
         QVERIFY(at > 0);
-        QVERIFY(code.lastIndexOf("#if MG_CFG_PANEL_NONE", at) > code.lastIndexOf("#endif", at));      // inside its own switch
-        QVERIFY(!code.contains("mg_panel_set_color"));                                                // "none" is not a color
+        QVERIFY(code.lastIndexOf("#if MUI_CFG_PANEL_NONE", at) > code.lastIndexOf("#endif", at));     // inside its own switch
+        QVERIFY(!code.contains("mui_panel_set_color"));                                               // "none" is not a color
         QFile h(QDir(r.outputDir).filePath("config.h"));
         QVERIFY(h.open(QIODevice::ReadOnly));
-        QVERIFY(QString::fromUtf8(h.readAll()).contains("#define MG_CFG_PANEL_NONE 1"));
+        QVERIFY(QString::fromUtf8(h.readAll()).contains("#define MUI_CFG_PANEL_NONE 1"));
     }
 
     // A row whose values differ is blank and says "(mixed)", so that the box can't be read as one value. Typing a value sets all.
@@ -3392,15 +3392,15 @@ private slots:
         p.create(dir.filePath("e.muiproj"), "e");
         p.screens = QStringList{ "a.xml" };
         p.resources.clear();
-        p.edit("board", [](Project &q) { q.boardFile = "board.mgs"; });
+        p.edit("board", [](Project &q) { q.boardFile = "board.muis"; });
         auto write = [&](const char *name, const QByteArray &text) {
             QFile f(dir.filePath(name));
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(text);
         };
-        write("board.mgs", "board void report(int v, const char s[]);\nevent void reading(int value, const char who[]);\nevent void many(const int v[]);\n");
+        write("board.muis", "board void report(int v, const char s[]);\nevent void reading(int value, const char who[]);\nevent void many(const int v[]);\n");
         write("a.xml", "<mui><label id=\"out\">-</label><slider id=\"level\" min=\"0\" max=\"100\"/>"
-                       "<script type=\"mgs\">int total; bind level->value = total;\n"
+                       "<script type=\"muis\">int total; bind level->value = total;\n"
                        "void reading(int value, const char who[]) { total += value; out->text = \"hot\"; report(total, who); navigate(\"a\"); }\n"
                        "void many(const int v[]) { print(len(v) + v[1]); v[9]; }</script></mui>");
 

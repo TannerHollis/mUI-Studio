@@ -5,8 +5,8 @@
 #include "core/Project.h"
 
 extern "C" {
-#include "mg_sc.h"
-#include "mui/mg_bundle.h"
+#include "mui_sc.h"
+#include "mui/mui_bundle.h"
 }
 
 class BundleTest : public QObject {
@@ -71,25 +71,25 @@ private slots:
         QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
         const QByteArray bin = read("build/bundle/bin/ui.bin");
         QVERIFY(!bin.isEmpty());
-        mg_bundle_t b;
-        const mg_asset_t at = MG_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
-        QVERIFY(mg_bundle_open(&b, &at));
-        mg_asset_t screen;
+        mui_bundle_t b;
+        const mui_asset_t at = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
+        QVERIFY(mui_bundle_open(&b, &at));
+        mui_asset_t screen;
         uint32_t size = 0;
-        QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_SCREEN, &screen, &size));
-        QVERIFY(!mg_bundle_find(&b, "menu", MG_BUNDLE_XML, &screen, &size));
+        QVERIFY(mui_bundle_find(&b, "menu", MUI_BUNDLE_SCREEN, &screen, &size));
+        QVERIFY(!mui_bundle_find(&b, "menu", MUI_BUNDLE_XML, &screen, &size));
         const QByteArray xml = read("menu.xml");
         uint8_t *compiled = nullptr;
         uint32_t compiledSize = 0;
         char why[96];
-        QVERIFY(mg_bundle_compile_screen(xml.constData(), size_t(xml.size()), &compiled, &compiledSize, why));
+        QVERIFY(mui_bundle_compile_screen(xml.constData(), size_t(xml.size()), &compiled, &compiledSize, why));
         const QByteArray expected(reinterpret_cast<const char *>(compiled), qsizetype(compiledSize));
         free(compiled);
-        QVERIFY(mg_bundle_find(&b, "menu", MG_BUNDLE_SCREEN, &screen, &size));
+        QVERIFY(mui_bundle_find(&b, "menu", MUI_BUNDLE_SCREEN, &screen, &size));
         QCOMPARE(QByteArray(reinterpret_cast<const char *>(screen.mem), int(size)), expected);
         // No memory is chosen, so the header gives no address.
         QVERIFY(!read("build/bundle/bin/ui_bundle.h").contains("MUI_UI_ADDR"));
-        QVERIFY(read("build/bundle/c/mui_bundle.c").contains("MUI_SCREENS_SECTION static const union"));
+        QVERIFY(read("build/bundle/c/ui_bundle_data.c").contains("MUI_SCREENS_SECTION static const union"));
     }
 
     void theAddressFollowsTheMemory()
@@ -98,8 +98,8 @@ private slots:
         make(p);
         p.bundle.memory = "flash";
         QVERIFY(BundleBuilder::run(p).ok);
-        QVERIFY(read("build/bundle/bin/ui_bundle.h").contains("#define MUI_UI_FILE MG_ASSET_MEM((const uint8_t *)0x08000000u)"));
-        QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/mui_storage.c")));
+        QVERIFY(read("build/bundle/bin/ui_bundle.h").contains("#define MUI_UI_FILE MUI_ASSET_MEM((const uint8_t *)0x08000000u)"));
+        QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/ui_storage.c")));
     }
 
     void aSplitBundleNeedsMemoriesAndKeepsTheStorageDriver()
@@ -119,10 +119,10 @@ private slots:
         QCOMPARE(r.blocks[0].address, 0x08000000u);
         QCOMPARE(r.blocks[1].memory, QString("qspi"));
         QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/bin/ui.bin")));
-        QVERIFY(read("build/bundle/bin/ui_bundle.c").contains("MG_ASSET_EXT(0x00000000u)"));
-        file("build/bundle/bin/mui_storage.c", "mine");
+        QVERIFY(read("build/bundle/bin/ui_bundle.c").contains("MUI_ASSET_EXT(0x00000000u)"));
+        file("build/bundle/bin/ui_storage.c", "mine");
         QVERIFY(BundleBuilder::run(p).ok);
-        QCOMPARE(read("build/bundle/bin/mui_storage.c"), QByteArray("mine"));
+        QCOMPARE(read("build/bundle/bin/ui_storage.c"), QByteArray("mine"));
 
         // Back to one file: the split files go.
         p.bundle.split = false;
@@ -147,41 +147,41 @@ private slots:
     {
         Project p;
         make(p);
-        file("global.mgs", "int base() { return 40; }\n");
-        file("board.mgs", "board int adc_read(int channel);\n");
-        file("menu.xml", "<screen><label id=\"status\"/><script type=\"mgs\" name=\"logic\">"
+        file("global.muis", "int base() { return 40; }\n");
+        file("board.muis", "board int adc_read(int channel);\n");
+        file("menu.xml", "<screen><label id=\"status\"/><script type=\"muis\" name=\"logic\">"
                          "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></screen>");
-        p.globalScript = "global.mgs";
-        p.boardFile = "board.mgs";
+        p.globalScript = "global.muis";
+        p.boardFile = "board.muis";
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
         QVERIFY(read("build/bundle/board_api.h").contains("board_adc_read"));
         QVERIFY(read("build/bundle/board_api.c").contains("adc_read"));
 
         const QByteArray bin = read("build/bundle/bin/ui.bin");
-        mg_bundle_t b;
-        const mg_asset_t at = MG_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
-        QVERIFY(mg_bundle_open(&b, &at));
-        QCOMPARE(int(mg_bundle_screen(&b, "main")), 0);
-        QCOMPARE(int(mg_bundle_screen(&b, "menu")), 1);
-        mg_asset_t code;
+        mui_bundle_t b;
+        const mui_asset_t at = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(bin.constData()));
+        QVERIFY(mui_bundle_open(&b, &at));
+        QCOMPARE(int(mui_bundle_screen(&b, "main")), 0);
+        QCOMPARE(int(mui_bundle_screen(&b, "menu")), 1);
+        mui_asset_t code;
         uint32_t size = 0;
-        QVERIFY(mg_bundle_find(&b, "main", MG_BUNDLE_SCRIPT, &code, &size));
+        QVERIFY(mui_bundle_find(&b, "main", MUI_BUNDLE_SCRIPT, &code, &size));
 
         // The image needs the board table of the declarations, so compile the same scripts without it to run them.
         p.boardFile.clear();
         QVERIFY(BundleBuilder::run(p).ok);
         QVERIFY(!QFile::exists(m_dir.filePath("build/bundle/board_api.c")));
         const QByteArray plain = read("build/bundle/bin/ui.bin");
-        const mg_asset_t again = MG_ASSET_MEM(reinterpret_cast<const uint8_t *>(plain.constData()));
-        QVERIFY(mg_bundle_open(&b, &again));
-        QVERIFY(mg_bundle_find(&b, "main", MG_BUNDLE_SCRIPT, &code, &size));
-        mg_sc_vm_t vm;
+        const mui_asset_t again = MUI_ASSET_MEM(reinterpret_cast<const uint8_t *>(plain.constData()));
+        QVERIFY(mui_bundle_open(&b, &again));
+        QVERIFY(mui_bundle_find(&b, "main", MUI_BUNDLE_SCRIPT, &code, &size));
+        mui_sc_vm_t vm;
         quint32 memory[256];
-        QCOMPARE(mg_sc_init(&vm, code.mem, size, memory, sizeof memory, nullptr, 0, nullptr), MG_SC_OK);
-        QCOMPARE(mg_sc_enter(&vm, mg_bundle_screen(&b, "menu")), MG_SC_OK);
-        mg_sc_value_t out;
-        QCOMPARE(mg_sc_call(&vm, "answer", "i", nullptr, &out), MG_SC_OK);
+        QCOMPARE(mui_sc_init(&vm, code.mem, size, memory, sizeof memory, nullptr, 0, nullptr), MUI_SC_OK);
+        QCOMPARE(mui_sc_enter(&vm, mui_bundle_screen(&b, "menu")), MUI_SC_OK);
+        mui_sc_value_t out;
+        QCOMPARE(mui_sc_call(&vm, "answer", "i", nullptr, &out), MUI_SC_OK);
         QCOMPARE(out.i, 42);
     }
 
@@ -189,7 +189,7 @@ private slots:
     {
         Project p;
         make(p);
-        file("menu.xml", "<screen><script type=\"mgs\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
+        file("menu.xml", "<screen><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY(!r.ok);
         QVERIFY2(r.errors.join(' ').contains("menu, script “logic”, line 1"), qPrintable(r.errors.join('\n')));

@@ -10,7 +10,7 @@
 #include "ui/Theme.h"
 
 namespace {
-constexpr int kMaxTracks = 16;       // MG_RT_GRID_TRACKS
+constexpr int kMaxTracks = 16;       // MUI_RT_GRID_TRACKS
 constexpr int kMaxButtons = 6;       // the dialog's limit
 constexpr int kMaxButtonText = 95;   // the runtime copies 95 letters of the list
 constexpr int kVisibleRows = 3;

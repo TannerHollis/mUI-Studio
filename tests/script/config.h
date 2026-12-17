@@ -1,3 +1,3 @@
 /* The script options for the test build. */
-#define MG_SCRIPT_TIMERS 4
-#define MG_SCRIPT_NAV 1
+#define MUI_SCRIPT_TIMERS 4
+#define MUI_SCRIPT_NAV 1

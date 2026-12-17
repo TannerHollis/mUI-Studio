@@ -22,7 +22,7 @@
 #include "render/Renderer.h"
 
 extern "C" {
-#include "mui/mg_rt_schema.h"
+#include "mui/mui_rt_schema.h"
 }
 
 class CoreTest : public QObject {
@@ -622,10 +622,10 @@ private slots:
         for (const TagDef &t : Schema::tags())
             for (const QString &parent : { QString(), QString("row"), QString("grid") })
                 for (const PropDef &p : Schema::propertiesFor(t.tag, parent)) {
-                    const mg_rt_schema_row_t *best = nullptr;
-                    for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-                        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
-                        if (r->kind != MG_RT_SCHEMA_ATTR || p.name != r->name) continue;
+                    const mui_rt_schema_row_t *best = nullptr;
+                    for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+                        const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
+                        if (r->kind != MUI_RT_SCHEMA_ATTR || p.name != r->name) continue;
                         const bool own = t.tag == r->tag;
                         if (!own && QString("*") != r->tag) continue;
                         if (r->parent && !parent.isEmpty() && !QString(r->parent).split(',').contains(parent)) continue;
@@ -877,7 +877,7 @@ private slots:
         QCOMPARE(ScriptIntel::contextAt("print \"a\" se", 12).kind, ScriptIntel::Context::Word);
     }
 
-    // The rule for a member that you can only write (`MG_RT_SCHEMA_WRITE_ONLY`): ScriptIntel leaves it out
+    // The rule for a member that you can only write (`MUI_RT_SCHEMA_WRITE_ONLY`): ScriptIntel leaves it out
     // of a value, such as `x = w.`, and offers it at the start of a statement. The table has no such
     // member now, so nothing tests it. Add a test if one appears.
     void completionAfterADot()
@@ -1158,15 +1158,15 @@ private slots:
     void everyPropertyIsInTheRuntimeTable()
     {
         auto inTable = [](const QString &tag, const QString &name) {
-            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-                const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+            for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+                const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
                 if (QLatin1String(r->name) == name && (QLatin1String(r->tag) == QLatin1String("*") || QLatin1String(r->tag) == tag))
                     return true;
             }
             return false;
         };
         for (const TagDef &t : Schema::tags()) {
-            QVERIFY2(mg_rt_schema_has_tag(t.tag.toUtf8().constData()), qPrintable(t.tag));
+            QVERIFY2(mui_rt_schema_has_tag(t.tag.toUtf8().constData()), qPrintable(t.tag));
             for (const PropDef &p : Schema::propertiesFor(t.tag)) {
                 if (p.name == QLatin1String("text") && t.hasText) continue;     // the element's text content
                 if (p.name.startsWith(QLatin1Char('@'))) continue;                   // a row that edits the children, not an attribute
@@ -1179,14 +1179,14 @@ private slots:
     // per-child property names the same parents as the table does.
     void layoutPropertiesAreInTheRuntimeTable()
     {
-        auto rowFor = [](const QString &tag, const QString &name, int kind) -> const mg_rt_schema_row_t * {
-            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-                const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+        auto rowFor = [](const QString &tag, const QString &name, int kind) -> const mui_rt_schema_row_t * {
+            for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+                const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
                 if (QLatin1String(r->name) == name && r->kind == kind && QLatin1String(r->tag) == tag) return r;
             }
             return nullptr;
         };
-        auto sameChoices = [](const mg_rt_schema_row_t *r, const PropDef &p) {
+        auto sameChoices = [](const mui_rt_schema_row_t *r, const PropDef &p) {
             if (p.type != PropType::Choice) return true;
             return QString::fromLatin1(r->choices).split(',') == p.choices;
         };
@@ -1194,16 +1194,16 @@ private slots:
             const TagDef *t = Schema::find(tag);
             QVERIFY2(t && t->layout && t->container, qPrintable(tag));
             for (const PropDef &p : t->props) {
-                const auto *r = rowFor(tag, p.name, MG_RT_SCHEMA_ATTR);
+                const auto *r = rowFor(tag, p.name, MUI_RT_SCHEMA_ATTR);
                 QVERIFY2(r, qPrintable(tag + "." + p.name));
                 QVERIFY2(sameChoices(r, p), qPrintable(tag + "." + p.name + " has other choices"));
             }
         }
         QVERIFY(!Schema::childProperties().isEmpty());
         for (const PropDef &p : Schema::childProperties()) {
-            const mg_rt_schema_row_t *r = nullptr;
-            for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-                const mg_rt_schema_row_t *c = mg_rt_schema_at(i);
+            const mui_rt_schema_row_t *r = nullptr;
+            for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+                const mui_rt_schema_row_t *c = mui_rt_schema_at(i);
                 if (QLatin1String(c->name) == p.name && c->parent) r = c;
             }
             QVERIFY2(r, qPrintable(p.name + " has no per-child row in the table"));
@@ -1211,9 +1211,9 @@ private slots:
             QVERIFY2(sameChoices(r, p), qPrintable(p.name + " has other choices"));
         }
         // And the other way round: every per-child row of the table is offered.
-        for (size_t i = 0; i < mg_rt_schema_count(); ++i) {
-            const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
-            if (!r->parent || r->kind != MG_RT_SCHEMA_ATTR) continue;
+        for (size_t i = 0; i < mui_rt_schema_count(); ++i) {
+            const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
+            if (!r->parent || r->kind != MUI_RT_SCHEMA_ATTR) continue;
             bool offered = false;
             for (const PropDef &p : Schema::childProperties()) offered = offered || p.name == QLatin1String(r->name);
             QVERIFY2(offered, r->name);

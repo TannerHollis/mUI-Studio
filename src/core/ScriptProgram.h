@@ -11,17 +11,17 @@
 #include "core/Document.h"
 
 extern "C" {
-#include "mg_sc.h"
-#include "mg_sc_xml.h"
+#include "mui_sc.h"
+#include "mui_sc_xml.h"
 }
 
-// The scripts of type "mgs" under `root`, in document order: the name of each, and its text.
+// The scripts of type "muis" under `root`, in document order: the name of each, and its text.
 QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root);
 
 class ScriptProgram {
 public:
     ScriptProgram() = default;
-    ~ScriptProgram() { mg_sc_elements_free(&m_elements); }
+    ~ScriptProgram() { mui_sc_elements_free(&m_elements); }
     ScriptProgram(const ScriptProgram &) = delete;
     ScriptProgram &operator=(const ScriptProgram &) = delete;
 
@@ -34,9 +34,9 @@ public:
     bool isEmpty() const { return m_units.isEmpty(); }
 
     // What the compiler takes. It is valid until the program changes.
-    mg_sc_input_t input();
+    mui_sc_input_t input();
     // "unit, line n: message" for one problem that the compiler found.
-    QString describe(const mg_sc_diag_t &diag) const;
+    QString describe(const mui_sc_diag_t &diag) const;
 
 private:
     struct Unit {
@@ -46,7 +46,7 @@ private:
     QList<Unit> m_units;
     QByteArray m_board;
     int m_screens = 0;
-    mg_sc_elements_t m_elements{};
-    QList<mg_sc_source_t> m_sources;
-    mg_sc_source_t m_boardSource{};
+    mui_sc_elements_t m_elements{};
+    QList<mui_sc_source_t> m_sources;
+    mui_sc_source_t m_boardSource{};
 };

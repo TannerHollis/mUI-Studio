@@ -1,6 +1,6 @@
 // What Studio knows about each tag: how it appears in the toolbox, and which
 // properties it has. The names match the attributes that the runtime reads
-// (see rt/src/mg_rt.c and rt/src/mg_rt_tags.c).
+// (see rt/src/mui_rt.c and rt/src/mui_rt_tags.c).
 #pragma once
 
 #include <QList>

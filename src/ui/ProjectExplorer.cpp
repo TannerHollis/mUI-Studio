@@ -110,7 +110,7 @@ void ProjectExplorer::rebuild()
 
     auto *global = new QTreeWidgetItem(root, { tr("Root script (global)") });
     global->setData(0, RoleType, TRootScript);
-    global->setToolTip(0, tr("global.mgs: variables and functions for every screen. Double-click to edit."));
+    global->setToolTip(0, tr("global.muis: variables and functions for every screen. Double-click to edit."));
     auto *screens = folder(root, tr("Screens"), TScreens);
     for (const QString &s : m_project->screens) {
         auto *it = new QTreeWidgetItem(screens, { QFileInfo(s).completeBaseName() });
@@ -145,7 +145,7 @@ void ProjectExplorer::rebuild()
             script->setData(0, RoleKey, s);
             script->setData(0, RoleOrdinal, i);
             script->setFlags(script->flags() | Qt::ItemIsEditable);
-            if (scripts[i]->attr(QStringLiteral("type")) != QLatin1String("mgs"))
+            if (scripts[i]->attr(QStringLiteral("type")) != QLatin1String("muis"))
                 script->setToolTip(0, tr("A TinyScript script"));
         }
     }

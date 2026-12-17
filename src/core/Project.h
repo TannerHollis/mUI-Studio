@@ -59,7 +59,7 @@ struct DisplayConfig {
     // The library's style preset of the screens: "dark", "light", "mono", "mui-light" or "mui-dark".
     QString style = QStringLiteral("dark");
     static const QStringList &styles();
-    // The function that sets the preset, such as mg_style_mui_light. An unknown name gives the dark one.
+    // The function that sets the preset, such as mui_style_mui_light. An unknown name gives the dark one.
     QString styleFunction() const;
 
     // The name that the baker uses for the format.
@@ -127,7 +127,7 @@ public:
     QString outputDir = QStringLiteral("build");
 
     // Runtime documents. When `documentMemory` names a memory, the build puts each screen in it as a
-    // document that `mg_rt_load` (or, if `packDocuments` is set, `mg_rt_load_packed`) can read.
+    // document that `mui_rt_load` (or, if `packDocuments` is set, `mui_rt_load_packed`) can read.
     QString documentMemory;
     bool packDocuments = false;
 

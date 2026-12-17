@@ -16,8 +16,8 @@
 namespace {
 
 // The names of the files of a project that doesn't name its own.
-const QString kGlobal = QStringLiteral("global.mgs");
-const QString kBoard = QStringLiteral("board.mgs");
+const QString kGlobal = QStringLiteral("global.muis");
+const QString kBoard = QStringLiteral("board.muis");
 
 QString readText(const QString &path)
 {

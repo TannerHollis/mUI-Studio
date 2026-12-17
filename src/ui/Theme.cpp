@@ -161,12 +161,12 @@ QMenuBar { background: %window%; border-bottom: 1px solid %border%; padding: 0; 
 QMenuBar#titleMenus { background: transparent; border: 0; }
 QMenuBar::item { padding: 5px 9px; background: transparent; }
 QMenuBar::item:selected { background: %hover%; }
-QMenu { background: %editor%; border: 1px solid %border%; padding: 3px 0; }
-QMenu::item { padding: 5px 28px 5px 28px; }
+QMenu { background: %window%; border: 1px solid %border%; padding: 5px; }
+QMenu::item { padding: 6px 28px 6px 10px; border-radius: 4px; }
 QMenu::item:selected { background: %selection%; }
 QMenu::item:disabled { color: %dim%; }
-QMenu::separator { height: 1px; background: %border%; margin: 3px 0; }
-QMenu::icon { left: 8px; }
+QMenu::separator { height: 1px; background: %border%; margin: 5px 6px; }
+QMenu::icon { padding-left: 6px; }
 QMenu::indicator { left: 6px; }
 
 QToolBar { background: %window%; border: 0; border-bottom: 1px solid %border%; spacing: 2px; padding: 3px 6px; }

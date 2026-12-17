@@ -75,6 +75,7 @@ public:
     void buildResources();
     // Writes the C code of the project to the `c` folder of its output folder (F8).
     void exportCCode();
+    void testBoardEvents();
     void buildBundle();
     bool saveScreenForBuild(const QString &title);
     // Writes the size of the window and the place of every pane to the settings. The window does it when it closes.
@@ -228,5 +229,5 @@ private:
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight, *aThemeMuiDark, *aThemeMuiLight;
-    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aSharedScripts, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aBundle, *aExportC;
+    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aSharedScripts, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
 };

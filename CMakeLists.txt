@@ -90,7 +90,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})

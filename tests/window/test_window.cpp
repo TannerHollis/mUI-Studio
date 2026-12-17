@@ -59,6 +59,8 @@
 #include <QSignalSpy>
 #include <QUndoStack>
 
+#include "core/EventTester.h"
+#include "ui/EventTestDialog.h"
 #include "core/Commands.h"
 #include "core/Exporter.h"
 #include "render/Renderer.h"
@@ -3369,6 +3371,55 @@ private slots:
             d->close();
         }
         m_poll.start(5);
+    }
+
+    // ---- board events
+
+    void aBoardEventRunsTheScreensScripts()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("e.muiproj"), "e");
+        p.screens = QStringList{ "a.xml" };
+        p.resources.clear();
+        p.edit("board", [](Project &q) { q.boardFile = "board.mgs"; });
+        auto write = [&](const char *name, const QByteArray &text) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        write("board.mgs", "board void report(int v, const char s[]);\nevent void reading(int value, const char who[]);\nevent void many(const int v[]);\n");
+        write("a.xml", "<mui><label id=\"out\">-</label><slider id=\"level\" min=\"0\" max=\"100\"/>"
+                       "<script type=\"mgs\">int total; bind level->value = total;\n"
+                       "void reading(int value, const char who[]) { total += value; out->text = \"hot\"; report(total, who); navigate(\"a\"); }\n"
+                       "void many(const int v[]) { print(len(v) + v[1]); v[9]; }</script></mui>");
+
+        EventTester t;
+        QString error;
+        QVERIFY2(t.load(p, "a", &error), qPrintable(error));
+        QCOMPARE(t.events().size(), 2);
+        QVERIFY2(t.fire("reading", { "30", "tank" }, &error), qPrintable(error));
+        QVERIFY2(t.fire("reading", { "12", "tank" }, &error), qPrintable(error));
+        QCOMPARE(t.log().filter("board_report").last(), QString("board_report(42, \"tank\")"));
+        QVERIFY(t.log().join('\n').contains("show the screen a"));
+        QCOMPARE(t.screen().root()->children.at(0)->attr("text"), QString("hot"));
+        QCOMPARE(t.screen().root()->children.at(1)->attr("value"), QString("42"));        // by the bind
+        QVERIFY(!t.fire("reading", { "x", "tank" }, &error));
+        QVERIFY2(error.contains("value"), qPrintable(error));
+        QVERIFY(!t.fire("many", { "5, 6, 7" }, &error));                                  // v[9] is outside
+        QVERIFY2(error.contains("line"), qPrintable(error));
+        QVERIFY(t.log().contains("print: 9"));
+
+        // The dialog raises what you type, and shows what happened.
+        EventTestDialog dialog(p, "a");
+        auto *edits = dialog.findChild<QComboBox *>("testEvent");
+        QCOMPARE(edits->count(), 2);
+        const QList<QLineEdit *> fields = dialog.findChildren<QLineEdit *>();
+        QCOMPARE(fields.size(), 2);
+        fields[0]->setText("7");
+        fields[1]->setText("pump");
+        dialog.findChild<QPushButton *>("testRaise")->click();
+        QVERIFY(dialog.findChild<QPlainTextEdit *>("testLog")->toPlainText().contains("board_report(7, \"pump\")"));
     }
 
     // ---- the icon

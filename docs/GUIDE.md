@@ -494,6 +494,25 @@ The **Output** tab and the **Build Output** panel show a map of each memory: wha
 goes where, and how much is free. The map updates as you change a font, an
 image, or a setting, so you see an overflow before you build.
 
+## Test your board events
+
+To see what your scripts do when the firmware raises an event, choose
+**Project > Test Board Events**. Choose a screen and an event, type a value for
+each parameter, and click **Raise Event**. For an array of numbers, put commas
+between the values.
+
+The window shows the screen as the script leaves it, and lists the calls to your
+board functions, the output of `print`, and each change of screen that the script
+asks for. Variables keep their values until you click **Restart Screen**.
+
+A test differs from the device in these ways:
+
+- Board functions do nothing, and each returns 0.
+- Timers don't run, and the screen doesn't change.
+- An animation shows where it ends.
+- You can't raise an event that takes a struct, or test a project whose board
+  functions take one.
+
 ## Choose the style of your screens
 
 Choose **Project > Project Properties**, open the **Display** tab, and set

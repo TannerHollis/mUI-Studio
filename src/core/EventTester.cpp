@@ -1,0 +1,463 @@
+#include "core/EventTester.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QObject>
+#include <array>
+#include <cstring>
+#include <utility>
+
+#include "core/Project.h"
+#include "core/ScriptProgram.h"
+#include "core/XmlIO.h"
+
+namespace {
+
+constexpr int kBoards = 64;         // board functions that a test can stand in for
+
+// The parameters in "void report(int value, const char name[])". `ok` turns false for one that can't be typed in.
+QList<EventTester::Param> parameters(const QString &type, bool *ok)
+{
+    QList<EventTester::Param> out;
+    const int from = int(type.indexOf(QLatin1Char('('))), to = int(type.lastIndexOf(QLatin1Char(')')));
+    const QString inside = type.mid(from + 1, to - from - 1).trimmed();
+    if (inside.isEmpty() || inside == QLatin1String("void")) return out;
+    for (QString one : inside.split(QLatin1Char(','))) {
+        EventTester::Param p;
+        one = one.trimmed();
+        p.array = one.endsWith(QLatin1String("[]"));
+        if (p.array) one.chop(2);
+        QStringList words = one.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        words.removeAll(QStringLiteral("const"));
+        if (words.size() != 2 || words[1].startsWith(QLatin1Char('*'))) *ok = false;
+        else if (words[0] == QLatin1String("int")) p.letter = 'i';
+        else if (words[0] == QLatin1String("float")) p.letter = 'f';
+        else if (words[0] == QLatin1String("char")) p.letter = 'c';
+        else if (words[0] == QLatin1String("bool")) p.letter = 'b';
+        else *ok = false;
+        p.name = words.isEmpty() ? QString() : words.last();
+        out << p;
+    }
+    return out;
+}
+
+QByteArray signatureOf(char result, const QList<EventTester::Param> &params)
+{
+    QByteArray s(1, result);
+    for (const EventTester::Param &p : params) {
+        s += p.letter;
+        if (p.array) s += '[';
+    }
+    return s;
+}
+
+bool parse(char letter, const QString &text, int32_t *out)
+{
+    const QString t = text.trimmed();
+    bool ok = false;
+    if (letter == 'f') {
+        const float f = t.toFloat(&ok);
+        std::memcpy(out, &f, sizeof f);
+    } else if (letter == 'b') {
+        ok = t == QLatin1String("true") || t == QLatin1String("false") || t == QLatin1String("1") || t == QLatin1String("0");
+        *out = t == QLatin1String("true") || t == QLatin1String("1");
+    } else if (letter == 'c' && text.size() == 1 && !text[0].isDigit()) {
+        ok = text[0].unicode() < 128;
+        *out = text[0].unicode();
+    } else {
+        *out = t.toInt(&ok, 0);
+    }
+    return ok;
+}
+
+QString shown(char letter, mg_sc_value_t v)
+{
+    if (letter == 'f') return QString::number(double(v.f), 'g', 6);
+    if (letter == 'b') return v.i ? QStringLiteral("true") : QStringLiteral("false");
+    if (letter == 'c') return QStringLiteral("'%1'").arg(QChar(ushort(v.i & 0xFF)));
+    return QString::number(v.i);
+}
+
+// The attribute that holds a member of an element, or nothing if this tag lacks the member.
+QString attributeOf(const Node *n, const QString &member)
+{
+    const QString &tag = n->tag;
+    if (member == QLatin1String("enabled")) return QStringLiteral("disabled");
+    if (member == QLatin1String("checked"))
+        return tag == QLatin1String("checkbox") || tag == QLatin1String("toggle") ? member : QString();
+    if (member == QLatin1String("value"))
+        return tag == QLatin1String("slider") || tag == QLatin1String("progress") ? member : QString();
+    if (member == QLatin1String("selected")) return tag == QLatin1String("tabview") ? member : QString();
+    if (member == QLatin1String("text"))
+        return tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield") ? member : QString();
+    return member;
+}
+
+void setAttribute(Node *n, const QString &name, const QString &value)
+{
+    for (Attr &a : n->attrs)
+        if (a.name == name) {
+            a.value = value;
+            a.bare = false;
+            return;
+        }
+    n->attrs.append({ name, value, false });
+}
+
+bool readFile(const Project &project, const QString &relative, QByteArray *out, QString *error)
+{
+    out->clear();
+    if (relative.isEmpty()) return true;
+    QFile f(project.resolve(relative));
+    if (!f.open(QIODevice::ReadOnly)) {
+        *error = QObject::tr("Can't read %1.").arg(relative);
+        return false;
+    }
+    *out = f.readAll();
+    return true;
+}
+
+}  // namespace
+
+bool EventTester::load(const Project &project, const QString &screen, QString *error)
+{
+    ScriptProgram program;
+    QByteArray global, board;
+    if (!readFile(project, project.globalScript, &global, error) || !readFile(project, project.boardFile, &board, error)) return false;
+    program.setGlobal(global);
+    program.setBoard(board);
+
+    int number = 0;
+    for (const QString &rel : project.screens) {
+        const QString name = QFileInfo(rel).completeBaseName();
+        auto doc = std::make_unique<Document>();
+        if (!XmlIO::load(*doc, project.resolve(rel), error)) return false;
+        const int n = program.addScreen(name, typedScriptsOf(doc->root()), XmlIO::write(doc->root(), doc->device()).toUtf8(), error);
+        if (n < 0) return false;
+        if (name == screen) {
+            number = n;
+            m_doc = std::move(doc);
+        }
+    }
+    if (!m_doc) {
+        *error = QObject::tr("The project has no screen named %1.").arg(screen);
+        return false;
+    }
+
+    const mg_sc_input_t in = program.input();
+    mg_sc_result_t result{};
+    mg_sc_compile(&in, &result);
+    if (result.error_count || !result.image) {
+        QStringList problems;
+        for (size_t i = 0; i < result.diag_count; ++i)
+            if (!result.diags[i].warning) problems << program.describe(result.diags[i]);
+        *error = problems.isEmpty() ? QObject::tr("The project has no scripts.") : problems.join(QLatin1Char('\n'));
+        mg_sc_result_free(&result);
+        return false;
+    }
+    m_image = QByteArray(reinterpret_cast<const char *>(result.image), qsizetype(result.size));
+    mg_sc_result_free(&result);
+
+    mg_sc_symbols_t symbols{};
+    mg_sc_symbols(&in, &symbols);
+    bool ok = true;
+    for (size_t i = 0; i < symbols.count; ++i) {
+        const mg_sc_symbol_t &y = symbols.list[i];
+        const QString type = QString::fromUtf8(y.type), name = QString::fromUtf8(y.name);
+        if (y.kind == MG_SC_SYM_EVENT) {
+            Event e{ name, {}, true };
+            e.params = parameters(type, &e.testable);
+            m_events << e;
+        } else if (y.kind == MG_SC_SYM_BOARD) {
+            const QString head = type.section(QLatin1Char(' '), 0, 0);
+            const char result0 = head == QLatin1String("void") ? 'v' : head == QLatin1String("float") ? 'f'
+                                 : head == QLatin1String("char") ? 'c' : head == QLatin1String("bool") ? 'b' : 'i';
+            const QList<Param> params = parameters(type, &ok);
+            m_boards.append({ name, name.toUtf8(), signatureOf(result0, params) });
+        }
+    }
+    mg_sc_symbols_free(&symbols);
+    if (!ok || m_boards.size() > kBoards) {
+        *error = QObject::tr("A test can't stand in for board functions that take structs, or for more than %1 board functions.").arg(kBoards);
+        return false;
+    }
+
+    static const auto thunks = boardCalls(std::make_integer_sequence<int, kBoards>());
+    for (int i = 0; i < m_boards.size(); ++i)
+        m_table.append({ m_boards[i].utfName.constData(), m_boards[i].signature.constData(), thunks[size_t(i)] });
+    for (const mg_sc_board_t &b : std::as_const(m_table)) m_tablePointers.append(&b);
+
+    mg_sc_hooks_t hooks{};
+    hooks.user = this;
+    hooks.load = loadValue;
+    hooks.save = saveValue;
+    hooks.print = print;
+    hooks.get = get;
+    hooks.set = set;
+    hooks.sys = sys;
+    m_memory.resize(256 * 1024);
+    mg_sc_status_t status = mg_sc_init(&m_vm, reinterpret_cast<const uint8_t *>(m_image.constData()), size_t(m_image.size()), m_memory.data(),
+                                       size_t(m_memory.size()), m_tablePointers.constData(), size_t(m_tablePointers.size()), &hooks);
+    if (status == MG_SC_OK) status = mg_sc_enter(&m_vm, unsigned(number));
+    if (status != MG_SC_OK) {
+        *error = QString::fromUtf8(mg_sc_status_text(status));
+        return false;
+    }
+    runBindings();
+    return true;
+}
+
+template <int... N> std::array<EventTester::BoardFn, sizeof...(N)> EventTester::boardCalls(std::integer_sequence<int, N...>)
+{
+    return { &EventTester::boardCall<N>... };
+}
+
+bool EventTester::fire(const QString &name, const QStringList &values, QString *error)
+{
+    const Event *event = nullptr;
+    for (const Event &e : std::as_const(m_events))
+        if (e.name == name) event = &e;
+    if (!event || !event->testable || values.size() != event->params.size()) {
+        *error = QObject::tr("That event can't be raised here.");
+        return false;
+    }
+    QList<mg_sc_value_t> args;
+    QList<QByteArray> blocks;
+    QList<mg_sc_data_t> data;
+    QList<size_t> counts;
+    for (int i = 0; i < values.size(); ++i) {
+        const Param &p = event->params[i];
+        const QString bad = QObject::tr("“%1” is not a value for %2.").arg(values[i], p.name);
+        int32_t v = 0;
+        if (!p.array) {
+            if (!parse(p.letter, values[i], &v)) { *error = bad; return false; }
+            mg_sc_value_t a;
+            a.i = v;
+            args << a;
+            continue;
+        }
+        QByteArray block;
+        size_t count = 0;
+        if (p.letter == 'c') {
+            block = values[i].toUtf8();
+            count = size_t(block.size()) + 1;       // with the final zero
+            block.append('\0');
+        } else {
+            for (const QString &one : values[i].split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                if (!parse(p.letter, one, &v)) { *error = bad; return false; }
+                if (p.letter == 'b') block.append(char(v));
+                else block.append(reinterpret_cast<const char *>(&v), sizeof v);
+                ++count;
+            }
+        }
+        blocks << block;
+        counts << count;
+    }
+    for (int i = 0; i < blocks.size(); ++i) data.append({ blocks[i].constData(), counts[i] });
+
+    const QByteArray signature = signatureOf('v', event->params), utfName = name.toUtf8();
+    const mg_sc_status_t status = mg_sc_event(&m_vm, utfName.constData(), signature.constData(), args.constData(), data.constData(), nullptr);
+    if (status == MG_SC_E_NAME) {
+        m_log << QObject::tr("%1: no script on this screen handles it.").arg(name);
+        return true;
+    }
+    if (status != MG_SC_OK) {
+        *error = m_vm.fault_line ? QObject::tr("The script stopped on line %1: %2.").arg(m_vm.fault_line).arg(QString::fromUtf8(mg_sc_status_text(status)))
+                                 : QString::fromUtf8(mg_sc_status_text(status));
+        return false;
+    }
+    runBindings();
+    return true;
+}
+
+void EventTester::runBindings()
+{
+    const mg_sc_status_t status = mg_sc_bindings(&m_vm);
+    if (status != MG_SC_OK) m_log << QStringLiteral("bind: %1").arg(QString::fromUtf8(mg_sc_status_text(status)));
+}
+
+Node *EventTester::element(const QString &id) const
+{
+    QList<Node *> todo{ m_doc->root() };
+    while (!todo.isEmpty()) {
+        Node *n = todo.takeFirst();
+        if (n->isElement() && n->attr(QStringLiteral("id")) == id) return n;
+        todo << n->children;
+    }
+    return nullptr;
+}
+
+bool EventTester::get(const char *id, const char *property, int32_t *number, const char **text, void *user)
+{
+    auto *t = static_cast<EventTester *>(user);
+    const Node *n = t->element(QString::fromUtf8(id));
+    const QString member = QString::fromLatin1(property);
+    const QString attr = n ? attributeOf(n, member) : QString();
+    if (attr.isEmpty()) return false;
+    if (member == QLatin1String("text")) {
+        t->m_text = (n->has(attr) ? n->attr(attr) : n->text).toUtf8();
+        *text = t->m_text.constData();
+        return true;
+    }
+    const bool flag = member == QLatin1String("hidden") || member == QLatin1String("enabled") || member == QLatin1String("checked");
+    if (flag) {
+        const bool on = n->has(attr) && n->attr(attr) != QLatin1String("false") && n->attr(attr) != QLatin1String("0");
+        *number = member == QLatin1String("enabled") ? !on : on;
+        return true;
+    }
+    bool ok = false;
+    *number = n->attr(attr).toInt(&ok);
+    if (ok) return true;
+    const QRect r = t->m_rects.value(n->uid);
+    if (member == QLatin1String("x")) *number = r.x();
+    else if (member == QLatin1String("y")) *number = r.y();
+    else if (member == QLatin1String("w")) *number = r.width();
+    else if (member == QLatin1String("h")) *number = r.height();
+    else *number = member == QLatin1String("opacity") ? 255 : 0;
+    return true;
+}
+
+bool EventTester::set(const char *id, const char *property, int32_t number, const char *text, void *user)
+{
+    Node *n = static_cast<EventTester *>(user)->element(QString::fromUtf8(id));
+    const QString member = QString::fromLatin1(property);
+    const QString attr = n ? attributeOf(n, member) : QString();
+    if (attr.isEmpty()) return false;
+    if (member == QLatin1String("text")) {
+        setAttribute(n, attr, QString::fromUtf8(text ? text : ""));
+        n->text.clear();
+    } else if (member == QLatin1String("enabled")) {
+        setAttribute(n, attr, number ? QStringLiteral("false") : QStringLiteral("true"));
+    } else if (member == QLatin1String("hidden") || member == QLatin1String("checked")) {
+        setAttribute(n, attr, number ? QStringLiteral("true") : QStringLiteral("false"));
+    } else {
+        setAttribute(n, attr, QString::number(number));
+    }
+    return true;
+}
+
+bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user)
+{
+    auto *t = static_cast<EventTester *>(user);
+    auto said = [t](const QString &line) { t->m_log << line; };
+    switch (what) {
+    case MG_SC_SYS_AFTER:
+    case MG_SC_SYS_EVERY:
+        said(QObject::tr("timer: %1() after %2 ms (a test doesn't run timers)").arg(QString::fromUtf8(texts[0])).arg(numbers[0]));
+        *result = 1;
+        return true;
+    case MG_SC_SYS_CANCEL:
+        said(QObject::tr("cancel timer %1").arg(numbers[0]));
+        *result = 1;
+        return true;
+    case MG_SC_SYS_NAVIGATE:
+        said(QObject::tr("asked to show the screen %1").arg(QString::fromUtf8(texts[0])));
+        *result = 1;
+        return true;
+    case MG_SC_SYS_BACK:
+        said(QObject::tr("asked to go back"));
+        *result = 1;
+        return true;
+    case MG_SC_SYS_FIND:
+        *result = t->element(QString::fromUtf8(texts[0])) != nullptr;
+        return true;
+    default:
+        break;
+    }
+    Node *n = t->element(QString::fromUtf8(texts[0]));
+    if (!n) return false;
+    switch (what) {
+    case MG_SC_SYS_REMOVE:
+        if (!n->parent) return false;
+        n->parent->children.removeOne(n);
+        delete n;
+        *result = 1;
+        return true;
+    case MG_SC_SYS_CLEAR:
+        qDeleteAll(n->children);
+        n->children.clear();
+        *result = 1;
+        return true;
+    case MG_SC_SYS_APPEND: {
+        XmlResult r = XmlIO::parse(QStringLiteral("<mui>") + QString::fromUtf8(texts[1]) + QStringLiteral("</mui>"));
+        if (!r.root || r.errorLine) return true;            // the result stays 0, as on the device
+        for (Node *c : std::as_const(r.root->children)) {
+            c->parent = n;
+            n->children.append(c);
+        }
+        r.root->children.clear();
+        *result = 1;
+        return true;
+    }
+    case MG_SC_SYS_ANIMATE:                                 // a test shows where the animation ends
+        *result = set(texts[0], texts[1], numbers[0], nullptr, user);
+        return true;
+    case MG_SC_SYS_IS: {
+        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "text" };
+        if (uint32_t(numbers[0]) >= sizeof names / sizeof names[0]) return false;
+        *result = !attributeOf(n, QLatin1String(names[numbers[0]])).isEmpty();
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void EventTester::print(const char *text, void *user)
+{
+    static_cast<EventTester *>(user)->m_log << QStringLiteral("print: %1").arg(QString::fromUtf8(text));
+}
+
+// `persist` variables last as long as the test does.
+bool EventTester::loadValue(uint32_t key, void *data, uint32_t size, void *user)
+{
+    const QByteArray v = static_cast<EventTester *>(user)->m_stored.value(key);
+    if (uint32_t(v.size()) != size) return false;
+    std::memcpy(data, v.constData(), size);
+    return true;
+}
+
+void EventTester::saveValue(uint32_t key, const void *data, uint32_t size, void *user)
+{
+    static_cast<EventTester *>(user)->m_stored.insert(key, QByteArray(static_cast<const char *>(data), qsizetype(size)));
+}
+
+template <int N> mg_sc_value_t EventTester::boardCall(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user)
+{
+    static_cast<EventTester *>(user)->called(N, vm, args);
+    mg_sc_value_t zero;
+    zero.i = 0;                 // a test has no board to ask, so every result is 0
+    return zero;
+}
+
+void EventTester::called(int board, mg_sc_vm_t *vm, const mg_sc_value_t *args)
+{
+    const Board &b = m_boards[board];
+    QStringList out;
+    int at = 0;
+    for (int i = 1; i < b.signature.size(); ++i) {
+        const char letter = b.signature[i];
+        if (i + 1 < b.signature.size() && b.signature[i + 1] == '[') {
+            const size_t width = letter == 'c' || letter == 'b' ? 1 : 4;
+            size_t count = 0;
+            const char *p = static_cast<const char *>(mg_sc_array(vm, args + at, width, &count));
+            if (p && letter == 'c') {
+                out << QStringLiteral("\"%1\"").arg(QString::fromUtf8(p, qsizetype(qstrnlen(p, count))));
+            } else {
+                QStringList items;
+                for (size_t k = 0; p && k < count && k < 16; ++k) {
+                    mg_sc_value_t v;
+                    v.i = 0;
+                    std::memcpy(&v.i, p + k * width, width);
+                    items << shown(letter, v);
+                }
+                out << QStringLiteral("{%1}").arg(items.join(QStringLiteral(", ")));
+            }
+            at += 2;
+            ++i;
+        } else {
+            out << shown(letter, args[at++]);
+        }
+    }
+    m_log << QStringLiteral("board_%1(%2)").arg(b.name, out.join(QStringLiteral(", ")));
+}

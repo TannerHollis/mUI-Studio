@@ -1,0 +1,87 @@
+// Raises a board event in the scripts of one screen, without a board. The scripts run in the VM that the device
+// uses, against a copy of the screen's elements, so that you can draw the screen afterward.
+#pragma once
+
+#include <QByteArray>
+#include <QHash>
+#include <QList>
+#include <QRect>
+#include <QString>
+#include <QStringList>
+#include <array>
+#include <memory>
+#include <utility>
+
+#include "core/Document.h"
+
+extern "C" {
+#include "mg_sc.h"
+}
+
+class Project;
+
+class EventTester {
+public:
+    struct Param {
+        QString name;
+        char letter = 'i';          // i, f, c, or b, as in the VM's signatures
+        bool array = false;
+    };
+    struct Event {
+        QString name;
+        QList<Param> params;
+        bool testable = true;       // false for a struct parameter, which you can't type in
+    };
+
+    // Compiles the scripts of the project and starts the screen. Returns false, and says why in `error`, if the
+    // scripts don't compile. It reads the saved files. A tester loads once.
+    bool load(const Project &project, const QString &screen, QString *error);
+
+    // The events that the board declarations list.
+    const QList<Event> &events() const { return m_events; }
+
+    // Raises an event. `values` holds one text for each parameter: a number, a character, `true` or `false`, the
+    // text of a `char` array, or numbers with commas between them for another array. Returns false, and says why in
+    // `error`, if a value is wrong or the script stopped.
+    bool fire(const QString &event, const QStringList &values, QString *error);
+
+    // What the script has done so far: prints, board calls, and requests such as a change of screen.
+    const QStringList &log() const { return m_log; }
+
+    // The copy of the screen, as the script has left it.
+    Document &screen() { return *m_doc; }
+
+    // Where each element is when the script asks for "x", "y", "w", or "h" and the file doesn't say.
+    void setRects(const QHash<quint64, QRect> &rects) { m_rects = rects; }
+
+private:
+    struct Board {
+        QString name;
+        QByteArray utfName, signature;
+    };
+    Node *element(const QString &id) const;
+    void runBindings();
+
+    static bool get(const char *id, const char *property, int32_t *number, const char **text, void *user);
+    static bool set(const char *id, const char *property, int32_t number, const char *text, void *user);
+    static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user);
+    static void print(const char *text, void *user);
+    static bool loadValue(uint32_t key, void *data, uint32_t size, void *user);
+    static void saveValue(uint32_t key, const void *data, uint32_t size, void *user);
+    template <int N> static mg_sc_value_t boardCall(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
+    using BoardFn = decltype(mg_sc_board_t::fn);
+    // One function for each board function that the script can call, since the VM doesn't say which one it calls.
+    template <int... N> static std::array<BoardFn, sizeof...(N)> boardCalls(std::integer_sequence<int, N...>);
+    void called(int board, mg_sc_vm_t *vm, const mg_sc_value_t *args);
+
+    std::unique_ptr<Document> m_doc;
+    QByteArray m_image, m_memory, m_text;
+    QList<Event> m_events;
+    QList<Board> m_boards;
+    QList<mg_sc_board_t> m_table;
+    QList<const mg_sc_board_t *> m_tablePointers;
+    QHash<quint64, QRect> m_rects;
+    QHash<uint32_t, QByteArray> m_stored;
+    QStringList m_log;
+    mg_sc_vm_t m_vm{};
+};

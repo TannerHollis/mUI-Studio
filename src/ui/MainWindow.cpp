@@ -1,3 +1,4 @@
+#include "ui/EventTestDialog.h"
 #include "ui/MainWindow.h"
 
 #include <functional>
@@ -413,6 +414,8 @@ void MainWindow::createActions()
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
     aBundle = act(tr("Build B&undle"), QKeySequence(Qt::SHIFT | Qt::Key_F7));
     aExportC = act(tr("Export &C Code"), QKeySequence(Qt::Key_F8));
+    aTestEvents = act(tr("&Test Board Events..."));
+    aTestEvents->setObjectName("testEvents");
     connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
     connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
     connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
@@ -517,6 +520,8 @@ void MainWindow::createMenus()
     project->addSeparator();
     project->addAction(aBuild);
     project->addAction(aBundle);
+    project->addAction(aTestEvents);
+    connect(aTestEvents, &QAction::triggered, this, &MainWindow::testBoardEvents);
     project->addAction(aExportC);
     project->addSeparator();
     project->addAction(aSharedScripts);
@@ -1882,7 +1887,7 @@ void MainWindow::syncDeviceFromProject()
 void MainWindow::updateProjectActions()
 {
     const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aBundle, aExportC }) a->setEnabled(open);
+    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aBundle, aExportC, aTestEvents }) a->setEnabled(open);
 }
 
 bool MainWindow::maybeSaveProject()
@@ -2100,6 +2105,13 @@ void MainWindow::buildBundle()
     m_buildPanel->showBundleReport(rep);
     m_buildDock->show();
     statusBar()->showMessage(rep.ok ? tr("Bundle built") : tr("Build failed"), 6000);
+}
+
+void MainWindow::testBoardEvents()
+{
+    if (!saveScreenForBuild(tr("Test Board Events"))) return;
+    EventTestDialog dialog(m_project, QFileInfo(m_doc->path()).completeBaseName(), this);
+    dialog.exec();
 }
 
 void MainWindow::exportCCode()

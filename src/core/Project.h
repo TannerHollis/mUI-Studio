@@ -83,6 +83,8 @@ public:
 
     // True once `create()` or `load()` has given the project a file.
     bool isOpen() const { return !m_path.isEmpty(); }
+    // Gives the project another file. `save()` writes there, and relative paths start in its folder.
+    void moveTo(const QString &path) { m_path = path; }
     // The `.muiproj` file, or an empty string if no project is open.
     const QString &path() const { return m_path; }
     // The folder of the project file. Relative paths in the project start here.

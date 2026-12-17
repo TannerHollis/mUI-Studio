@@ -719,26 +719,17 @@ QList<ScreenGuide> DesignCanvas::guides() const
 {
     const QString key = screenKey();
     if (!key.isEmpty()) return m_session->project()->guides.value(key);
-    return m_loose.value(m_session->doc());
-}
-
-void DesignCanvas::keepLooseGuides()
-{
-    const QList<ScreenGuide> g = m_loose.take(m_session->doc());
-    if (!g.isEmpty() && !screenKey().isEmpty()) storeGuides(g, tr("Guides"));
+    return {};
 }
 
 void DesignCanvas::storeGuides(const QList<ScreenGuide> &g, const QString &text)
 {
     const QString key = screenKey();
-    if (key.isEmpty()) {
-        m_loose[m_session->doc()] = g;
-    } else {
-        m_session->project()->edit(text, [&](Project &p) {
-            if (g.isEmpty()) p.guides.remove(key);
-            else p.guides[key] = g;
-        });
-    }
+    if (key.isEmpty()) return;
+    m_session->project()->edit(text, [&](Project &p) {
+        if (g.isEmpty()) p.guides.remove(key);
+        else p.guides[key] = g;
+    });
     update();
 }
 

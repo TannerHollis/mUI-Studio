@@ -40,8 +40,6 @@ public:
     void setRulersShown(bool on);
     QList<ScreenGuide> guides() const;
     void clearGuides();
-    // Moves the guides of a screen that had no project into the project that now holds the screen.
-    void keepLooseGuides();
     // Presses on an element and moves it by `dx` and `dy` design pixels, and leaves the button down, so that a picture can show the
     // guides. For pictures only: the next release drops it.
     void demoDrag(const Node *node, int dx, int dy);
@@ -169,7 +167,6 @@ private:
     static constexpr int kRuler = 16;
     QString screenKey() const;           // the screen's path in the project, or empty
     void storeGuides(const QList<ScreenGuide> &g, const QString &text);
-    QHash<const Document *, QList<ScreenGuide>> m_loose;
     // A guide that is being made or moved.
     struct GuideDrag {
         bool active = false, vertical = true;

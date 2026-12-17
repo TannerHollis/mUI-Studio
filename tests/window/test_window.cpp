@@ -321,18 +321,19 @@ private slots:
         QVERIFY(m_win->m_tabs->count() >= 2);
     }
 
-    void closingEveryTabLeavesABlankDocument()
+    void theLastTabAndTheLastScreenStay()
     {
         for (int i = m_win->m_tabs->count() - 1; i >= 0; --i) m_win->closeTab(i);
         QCOMPARE(m_win->m_tabs->count(), 1);
-        QVERIFY(m_win->m_doc != nullptr);
-        QCOMPARE(m_win->m_docs.size(), 1);
-        QVERIFY(m_win->m_screen.isEmpty());
-        // And a screen can be opened again.
-        m_win->openScreen("a.xml");
+        QVERIFY(!m_win->m_tabs->tabsClosable());
+        QVERIFY(m_win->m_project.screens.contains(m_win->m_screen));
+        // Removing the shown screen shows another one, and the last screen can't be removed.
+        for (const char *n : { "a.xml", "b.xml", "c.xml" }) emit m_win->m_explorer->removeScreen(n);
+        QCOMPARE(m_win->m_project.screens, QStringList({ "c.xml" }));
+        QCOMPARE(m_win->m_screen, QString("c.xml"));
         QCOMPARE(m_win->m_tabs->count(), 1);
-        QCOMPARE(m_win->m_screen, QString("a.xml"));
-        QCOMPARE(m_win->m_docs.size(), 1);
+        m_win->m_project.undo()->setClean();
+        QVERIFY(m_win->saveProject());
     }
 
     // ---- remove a screen from the project
@@ -2399,76 +2400,63 @@ private slots:
     void theProjectIsTheDefaultFormat()
     {
         const QStringList filters = MainWindow::openFilter().split(";;");
-        QCOMPARE(filters.size(), 3);
-        QVERIFY(filters[0].contains("*.muiproj"));                 // the first filter is the one that the dialog starts with
-        QVERIFY(filters[1].contains("*.xml"));
-        QVERIFY(filters[2].contains("All files"));
+        QCOMPARE(filters.size(), 2);                               // projects, and all files: a screen is imported
+        QVERIFY(filters[0].contains("*.muiproj"));
+        QVERIFY(!filters.join(' ').contains("*.xml"));
         QCOMPARE(MainWindow::withProjectSuffix("demo"), QString("demo.muiproj"));
         QCOMPARE(MainWindow::withProjectSuffix("demo.muiproj"), QString("demo.muiproj"));
         QCOMPARE(MainWindow::withProjectSuffix("DEMO.MUIPROJ"), QString("DEMO.MUIPROJ"));
         QCOMPARE(MainWindow::withProjectSuffix("demo.xml"), QString("demo.xml.muiproj"));      // a screen's name isn't a project's
     }
 
-    // New is an untitled project: no project yet, and the one that was open is closed. Save then makes the project.
-    void newIsAnUntitledProjectAndSaveMakesIt()
+    // New makes a project with one screen and the global script. It has no folder of yours until you save it.
+    void aNewProjectIsUntitledUntilItIsSaved()
     {
+        m_win->newProject();
+        QVERIFY(m_win->isUntitled());
         QVERIFY(m_win->m_project.isOpen());
-        m_win->newDocument();
-        QVERIFY(!m_win->m_project.isOpen());
-        QVERIFY(m_win->m_doc->path().isEmpty());
-        QTemporaryDir dir;
-        const QString proj = dir.filePath("fresh.muiproj");
-        // Some work first: an edit, so that the screen has a history, and a guide, which belongs to the screen.
+        QCOMPARE(m_win->m_project.screens, QStringList({ "main.xml" }));
+        QCOMPARE(m_win->m_project.globalScript, QString("global.muis"));
+        QVERIFY(QFile::exists(m_win->m_project.resolve("global.muis")));
+        QCOMPARE(m_win->m_tabs->count(), 1);
+        QVERIFY(!m_win->m_tabs->tabsClosable());                    // a project always shows a screen
+        m_win->closeTab(0);
+        QCOMPARE(m_win->m_tabs->count(), 1);
+        m_win->newProject();                                        // untouched, so nothing is asked
+        QCOMPARE(m_asked, 0);
+
         Node *e = Edit::add(m_win->m_doc, m_win->m_doc->root(), "button", QPoint(10, 10));
         QVERIFY(e);
         const quint64 uid = e->uid;
         Document *shown = m_win->m_doc;
-        QVERIFY(m_win->m_doc->undo()->canUndo());
-        QVERIFY(m_win->wrapInProject(proj));
-        QVERIFY(QFileInfo::exists(proj));
-        // The same Document goes on: Undo still works after the first save, and Redo brings the button back.
+        m_answers = { QMessageBox::Cancel };
+        m_win->newProject();                                        // work is not dropped without a question
+        QCOMPARE(m_asked, 1);
         QCOMPARE(m_win->m_doc, shown);
-        QVERIFY(m_win->m_doc->undo()->canUndo());
+
+        QTemporaryDir dir;
+        const QString proj = dir.filePath("fresh.muiproj");
+        QVERIFY(m_win->saveProjectTo(proj));
+        QVERIFY(!m_win->isUntitled());
+        QCOMPARE(m_win->m_doc, shown);                              // the same Document, so Undo goes on
         QVERIFY(m_win->m_doc->find(uid));
-        m_win->aUndo->trigger();
-        QVERIFY(!m_win->m_doc->find(uid) || m_win->m_doc->root()->children.isEmpty());
-        QVERIFY(m_win->m_doc->isModified());                        // the file has the button, and the screen now doesn't
-        m_win->aRedo->trigger();
+        QVERIFY(m_win->m_doc->undo()->canUndo());
         QVERIFY(!m_win->m_doc->isModified());
-        QCOMPARE(m_win->m_doc->root()->children.size(), 1);
-        QVERIFY(QFileInfo::exists(dir.filePath("main.xml")));       // the screen, next to the project
-        QVERIFY(m_win->m_project.isOpen());
-        QCOMPARE(m_win->m_project.screens, QStringList({ "main.xml" }));
-        QCOMPARE(m_win->m_project.name(), QString("fresh"));
-        // And it opens again as a project.
+        QVERIFY(QFileInfo::exists(dir.filePath("main.xml")));
+        QVERIFY(QFileInfo::exists(dir.filePath("global.muis")));
         Project p;
         QString err;
         QVERIFY2(p.load(proj, &err), qPrintable(err));
+        QCOMPARE(p.name(), QString("fresh"));
         QCOMPARE(p.screens, QStringList({ "main.xml" }));
-    }
+        QCOMPARE(p.globalScript, QString("global.muis"));
 
-    // A screen that you opened on its own gets a project around it, and the file is not rewritten.
-    void aBareScreenIsWrappedAndItsFileIsKept()
-    {
-        QTemporaryDir dir;
-        const QString xml = dir.filePath("lone.xml");
-        const QByteArray original = "<?mui-studio width=\"200\" height=\"100\" format=\"argb8888\"?>\n<mui>   <button id='z'  x='3' y='4' w='50' h='20'>Z</button>\n</mui>\n";
-        {
-            QFile f(xml);
-            QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write(original);
-        }
-        m_win->newDocument();
-        QVERIFY(m_win->openFile(xml));
-        QVERIFY(!m_win->m_project.isOpen());
-        QVERIFY(m_win->wrapInProject(dir.filePath("lone.muiproj")));
-        QFile f(xml);
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(f.readAll(), original);                            // byte for byte: nothing wrote it
-        QCOMPARE(m_win->m_project.screens, QStringList({ "lone.xml" }));
-        QCOMPARE(m_win->m_project.display.width, 200);
-        QCOMPARE(m_win->m_project.display.height, 100);
-        QVERIFY(byId("z"));                                          // the project shows the screen
+        // Save As copies the project. A folder with other files of the same names is left alone.
+        QTemporaryDir other;
+        QVERIFY(m_win->saveProjectTo(other.filePath("copy.muiproj")));
+        QCOMPARE(m_win->m_project.name(), QString("copy"));
+        QVERIFY(QFileInfo::exists(other.filePath("main.xml")));
+        QVERIFY(QFileInfo::exists(proj));
     }
 
     // goto is a list of the screens of the project (their names), with (none), and a name that isn't a screen stays, marked.
@@ -2891,27 +2879,16 @@ private slots:
         QVERIFY(!m_win->openRecent(QDir::cleanPath(made[11])));
         QVERIFY(!MainWindow::recentProjects().contains(QDir::cleanPath(made[11])));
         QCOMPARE(m_asked, 1);
-        // A screen on its own is remembered too, is marked in the menu, and opens again from it.
-        const QString bare = dir.filePath("bare.xml");
-        {
-            QFile f(bare);
-            QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write("<mui><button id='k'>K</button></mui>");
-        }
-        QVERIFY(m_win->openFile(bare));
-        QCOMPARE(QFileInfo(MainWindow::recentProjects().first()).fileName(), QString("bare.xml"));
-        emit menu->aboutToShow();
-        QVERIFY(menu->actions().first()->text().contains("(screen)"));
-        QVERIFY(!menu->actions()[1]->text().contains("(screen)"));
-        QVERIFY(m_win->openFile(made[3]));                                 // another file, then back to the screen
-        QVERIFY(!m_win->m_doc->path().endsWith("bare.xml"));
-        QVERIFY(m_win->openRecent(QDir::cleanPath(bare)));
-        QVERIFY(m_win->m_doc->path().endsWith("bare.xml"));
-        // A new window opens nothing, whatever the list holds.
+        // Screens that an older version listed are left out.
+        QSettings().setValue("recent/projects", QStringList({ dir.filePath("old.xml"), made[3] }));
+        QCOMPARE(MainWindow::recentProjects(), QStringList({ made[3] }));
+        // A new window starts with an untitled project, whatever the list holds.
         {
             MainWindow fresh;
-            QVERIFY(!fresh.m_project.isOpen());
-            QVERIFY(fresh.m_doc->path().isEmpty());
+            QVERIFY(fresh.isUntitled());
+            QCOMPARE(fresh.m_tabs->count(), 1);
+            QCOMPARE(fresh.m_tabs->tabData(0).toString(), QString("main.xml"));
+            QCOMPARE(fresh.m_project.screens, QStringList({ "main.xml" }));
         }
         m_win->clearRecent();
         QVERIFY(MainWindow::recentProjects().isEmpty());
@@ -3537,7 +3514,7 @@ private slots:
     {
         const QList<QPair<QAction *, QString>> keys = {
             { m_win->aNew, "Ctrl+N" }, { m_win->aOpen, "Ctrl+O" }, { m_win->aSave, "Ctrl+S" }, { m_win->aSaveAs, "Ctrl+Shift+S" },
-            { m_win->aNewProject, "Ctrl+Shift+N" }, { m_win->aOpenProject, "Ctrl+Shift+O" },
+            
             { m_win->aUndo, "Ctrl+Z" }, { m_win->aRedo, "Ctrl+Y" },
             { m_win->aCut, "Ctrl+X" }, { m_win->aCopy, "Ctrl+C" }, { m_win->aPaste, "Ctrl+V" }, { m_win->aDuplicate, "Ctrl+D" },
             { m_win->aDelete, "Del" }, { m_win->aFront, "Ctrl+Shift+]" }, { m_win->aBack, "Ctrl+Shift+[" },

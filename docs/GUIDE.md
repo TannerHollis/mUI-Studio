@@ -104,38 +104,37 @@ them back where they start, choose **View > Reset Layout**.
 
 ## Create a project
 
-A project holds your screens, your fonts and images, and a description of the
-hardware that they run on.
+A project holds your screens, your scripts, your fonts and images, and a
+description of the hardware that they run on. Studio always has a project open,
+and every screen belongs to one.
 
-1. Choose **File > New Project** (Ctrl+Shift+N), and pick a name and a folder.
-   Studio writes a `.muiproj` file and an empty first screen, `main.xml`, next to
-   it.
-2. In the **Project Properties** dialog that opens, go to the **Display** tab and
-   set the width, the height, and the color format of your display. The canvas
-   shows every screen at this size.
+When Studio starts, it opens an untitled project with one empty screen,
+`main.xml`, and the root script.
+
+1. Choose **File > New Project** (Ctrl+N), or keep the untitled project that
+   Studio started with.
+2. In the **Project Properties** dialog, go to the **Display** tab and set the
+   width, the height, and the color format of your display. The canvas shows
+   every screen at this size. To open the dialog again, choose **Project >
+   Project Properties**.
 3. On the **Memories** tab, add each memory that holds data: its kind (memory
    mapped, or external with a storage hook), its base address, and its size.
-4. Choose **File > Save Project**.
+4. Choose **File > Save** (Ctrl+S), and pick a name and a folder. Studio writes
+   the `.muiproj` file, the screens, and the root script there.
 
-To change these settings later, choose **Project > Project Properties**.
+Studio asks before it closes an untitled project that you changed. Building and
+exporting also ask you to save it first, because they write next to the project.
 
-You can also start with **File > New** (Ctrl+N), which is an untitled project. Design
-the first screen, and then choose **File > Save** (Ctrl+S). Studio asks for a name
-for the project, writes the `.muiproj` file, and saves the screen next to it as
-`main.xml`.
+To copy a project to another folder, choose **File > Save Project As**. Studio
+doesn't write over other files that are already there.
 
-The **File > Open** dialog lists projects first. To work on a single screen, open
-its `.xml` file: choose "mUI documents" in the dialog, or drop the file on the
-window. When you save it, Studio offers to make a project around it. It saves the
-file as it is, and it doesn't change the file until you edit it. You can also
-pass a `.muiproj` file (or an `.xml` file) as the argument when you start
-Studio, or drop either on the window.
+### Open a project
 
-Studio remembers the last ten projects and screens that you opened or saved. A
-screen on its own shows "(screen)". Choose **File > Open Recent** to open one
-again. A project that is no longer on disk shows in
-italics with "(missing)"; choose it to remove it from the list, or choose **Clear
-Recent** to empty the list. Studio opens nothing when it starts.
+Choose **File > Open Project** (Ctrl+O), drop a `.muiproj` file on the window, or
+pass it as the argument when you start Studio. **File > Open Recent** lists the
+last ten projects. A project that is no longer on disk shows in italics with
+"(missing)"; choose it to remove it from the list, or choose **Clear Recent** to
+empty the list.
 
 If your display isn't 32-bit color, the status bar shows **preview**. The canvas
 draws in 32-bit color and then reduces the colors, so a blended pixel can differ
@@ -586,9 +585,8 @@ On the canvas and in the menus:
 
 | Action | Shortcut |
 | --- | --- |
-| New (untitled project), open (project or screen), save | Ctrl+N, Ctrl+O, Ctrl+S |
-| Save as (asks for the project name when there is no project) | Ctrl+Shift+S |
-| New project, open project | Ctrl+Shift+N, Ctrl+Shift+O |
+| New project, open project, save | Ctrl+N, Ctrl+O, Ctrl+S |
+| Save project as | Ctrl+Shift+S |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Select all in the container, select all on the screen | Ctrl+A, Ctrl+Shift+A |

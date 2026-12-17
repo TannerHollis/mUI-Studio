@@ -88,13 +88,6 @@ void ProjectExplorer::rebuild()
     m_queued = false;
     m_building = true;
     clear();
-    if (!m_project->isOpen()) {
-        auto *hint = new QTreeWidgetItem(this, { tr("No project open. Use File ▸ New Project.") });
-        hint->setFlags(Qt::ItemIsEnabled);
-        hint->setForeground(0, Theme::colors().textDim);
-        m_building = false;
-        return;
-    }
     auto folder = [](QTreeWidgetItem *parent, const QString &text, int type) {
         auto *it = new QTreeWidgetItem(parent, { text });
         QFont f = it->font(0);

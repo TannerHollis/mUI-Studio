@@ -18,6 +18,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QDir>
+#include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMessageBox>
@@ -55,7 +56,6 @@
 #include "ui/Toolbox.h"
 
 namespace {
-const char *kFilter = "mUI documents (*.xml);;All files (*)";
 
 // A project file. Projects from before the rename to mUI end in `.mguiproj`, and Studio still opens them.
 bool isProjectPath(const QString &path)
@@ -180,16 +180,14 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
         if (m_explorer->isAncestorOf(now) || now == m_explorer) m_undoGroup.setActiveStack(m_project.undo());
         else if (m_doc && !qobject_cast<QMenuBar *>(now) && m_scriptPanel && !m_scriptPanel->isAncestorOf(now)) m_undoGroup.setActiveStack(m_doc->undo());
     });
-    connect(&m_project, &Project::changed, this, [this] { syncDeviceFromProject(); updateTitle(); updateProjectActions(); });
+    connect(&m_project, &Project::changed, this, [this] { syncDeviceFromProject(); updateTitle(); });
     connect(&m_project, &Project::opened, this, [this] { syncDeviceFromProject(); });
-    updateProjectActions();
 
     refreshIcons();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &MainWindow::refreshIcons);
     m_zoomBox->setCurrentIndex(qMax(0, m_zoomBox->findData(m_canvas->zoom())));
-    m_tabs->setTabData(m_tabs->addTab(m_doc->title()), QString());
-    updateTitle();
-    updateStatus();
+    createUntitled();
+    showProject();                 // replaces the placeholder document
 
     QSettings s;
     if (s.contains("geometry")) {
@@ -208,15 +206,19 @@ void MainWindow::createActions()
         if (!key.isEmpty()) a->setShortcut(key);
         return a;
     };
-    aNew = act(tr("&New"), QKeySequence::New);
-    aOpen = act(tr("&Open…"), QKeySequence::Open);
+    aNew = act(tr("&New Project"), QKeySequence::New);
+    aOpen = act(tr("&Open Project…"), QKeySequence::Open);
     aSave = act(tr("&Save"), QKeySequence::Save);
-    aSaveAs = act(tr("Save &As…"), QKeySequence::SaveAs);
+    aSaveAs = act(tr("Save Project &As…"), QKeySequence::SaveAs);
     aExit = act(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4));
-    connect(aNew, &QAction::triggered, this, &MainWindow::newDocument);
+    connect(aNew, &QAction::triggered, this, [this] {
+        Document *before = m_doc;
+        newProject();
+        if (m_doc != before) projectProperties(0);          // set up the hardware first
+    });
     connect(aOpen, &QAction::triggered, this, &MainWindow::open);
     connect(aSave, &QAction::triggered, this, [this] {
-        if (save() && m_project.isOpen() && m_project.isModified()) saveProject();
+        if (save() && m_project.isModified()) saveProject();
     });
     connect(aSaveAs, &QAction::triggered, this, [this] { saveAs(); });
     connect(aExit, &QAction::triggered, this, &QWidget::close);
@@ -403,26 +405,18 @@ void MainWindow::createActions()
     connect(aZoom100, &QAction::triggered, this, [this] { m_canvas->setZoom(1); });
     connect(aFit, &QAction::triggered, this, &MainWindow::fit);
 
-    aNewProject = act(tr("New &Project…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
-    aOpenProject = act(tr("Open P&roject…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    aSaveProject = act(tr("Save Pro&ject"));
     aProjectProps = act(tr("Project &Properties…"));
     aSharedScripts = act(tr("&Global Script…"));
     aNewScreen = act(tr("Add &New Screen…"));
-    aAddScreen = act(tr("Add &Existing Screen…"));
     aAddResource = act(tr("Add &Resource…"));
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
     aBundle = act(tr("Build B&undle"), QKeySequence(Qt::SHIFT | Qt::Key_F7));
     aExportC = act(tr("Export &C Code"), QKeySequence(Qt::Key_F8));
     aTestEvents = act(tr("&Test Board Events..."));
     aTestEvents->setObjectName("testEvents");
-    connect(aNewProject, &QAction::triggered, this, &MainWindow::newProject);
-    connect(aOpenProject, &QAction::triggered, this, &MainWindow::openProject);
-    connect(aSaveProject, &QAction::triggered, this, [this] { saveProject(); });
     connect(aProjectProps, &QAction::triggered, this, [this] { projectProperties(0); });
     connect(aSharedScripts, &QAction::triggered, this, &MainWindow::sharedScripts);
     connect(aNewScreen, &QAction::triggered, this, &MainWindow::newScreen);
-    connect(aAddScreen, &QAction::triggered, this, &MainWindow::addExistingScreen);
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
     connect(aBundle, &QAction::triggered, this, &MainWindow::buildBundle);
@@ -435,7 +429,7 @@ void MainWindow::createActions()
     aDevice = act(tr("&Device…"));
     aAbout = act(tr("&About mUI Studio"));
     connect(aPalette, &QAction::triggered, this, &MainWindow::showPalette);
-    connect(aDevice, &QAction::triggered, this, &MainWindow::showDeviceDialog);
+    connect(aDevice, &QAction::triggered, this, [this] { projectProperties(0); });
     connect(aAbout, &QAction::triggered, this, &MainWindow::showAbout);
 
     aThemeSystem = act(tr("Follow &System"));
@@ -460,13 +454,10 @@ void MainWindow::createMenus()
 {
     QMenu *file = menus()->addMenu(tr("&File"));
     file->addActions({ aNew, aOpen });
-    file->addSeparator();
-    file->addActions({ aNewProject, aOpenProject });
     m_recentMenu = file->addMenu(tr("Open &Recent"));
     m_recentMenu->setObjectName("recentMenu");
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
     rebuildRecentMenu();
-    file->addAction(aSaveProject);
     file->addSeparator();
     file->addActions({ aSave, aSaveAs });
     file->addSeparator();
@@ -518,7 +509,7 @@ void MainWindow::createMenus()
     view->addAction(aResetLayout);
 
     QMenu *project = menus()->addMenu(tr("&Project"));
-    project->addActions({ aNewScreen, aAddScreen, aAddResource });
+    project->addActions({ aNewScreen, aAddResource });
     project->addSeparator();
     project->addAction(aBuild);
     project->addAction(aBundle);
@@ -621,8 +612,13 @@ void MainWindow::createDocks()
     connect(m_explorer, &ProjectExplorer::addResource, this, &MainWindow::addResource);
     connect(m_explorer, &ProjectExplorer::properties, this, [this] { projectProperties(0); });
     connect(m_explorer, &ProjectExplorer::removeScreen, this, [this](const QString &s) {
+        if (m_project.screens.size() <= 1) {
+            statusBar()->showMessage(tr("A project has at least one screen."), 8000);
+            return;
+        }
         const int open = tabFor(s);
-        if (open >= 0) closeTab(open);
+        if (open >= 0 && m_tabs->count() == 1) openScreen(m_project.screens.value(m_project.screens.first() == s ? 1 : 0));
+        if (open >= 0) closeTab(tabFor(s));
         if (tabFor(s) >= 0) return;                   // you cancelled
         m_project.edit(tr("Remove screen"), [&](Project &p) { p.screens.removeAll(s); p.guides.remove(s); });
     });
@@ -760,6 +756,8 @@ void MainWindow::updateTitle()
     m_deviceLabel->setText(reduced ? tr("%1 × %2   %3   ·   preview").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format))
                                    : tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
     m_deviceLabel->setToolTip(reduced ? tr("The canvas draws in full color and then reduces the colors to this format. Where a pixel blends two colors, such as the edge of a letter, the device can differ by one step. Export the code to see the exact result.") : QString());
+    const bool closable = m_tabs->count() > 1;          // a project always shows a screen
+    if (m_tabs->tabsClosable() != closable) m_tabs->setTabsClosable(closable);
     setWindowTitle(QStringLiteral("%1%2 — %3mUI Studio").arg(m_doc->title(), m_doc->isModified() ? "*" : "",
                                                              m_project.isOpen() ? m_project.name() + " — " : QString()));
 }
@@ -1262,20 +1260,35 @@ Document *MainWindow::loadDocument(const QString &path)
     return d.release();
 }
 
-// Closes every document and shows `d`, which isn't a screen of the project, in the only tab.
-void MainWindow::replaceAll(Document *d)
+// Closes every document and shows the first screen of the project that can be read, or a new one.
+void MainWindow::showProject()
 {
     const QList<Document *> old = m_docs.values();
+    Document *d = nullptr;
+    QString key;
+    for (const QString &s : std::as_const(m_project.screens)) {
+        const QString path = m_project.resolve(s);
+        if (!QFileInfo::exists(path)) QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
+        else d = loadDocument(path);
+        if (d) { key = s; break; }
+    }
+    if (!d) {
+        key = addBlankScreen();
+        if (!key.isEmpty()) d = loadDocument(m_project.resolve(key));
+        if (!d) d = blankDocument();
+    }
     m_docs.clear();
     m_switching = true;
     while (m_tabs->count()) m_tabs->removeTab(0);
-    adopt(QString(), d);
-    showDoc(QString());
-    const int i = m_tabs->addTab(d->title());
-    m_tabs->setTabData(i, QString());
+    adopt(key, d);
+    showDoc(key);
+    const int i = m_tabs->addTab(QFileInfo(key).completeBaseName());
+    m_tabs->setTabData(i, key);
+    m_tabs->setTabToolTip(i, key);
     m_switching = false;
     for (Document *o : old) release(o);
     syncDeviceFromProject();
+    m_explorer->setCurrentScreen(key);
     updateTitle();
     updateStatus();
     QTimer::singleShot(150, this, [this] { fit(); });
@@ -1295,26 +1308,18 @@ void MainWindow::switchTo(int index)
 
 void MainWindow::closeTab(int index)
 {
+    if (index < 0 || m_tabs->count() < 2) return;            // a project always shows a screen
     const QString key = m_tabs->tabData(index).toString();
     if (key != m_screen) m_tabs->setCurrentIndex(index);     // so that you see what the question is about
     if (!maybeSave()) return;
+    const int at = tabFor(m_screen);                         // the first save of a project can rename the key
+    const QString shown = m_screen;
     m_switching = true;
-    m_tabs->removeTab(index);
+    m_tabs->removeTab(at);
+    m_tabs->setCurrentIndex(qMin(at, m_tabs->count() - 1));
     m_switching = false;
-    Document *old = m_docs.take(key);
-    if (m_docs.isEmpty()) {
-        adopt(QString(), blankDocument());
-        m_switching = true;
-        m_tabs->setTabData(m_tabs->addTab(tr("untitled")), QString());
-        m_switching = false;
-        showDoc(QString());
-    } else {
-        const int next = qMin(index, m_tabs->count() - 1);
-        m_switching = true;
-        m_tabs->setCurrentIndex(next);
-        m_switching = false;
-        showDoc(m_tabs->tabData(next).toString());
-    }
+    Document *old = m_docs.take(shown);
+    showDoc(m_tabs->tabData(m_tabs->currentIndex()).toString());
     release(old);
     syncDeviceFromProject();
     m_explorer->setCurrentScreen(m_screen);
@@ -1340,19 +1345,87 @@ bool MainWindow::maybeSaveAll()
     return true;
 }
 
-// An untitled project: a blank screen with no file yet. Save asks for the name of the project.
-void MainWindow::newDocument()
+// ------------------------------------------------------------------- untitled projects
+
+// Writes a screen with no elements, under a name that is free, and lists it in the project.
+QString MainWindow::addBlankScreen()
 {
-    if (!maybeSaveAll() || !maybeSaveProject()) return;
-    m_project.close();
-    replaceAll(blankDocument());
+    QString rel = QStringLiteral("main.xml");
+    for (int n = 2; QFileInfo::exists(m_project.resolve(rel)) || m_project.screens.contains(rel); ++n) rel = QStringLiteral("main%1.xml").arg(n);
+    QFile f(m_project.resolve(rel));
+    const Node root("mui");
+    if (!f.open(QIODevice::WriteOnly)
+        || f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8()) < 0) {
+        QMessageBox::warning(this, tr("New Screen"), f.errorString());
+        return QString();
+    }
+    m_project.screens << rel;
+    return rel;
+}
+
+// A new project: one screen and the global script, in a temporary folder until you save it.
+void MainWindow::createUntitled()
+{
+    auto dir = std::make_unique<QTemporaryDir>();
+    m_project.create(dir->filePath(QStringLiteral("untitled.muiproj")), tr("Untitled"));
+    addBlankScreen();
+    QFile global(m_project.resolve(QStringLiteral("global.muis")));
+    if (global.open(QIODevice::WriteOnly)) {
+        global.write("// Variables and functions that every screen can use.\n");
+        m_project.globalScript = QStringLiteral("global.muis");
+    }
+    global.close();
+    m_draft = std::move(dir);
+    saveProject();
+    m_draftStart = draftFiles();
+}
+
+QMap<QString, QByteArray> MainWindow::draftFiles() const
+{
+    QMap<QString, QByteArray> files;
+    QDirIterator it(m_draft->path(), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        QFile f(it.next());
+        if (f.open(QIODevice::ReadOnly)) files.insert(f.fileName(), f.readAll());
+    }
+    return files;
+}
+
+bool MainWindow::hasUntitledWork() const
+{
+    for (const Document *d : m_docs)
+        if (d->isModified()) return true;
+    return m_project.isModified() || draftFiles() != m_draftStart;
+}
+
+// Asks about unsaved work before the project closes. False means that you cancelled.
+bool MainWindow::confirmLeave()
+{
+    if (!isUntitled()) return maybeSaveAll() && maybeSaveProject();
+    if (!hasUntitledWork()) return true;
+    const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save the untitled project?"),
+                                         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (r == QMessageBox::Cancel) return false;
+    return r == QMessageBox::Discard || saveAs();
+}
+
+// The build and the exports write next to the project, so it needs a folder of yours first.
+bool MainWindow::requireSaved() { return !isUntitled() || saveAs(); }
+
+void MainWindow::newProject()
+{
+    if (!confirmLeave()) return;
+    createUntitled();
+    showProject();
 }
 
 // ------------------------------------------------------------------- recent
 
 QStringList MainWindow::recentProjects()
 {
-    return QSettings().value("recent/projects").toStringList();
+    QStringList list = QSettings().value("recent/projects").toStringList();
+    list.removeIf([](const QString &p) { return !isProjectPath(p); });       // older versions listed screens too
+    return list;
 }
 
 void MainWindow::addRecent(const QString &path)
@@ -1382,7 +1455,7 @@ bool MainWindow::openRecent(const QString &path)
         QMessageBox::warning(this, tr("Open Recent"), tr("%1 isn't there any more, so it is off the list.").arg(QDir::toNativeSeparators(path)));
         return false;
     }
-    if (!maybeSaveAll() || !maybeSaveProject()) return false;
+    if (!confirmLeave()) return false;
     return openFile(path);
 }
 
@@ -1395,8 +1468,7 @@ void MainWindow::rebuildRecentMenu()
     int n = 0;
     for (const QString &p : list) {
         const bool missing = !QFileInfo::exists(p);
-        const bool screen = !isProjectPath(p);
-        QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3%4").arg(++n % 10).arg(QFileInfo(p).fileName(), screen ? tr("  (screen)") : QString(), missing ? tr("  (missing)") : QString()));
+        QAction *a = m_recentMenu->addAction(QStringLiteral("&%1  %2%3").arg(++n % 10).arg(QFileInfo(p).fileName(), missing ? tr("  (missing)") : QString()));
         a->setToolTip(QDir::toNativeSeparators(p));
         a->setStatusTip(QDir::toNativeSeparators(p));
         if (missing) {
@@ -1416,7 +1488,7 @@ QString MainWindow::projectFilter() { return tr("mUI Studio projects (*.muiproj 
 
 QString MainWindow::openFilter()
 {
-    return projectFilter() + QStringLiteral(";;") + tr("mUI documents (*.xml)") + QStringLiteral(";;") + tr("All files (*)");
+    return projectFilter() + QStringLiteral(";;") + tr("All files (*)");
 }
 
 QString MainWindow::withProjectSuffix(const QString &path)
@@ -1426,18 +1498,13 @@ QString MainWindow::withProjectSuffix(const QString &path)
 
 bool MainWindow::openFile(const QString &path)
 {
-    if (isProjectPath(path)) return openProjectFile(path);
-    Document *d = loadDocument(path);
-    if (!d) return false;
-    replaceAll(d);
-    addRecent(path);                  // a screen on its own is in the list too
-    return true;
+    return openProjectFile(path);
 }
 
 void MainWindow::open()
 {
-    if (!maybeSaveAll() || !maybeSaveProject()) return;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open"), QSettings().value("dir").toString(), openFilter());
+    if (!confirmLeave()) return;
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"), QSettings().value("dir").toString(), openFilter());
     if (path.isEmpty()) return;
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
     openFile(path);
@@ -1445,100 +1512,105 @@ void MainWindow::open()
 
 bool MainWindow::save()
 {
-    if (m_doc->path().isEmpty()) return saveAs();
+    if (isUntitled()) return saveAs();
+    if (m_doc->path().isEmpty()) return false;
     QString err;
     if (!XmlIO::save(*m_doc, m_doc->path(), &err)) {
         QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
         return false;
-    }
-    // A screen that you opened on its own has no project. The file is saved as it is, and then Studio offers a project around it,
-    // once for each file, so that Ctrl+S doesn't ask every time.
-    if (!m_project.isOpen() && m_offered != m_doc->path()) {
-        m_offered = m_doc->path();
-        const QFileInfo fi(m_doc->path());
-        QMessageBox box(QMessageBox::Question, tr("mUI Studio"), tr("%1 is a screen on its own. Make a project around it?").arg(fi.fileName()),
-                        QMessageBox::NoButton, this);
-        box.setInformativeText(tr("A project holds the display, the memories, and the other screens. The file stays where it is."));
-        QPushButton *make = box.addButton(tr("Make a project…"), QMessageBox::AcceptRole);
-        box.addButton(tr("Not now"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == make) {
-            const QString p = QFileDialog::getSaveFileName(this, tr("New Project"), fi.absolutePath() + "/" + fi.completeBaseName(), projectFilter());
-            if (!p.isEmpty()) wrapInProject(withProjectSuffix(p));
-        }
     }
     return true;
 }
 
 bool MainWindow::saveAs()
 {
-    // With no project open, the thing to save is a project: its name, then the screen next to it.
-    if (!m_project.isOpen()) {
-        const QString p = QFileDialog::getSaveFileName(this, tr("Save Project"), QSettings().value("dir").toString() + "/" + m_doc->title(),
-                                                       projectFilter());
-        if (p.isEmpty()) return false;
-        QSettings().setValue("dir", QFileInfo(p).absolutePath());
-        return wrapInProject(withProjectSuffix(p));
-    }
-    QString path = QFileDialog::getSaveFileName(this, tr("Save As"), QSettings().value("dir").toString() + "/" + m_doc->title(),
-                                                tr(kFilter));
-    if (path.isEmpty()) return false;
-    if (QFileInfo(path).suffix().isEmpty()) path += ".xml";
-    QSettings().setValue("dir", QFileInfo(path).absolutePath());
-    QString err;
-    if (!XmlIO::save(*m_doc, path, &err)) {
-        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
-        return false;
-    }
-    return true;
+    const QString name = isUntitled() ? QString() : QStringLiteral("/") + m_project.name();
+    const QString p = QFileDialog::getSaveFileName(this, tr("Save Project As"), QSettings().value("dir").toString() + name, projectFilter());
+    if (p.isEmpty()) return false;
+    QSettings().setValue("dir", QFileInfo(p).absolutePath());
+    return saveProjectTo(withProjectSuffix(p));
 }
 
-bool MainWindow::wrapInProject(const QString &projectPath)
+// Saves the project, its screens, and its files in the folder of `projectPath`. Files outside the old project folder
+// stay where they are. The open screens keep their Documents, so their undo histories go on.
+bool MainWindow::saveProjectTo(const QString &projectPath)
 {
-    QString screenPath = m_doc->path();
-    const QDir dir = QFileInfo(projectPath).absoluteDir();
-    const QString name = QFileInfo(projectPath).completeBaseName();
-    if (screenPath.isEmpty()) {
-        QString rel = QStringLiteral("main.xml");
-        if (dir.exists(rel)) rel = name + QStringLiteral(".xml");
-        if (dir.exists(rel)) {
-            QMessageBox::warning(this, tr("Save Project"), tr("%1 and main.xml are already in that folder. Pick another folder or name.").arg(rel));
-            return false;
-        }
-        screenPath = dir.filePath(rel);
+    const QDir from(m_project.dir()), to = QFileInfo(projectPath).absoluteDir();
+    const bool moving = QDir::cleanPath(from.absolutePath()) != QDir::cleanPath(to.absolutePath());
+    const auto inside = [](const QString &rel) { return !rel.isEmpty() && !QDir::isAbsolutePath(rel) && !rel.startsWith(QLatin1String("..")); };
+    const auto mapped = [&](const QString &rel) {
+        if (!moving || rel.isEmpty() || inside(rel) || QDir::isAbsolutePath(rel)) return rel;
+        return to.relativeFilePath(QDir::cleanPath(from.filePath(rel)));
+    };
+
+    QStringList files = m_project.screens;
+    files << m_project.globalScript << m_project.boardFile;
+    for (const Resource &r : std::as_const(m_project.resources)) files << r.source;
+    files.removeDuplicates();
+    files.removeIf([&](const QString &f) { return !moving || !inside(f) || !QFileInfo::exists(from.filePath(f)); });
+
+    // Nothing of yours is written over.
+    QStringList taken;
+    for (const QString &f : std::as_const(files)) {
+        QFile a(from.filePath(f)), b(to.filePath(f));
+        if (b.exists() && (!a.open(QIODevice::ReadOnly) || !b.open(QIODevice::ReadOnly) || a.readAll() != b.readAll())) taken << f;
     }
-    // A file that you opened is written only if you changed it, so that making a project doesn't rewrite your file.
-    QString err;
-    if ((m_doc->path().isEmpty() || m_doc->isModified()) && !XmlIO::save(*m_doc, screenPath, &err)) {
-        QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
+    if (!taken.isEmpty()) {
+        QMessageBox::warning(this, tr("Save Project"), tr("That folder already has other files with these names: %1. Pick another folder.").arg(taken.join(QStringLiteral(", "))));
         return false;
     }
-    // The screen keeps its Document, so its undo history, its selection, and its guides go on across the first save.
-    const DeviceSettings dev = m_doc->device();
-    m_project.create(projectPath, name);
-    if (dev.width > 0 && dev.height > 0) {
-        m_project.display.width = dev.width;
-        m_project.display.height = dev.height;
-        m_project.display.format = dev.format;
+    for (const QString &f : std::as_const(files)) {
+        to.mkpath(QFileInfo(f).path());
+        if (!QFileInfo::exists(to.filePath(f)) && !QFile::copy(from.filePath(f), to.filePath(f))) {
+            QMessageBox::warning(this, tr("Save Project"), tr("Couldn't write %1.").arg(QDir::toNativeSeparators(to.filePath(f))));
+            return false;
+        }
     }
-    const QString rel = m_project.relativeTo(screenPath);
-    m_project.screens << rel;
-    // The tab of the loose screen becomes the tab of the screen in the project.
-    m_docs.insert(rel, m_docs.take(QString()));
-    const int tab = tabFor(QString());
-    if (tab >= 0) {
-        m_tabs->setTabData(tab, rel);
-        m_tabs->setTabText(tab, QFileInfo(rel).completeBaseName());
-        m_tabs->setTabToolTip(tab, rel);
+
+    const QString oldName = QFileInfo(m_project.path()).completeBaseName();
+    if (isUntitled() || m_project.name() == oldName) m_project.setName(QFileInfo(projectPath).completeBaseName());
+    bool renamed = false;
+    const auto move = [&](QString &rel) {
+        const QString next = mapped(rel);
+        renamed = renamed || next != rel;
+        rel = next;
+    };
+    QMap<QString, QList<ScreenGuide>> guides;
+    for (auto it = m_project.guides.cbegin(); it != m_project.guides.cend(); ++it) guides.insert(mapped(it.key()), it.value());
+    for (QString &s : m_project.screens) move(s);
+    move(m_project.globalScript);
+    move(m_project.boardFile);
+    for (Resource &r : m_project.resources) move(r.source);
+    m_project.guides = guides;
+    m_project.moveTo(QFileInfo(projectPath).absoluteFilePath());
+    if (renamed) m_project.undo()->clear();           // its steps hold the old paths
+
+    QHash<QString, Document *> docs;
+    for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it) {
+        const QString key = mapped(it.key());
+        const int tab = tabFor(it.key());
+        docs.insert(key, it.value());
+        if (tab >= 0) {
+            m_tabs->setTabData(tab, key);
+            m_tabs->setTabToolTip(tab, key);
+        }
+        if (it.key() == m_screen) m_screen = key;
     }
-    m_screen = rel;
-    m_doc->setDevice(dev);
-    m_canvas->keepLooseGuides();
-    m_explorer->setCurrentScreen(rel);
+    m_docs = docs;
+    for (auto it = m_docs.cbegin(); it != m_docs.cend(); ++it) {
+        Document *d = it.value();
+        d->setPath(m_project.resolve(it.key()));
+        QString err;
+        if (d->isModified() && !XmlIO::save(*d, d->path(), &err)) {
+            QMessageBox::warning(this, tr("Save"), tr("Couldn't save the file.\n\n%1").arg(err));
+            return false;
+        }
+    }
+    m_draft.reset();
+    if (!saveProject()) return false;
+    m_explorer->setCurrentScreen(m_screen);
     updateTitle();
     updateStatus();
-    QSettings().setValue("dir", dir.absolutePath());
-    if (!saveProject()) return false;
     addRecent(projectPath);
     return true;
 }
@@ -1558,10 +1630,10 @@ void MainWindow::dropEvent(QDropEvent *e)
     for (const QUrl &u : e->mimeData()->urls()) {
         if (!u.isLocalFile()) continue;
         const QString path = u.toLocalFile();
-        if (!isProjectPath(path) && !path.endsWith(".xml", Qt::CaseInsensitive)) continue;
+        if (!isProjectPath(path)) continue;
         e->acceptProposedAction();
         QTimer::singleShot(0, this, [this, path] {          // out of the drop, which holds the other program until it returns
-            if (maybeSaveAll() && maybeSaveProject()) openFile(path);
+            if (confirmLeave()) openFile(path);
         });
         return;
     }
@@ -1569,7 +1641,7 @@ void MainWindow::dropEvent(QDropEvent *e)
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (!maybeSaveAll() || !maybeSaveProject()) { e->ignore(); return; }
+    if (!confirmLeave()) { e->ignore(); return; }
     saveLayout();
     e->accept();
 }
@@ -1743,51 +1815,6 @@ void MainWindow::zoomBy(int direction)
 
 void MainWindow::fit() { m_canvas->setZoom(m_canvas->fitZoom(m_scroll->viewport()->size())); }
 
-void MainWindow::showDeviceDialog()
-{
-    if (m_project.isOpen()) { projectProperties(0); return; }   // a project owns the hardware description
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Device"));
-    auto *form = new QFormLayout(&dlg);
-    auto *preset = new QComboBox;
-    struct P { const char *name; int w, h; const char *fmt; };
-    static const P presets[] = { { "Custom", 0, 0, "" },
-                                 { "128 × 32, mono OLED", 128, 32, "mono1" },
-                                 { "128 × 64, mono OLED", 128, 64, "mono1" },
-                                 { "240 × 240, RGB565", 240, 240, "rgb565" },
-                                 { "320 × 240, RGB565", 320, 240, "rgb565" },
-                                 { "480 × 320, RGB565", 480, 320, "rgb565" },
-                                 { "800 × 480, RGB888", 800, 480, "rgb888" } };
-    for (const P &p : presets) preset->addItem(tr(p.name));
-    auto *w = new QSpinBox, *h = new QSpinBox;
-    for (QSpinBox *s : { w, h }) { s->setRange(8, 2048); s->setButtonSymbols(QAbstractSpinBox::NoButtons); }
-    w->setValue(m_doc->device().width);
-    h->setValue(m_doc->device().height);
-    auto *fmt = new QComboBox;
-    for (const QString &f : Quantizer::formats()) fmt->addItem(Quantizer::displayName(f), f);
-    fmt->setCurrentIndex(qMax(0, fmt->findData(m_doc->device().format)));
-    connect(preset, &QComboBox::activated, &dlg, [=](int i) {
-        if (i == 0) return;
-        w->setValue(presets[i].w);
-        h->setValue(presets[i].h);
-        fmt->setCurrentIndex(fmt->findData(QString(presets[i].fmt)));
-    });
-    form->addRow(tr("Preset"), preset);
-    form->addRow(tr("Width"), w);
-    form->addRow(tr("Height"), h);
-    form->addRow(tr("Color depth"), fmt);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    if (dlg.exec() != QDialog::Accepted) return;
-    DeviceSettings d{ w->value(), h->value(), fmt->currentData().toString() };
-    if (d == m_doc->device()) return;
-    m_doc->undo()->push(new SetDeviceCommand(m_doc, d));
-    QTimer::singleShot(150, this, [this] { fit(); });
-}
-
 // ------------------------------------------------------------ command palette
 
 void MainWindow::showPalette()
@@ -1886,12 +1913,6 @@ void MainWindow::syncDeviceFromProject()
     for (Document *doc : m_docs) doc->setDevice({ d.width, d.height, d.format });
 }
 
-void MainWindow::updateProjectActions()
-{
-    const bool open = m_project.isOpen();
-    for (QAction *a : { aSaveProject, aProjectProps, aSharedScripts, aNewScreen, aAddScreen, aAddResource, aBuild, aBundle, aExportC, aTestEvents }) a->setEnabled(open);
-}
-
 bool MainWindow::maybeSaveProject()
 {
     if (!m_project.isOpen() || !m_project.isModified()) return true;
@@ -1911,41 +1932,6 @@ bool MainWindow::saveProject()
     return true;
 }
 
-void MainWindow::newProject()
-{
-    if (!maybeSaveAll() || !maybeSaveProject()) return;
-    QString path = QFileDialog::getSaveFileName(this, tr("New Project"), QSettings().value("dir").toString(),
-                                                projectFilter());
-    if (path.isEmpty()) return;
-    path = withProjectSuffix(path);
-    QSettings().setValue("dir", QFileInfo(path).absolutePath());
-
-    replaceAll(blankDocument());
-    m_project.create(path, QFileInfo(path).completeBaseName());
-    // A first screen, so that there is something to design right away.
-    const QString first = QStringLiteral("main.xml");
-    const QString firstPath = m_project.resolve(first);
-    if (!QFileInfo::exists(firstPath)) {
-        QFile f(firstPath);
-        const Node root("mui");
-        if (f.open(QIODevice::WriteOnly))
-            f.write(XmlIO::write(&root, { m_project.display.width, m_project.display.height, m_project.display.format }).toUtf8());
-    }
-    m_project.screens << first;
-    saveProject();
-    addRecent(path);
-    openScreen(first);
-    projectProperties(0);          // set up the hardware before anything else
-}
-
-void MainWindow::openProject()
-{
-    if (!maybeSaveAll() || !maybeSaveProject()) return;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open Project"), QSettings().value("dir").toString(),
-                                                      openFilter());
-    if (!path.isEmpty()) openFile(path);
-}
-
 bool MainWindow::openProjectFile(const QString &path)
 {
     QString err;
@@ -1953,11 +1939,10 @@ bool MainWindow::openProjectFile(const QString &path)
         QMessageBox::warning(this, tr("Open Project"), tr("Couldn't open %1.\n\n%2").arg(path, err));
         return false;
     }
+    m_draft.reset();
     QSettings().setValue("dir", QFileInfo(path).absolutePath());
     addRecent(path);
-    replaceAll(blankDocument());
-    if (!m_project.screens.isEmpty()) openScreen(m_project.screens.first());
-    else newDocument();
+    showProject();
     // A project file that you edited by hand can have a name that the exporter refuses, such as a resource called
     // "my-font". Say so now, in Build Output, and not when the export stops.
     const QStringList problems = m_project.validate();
@@ -1990,9 +1975,6 @@ void MainWindow::openScreen(const QString &relative)
         QMessageBox::warning(this, tr("Open Screen"), tr("The file is missing:\n%1").arg(path));
         return;
     }
-    // A document that isn't a screen has a tab with an empty key. A screen replaces it.
-    const int loose = tabFor(QString());
-    if (loose >= 0 && !maybeSave()) return;
     Document *d = loadDocument(path);
     if (!d) return;
     adopt(relative, d);
@@ -2000,15 +1982,9 @@ void MainWindow::openScreen(const QString &relative)
     const int i = m_tabs->addTab(QFileInfo(relative).completeBaseName());
     m_tabs->setTabData(i, relative);
     m_tabs->setTabToolTip(i, relative);
-    Document *looseDoc = nullptr;
-    if (loose >= 0) {
-        m_tabs->removeTab(loose);
-        looseDoc = m_docs.take(QString());
-    }
     m_tabs->setCurrentIndex(tabFor(relative));
     m_switching = false;
     showDoc(relative);
-    if (looseDoc) release(looseDoc);
     syncDeviceFromProject();
     m_explorer->setCurrentScreen(relative);
     updateTitle();
@@ -2040,17 +2016,6 @@ void MainWindow::newScreen()
     openScreen(rel);
 }
 
-void MainWindow::addExistingScreen()
-{
-    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add Existing Screen"), m_project.dir(), tr(kFilter));
-    QStringList added;
-    for (const QString &f : files) {
-        const QString rel = m_project.relativeTo(f);
-        if (!m_project.screens.contains(rel) && !added.contains(rel)) added << rel;
-    }
-    if (!added.isEmpty()) m_project.edit(tr("Add screens"), [&](Project &p) { p.screens << added; });
-}
-
 void MainWindow::addResource()
 {
     if (m_project.memories.isEmpty()) {
@@ -2080,6 +2045,7 @@ void MainWindow::editResource(const QString &name)
 
 void MainWindow::buildResources()
 {
+    if (!requireSaved()) return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const ExportReport rep = Exporter::run(m_project);
     QApplication::restoreOverrideCursor();
@@ -2100,6 +2066,7 @@ bool MainWindow::saveScreenForBuild(const QString &title)
 
 void MainWindow::buildBundle()
 {
+    if (!requireSaved()) return;
     if (!saveScreenForBuild(tr("Build Bundle"))) return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const BundleReport rep = BundleBuilder::run(m_project);
@@ -2111,6 +2078,7 @@ void MainWindow::buildBundle()
 
 void MainWindow::testBoardEvents()
 {
+    if (!requireSaved()) return;
     if (!saveScreenForBuild(tr("Test Board Events"))) return;
     EventTestDialog dialog(m_project, QFileInfo(m_doc->path()).completeBaseName(), this);
     dialog.exec();
@@ -2118,6 +2086,7 @@ void MainWindow::testBoardEvents()
 
 void MainWindow::exportCCode()
 {
+    if (!requireSaved()) return;
     if (!saveScreenForBuild(tr("Export C Code"))) return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     StaticExportOptions options;

@@ -35,7 +35,7 @@ int main(int argc, char **argv)
 
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addPositionalArgument("file", "A document to open.");
+    parser.addPositionalArgument("file", "A project to open.");
     QCommandLineOption grab("grab", "Save a picture of the window to <png>, then exit.", "png");
     QCommandLineOption theme("theme", "Use a theme for this run.", "dark|light|mui-dark|mui-light");
     QCommandLineOption project("project", "Open a project.", "file");

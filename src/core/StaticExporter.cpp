@@ -573,9 +573,19 @@ private:
             };
             walk(s->doc.root());
         }
-        m_muis = m_muis || !m_p.globalScript.isEmpty();
+        m_muis = m_muis || hasCode(m_p.globalScript);
         if (m_muis && !m_scripts.isEmpty())
             m_r.errors << QObject::tr("%1: The C export takes one script language. Change the other scripts to type “muis”.").arg(m_scripts.first().screen);
+    }
+
+    // A global script with only comments, as a new project has, adds no script code to the export.
+    bool hasCode(const QString &relative) const
+    {
+        if (relative.isEmpty()) return false;
+        QFile f(m_p.resolve(relative));
+        if (!f.open(QIODevice::ReadOnly)) return true;          // readScript() says why
+        static const QRegularExpression comment(QStringLiteral("//[^\\n]*|/\\*.*?\\*/"), QRegularExpression::DotMatchesEverythingOption);
+        return !QString::fromUtf8(f.readAll()).remove(comment).trimmed().isEmpty();
     }
 
     bool readScript(const QString &relative, QByteArray *out)

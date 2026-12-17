@@ -4,6 +4,8 @@
 #include <QHash>
 #include <QLabel>
 #include <QMainWindow>
+#include <QTemporaryDir>
+#include <memory>
 #include <QTabBar>
 #include <QUndoGroup>
 
@@ -38,7 +40,7 @@ public:
     // The undo stacks go before the actions do. Stop their last signals from reaching a window that is half gone.
     ~MainWindow() override { m_undoGroup.disconnect(this); m_session.disconnect(this); m_project.disconnect(this); }
     // Opens a screen file in a tab, or shows its tab if it is open. Returns false and tells the user if it can't read it.
-    // Opens a project (`.muiproj`) or a single screen (`.xml`), whichever the path is.
+    // Opens a project (`.muiproj`).
     bool openFile(const QString &path);
     // The filters of the Open dialog: projects first, which is the default, then screens, then every file.
     static QString openFilter();
@@ -56,7 +58,7 @@ public:
     static QString withProjectSuffix(const QString &path);
     // Makes the shown screen, which isn't in a project, the first screen of a new project in `projectPath`. A screen with a file
     // keeps it, and a new one is saved next to the project as `main.xml`. Returns false, and says why, if it can't.
-    bool wrapInProject(const QString &projectPath);
+    bool saveProjectTo(const QString &projectPath);
     // Opens a `.muiproj` file, and its screens. Returns false and tells the user if it can't read it.
     bool openProjectFile(const QString &path);
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
@@ -103,11 +105,12 @@ private:
     void showDoc(const QString &key);
     void release(Document *d);
     Document *loadDocument(const QString &path);
-    void replaceAll(Document *d);          // closes every document, and shows `d` instead
     int tabFor(const QString &key) const;
     void switchTo(int index);
     void closeTab(int index);
-    void newDocument();
+    void newProject();
+    // True while the project has no folder that you chose.
+    bool isUntitled() const { return m_draft != nullptr; }
     void open();
     bool save();
     bool saveAs();
@@ -148,14 +151,11 @@ private:
     int m_lastStepDx = 16, m_lastStepDy = 0;        // what the Step and Repeat box starts with
     QAction *makeArrange(const QString &text, const char *icon, const QKeySequence &key, const QString &tip,
                          const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly);
-    void showDeviceDialog();
     void showPalette();
     void showAbout();
     void applyDefaultLayout();                  // puts every pane where it starts
 
     // Projects
-    void newProject();
-    void openProject();
     bool saveProject();
     bool maybeSaveProject();
     void projectProperties(int page = 0);
@@ -169,21 +169,29 @@ private:
     QList<Node *> scriptsOf(const QString &screen);
     void scriptsChanged(const QString &screen, Node *show);
     void newScreen();
-    void addExistingScreen();
 
     void addResource();
     void editResource(const QString &name);
 
     void syncDeviceFromProject();
-    void updateProjectActions();
     void zoomBy(int direction);
     void fit();
     Node *targetContainer() const;
 
     QUndoGroup m_undoGroup;
-    QHash<QString, Document *> m_docs;       // every open document, by screen path. The key of a file that isn't a screen is empty.
+    QHash<QString, Document *> m_docs;       // every open document, by screen path. Each one is a screen of the project.
     Document *m_doc = nullptr;                // the one that is shown
     Project m_project;
+    // An untitled project lives in this folder until you save it. m_draftStart is what Studio put there.
+    std::unique_ptr<QTemporaryDir> m_draft;
+    QMap<QString, QByteArray> m_draftStart;
+    void createUntitled();
+    void showProject();
+    QString addBlankScreen();
+    QMap<QString, QByteArray> draftFiles() const;
+    bool hasUntitledWork() const;
+    bool confirmLeave();
+    bool requireSaved();
     Session m_session;
     DesignCanvas *m_canvas = nullptr;
     QScrollArea *m_scroll = nullptr;
@@ -202,7 +210,6 @@ private:
     bool m_switching = false;
     QMenu *m_recentMenu = nullptr;
     void rebuildRecentMenu();
-    QString m_offered;                      // the screen file that Save has already offered a project for
     QLabel *m_deviceLabel = nullptr;
     QLabel *m_selectionLabel = nullptr;
     QLabel *m_pointerLabel = nullptr;
@@ -229,5 +236,5 @@ private:
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight, *aThemeMuiDark, *aThemeMuiLight;
-    QAction *aNewProject, *aOpenProject, *aSaveProject, *aProjectProps, *aSharedScripts, *aNewScreen, *aAddScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
+    QAction *aProjectProps, *aSharedScripts, *aNewScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
 };

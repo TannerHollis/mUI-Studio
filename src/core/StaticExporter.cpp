@@ -399,6 +399,24 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
     case MUIS_SYS_FIND:
         *result = ui_element(texts[0]) != NULL;
         return true;
+    case MUIS_SYS_SOURCE: {         /* texts[0] is a buffer of 32 bytes for the id */
+#if MUI_CFG_CLICK_UP
+        const mui_obj_t *from = mui_event_source();
+        const ui_element_t *e = from && g_current ? g_current->elements : NULL;
+        for (; e && e->id; e++)
+            if (*e->object == from && strlen(e->id) < 32) {
+                strcpy((char *)texts[0], e->id);
+                *result = 1;
+                break;
+            }
+#endif
+        return true;
+    }
+    case MUIS_SYS_STOP:
+#if MUI_CFG_CLICK_UP
+        mui_event_stop();
+#endif
+        return true;
     default:
         break;
     }
@@ -1324,7 +1342,7 @@ private:
                             "/* Sends a click, a change, or a submit to the hook, the script function, or the screen change\n * that the element names. A name that starts with @ is a goto or back attribute. */\n"
                             "static void ui_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
-                            "#if UI_NAV\n    if (h->script[i][0] == '@') {\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
+                            "#if UI_NAV\n    if (h->script[i][0] == '@') {\n#if MUI_CFG_CLICK_UP\n        mui_event_stop();             /* the innermost goto or back wins */\n#endif\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
                             "#if UI_SCRIPTS\n    muis_dispatch(h->script[i], (muis_val)obj, (muis_val)i);\n#endif\n#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
         if (m_usage.tags.contains(QStringLiteral("dialog")))
             c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"

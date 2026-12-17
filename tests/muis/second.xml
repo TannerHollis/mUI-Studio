@@ -5,8 +5,13 @@
   <label id="gone" x="10" y="90">gone</label>
   <label id="copy" x="10" y="120">-</label>
   <progress id="bar" x="10" y="150" w="100" h="10" value="0"/>
+  <panel id="box" x="120" y="100" w="150" h="60" onclick="boxed">
+    <label id="tip" x="4" y="4" w="60" h="30" onclick="tipped">tip</label>
+  </panel>
   <script type="muis"><![CDATA[
 int visits;
+void boxed() { report(9); }
+void tipped() { if (event_source() != NULL) report(8); event_stop(); }
 bind copy->text = visits > 1 ? "often" : "new";
 void later() { report(7); back(); }
 void more() {

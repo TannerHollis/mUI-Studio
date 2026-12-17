@@ -116,6 +116,10 @@ int main(void)
     CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
     CHECK(!strcmp(mui_label_text(element("status")), "two"));
 
+    click(element("tip"));
+    CHECK(g_count == 6 && g_reports[5] == 8);       /* and not the panel's 9 */
+    g_count = 5;
+
     /* The same as in the C export: bind, find(), remove(), animate(), a timer, and back(). */
     CHECK(!strcmp(mui_label_text(element("copy")), "often"));
     click(element("more"));

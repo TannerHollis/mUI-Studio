@@ -91,6 +91,11 @@ int main(void)
     CHECK(g_count == 5 && g_reports[3] == 1002 && g_reports[4] == 1003);
     CHECK(!strcmp(mui_label_text(ui_second_status), "two"));
 
+    /* event_source() and event_stop(): the panel around the label doesn't hear the tap. */
+    click(ui_second_tip);
+    CHECK(g_count == 6 && g_reports[5] == 8);
+    g_count = 5;                                  /* the steps below count from here */
+
     /* A bind statement, find(), remove(), animate(), a timer, and back(). */
     CHECK(!strcmp(mui_label_text(ui_second_copy), "often"));
     click(ui_second_more);

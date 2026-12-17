@@ -319,7 +319,7 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
         for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
         add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
         for (const char *f : { "after", "every", "cancel", "navigate", "find", "format", "parse_int" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
-        add(QStringLiteral("back"), QString(), ItemKind::Function, true);
+        for (const char *f : { "back", "event_source", "event_stop" }) add(QLatin1String(f), QString(), ItemKind::Function, true);
     }
     const auto order = [&](const Item &i) { return (i.label.startsWith(ctx.prefix) ? 0 : 10) + (i.kind == ItemKind::Keyword ? 1 : 0); };
     std::stable_sort(out.begin(), out.end(), [&](const Item &a, const Item &b) {
@@ -576,6 +576,7 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "after", "int ms, f", "int", false },        { "every", "int ms, f", "int", false },
         { "cancel", "int timer", "bool", false },      { "navigate", "\"screen\"", "bool", false },
         { "back", "", "bool", false },                 { "find", "\"id\"", "element", false },
+        { "event_source", "", "element", false },      { "event_stop", "", "", false },
         { "print", "value", "", false },               { "format", "char dst[], \"format\", values...", "", false },
         { "len", "array", "int", false },              { "parse_int", "const char s[]", "int", false },
         { "strlen", "const char s[]", "int", false },

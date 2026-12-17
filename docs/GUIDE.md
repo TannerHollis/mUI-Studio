@@ -400,8 +400,9 @@ scripts under it.
 - Right-click a script to rename, remove, or move it. F2 renames, and Delete
   removes. Each change is one step that you can undo.
 
-**Note:** A script that you add here has the type `mgs`. The runtime and the C
-export don't run or export it yet, and the C export reports an error for it.
+A script that you add here has the type `mgs`. **Build Bundle** and **Export C
+Code** include it. The C export refuses `append()` and `add()`, which need the
+XML runtime.
 
 ## Add fonts and images
 

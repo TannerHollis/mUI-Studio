@@ -47,7 +47,8 @@ public:
                 if (end < 0) { fail(QObject::tr("A processing instruction is never closed.")); return result; }
                 const QString body = m_s.mid(m_pos + 2, end - m_pos - 2);
                 advanceTo(end + 2);
-                if (body.startsWith(QStringLiteral("mui-studio"))) readDevice(body, result.device);
+                // "mgui-studio" is the name that files had before the rename.
+                if (body.startsWith(QStringLiteral("mui-studio")) || body.startsWith(QStringLiteral("mgui-studio"))) readDevice(body, result.device);
             } else if (peek("<!")) {
                 const int end = m_s.indexOf(QLatin1Char('>'), m_pos);
                 if (end < 0) { fail(QObject::tr("A declaration is never closed.")); return result; }

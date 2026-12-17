@@ -61,6 +61,7 @@
 
 #include "core/EventTester.h"
 #include "ui/EventTestDialog.h"
+#include "ui/Toolbox.h"
 #include "core/Commands.h"
 #include "core/Exporter.h"
 #include "render/Renderer.h"
@@ -3371,6 +3372,15 @@ private slots:
             d->close();
         }
         m_poll.start(5);
+    }
+
+    void theToolboxOffersEveryElement()
+    {
+        Toolbox box;
+        QStringList shown;
+        for (QTreeWidgetItemIterator it(&box); *it; ++it) shown << (*it)->text(0);
+        for (const TagDef &tag : Schema::tags())
+            if (!tag.group.isEmpty()) QVERIFY2(shown.contains(tag.title), qPrintable(tag.title));
     }
 
     // ---- board events

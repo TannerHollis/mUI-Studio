@@ -47,6 +47,17 @@ private slots:
         QCOMPARE(XmlIO::write(r.root.get(), r.device), xml);
     }
 
+    // Files from before the rename keep their display, and are written with the new names.
+    void readsTheOldDeviceLine()
+    {
+        XmlResult r = XmlIO::parse("<?mgui-studio width=\"240\" height=\"160\" format=\"gray8\"?>\n<mgui/>\n");
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(r.device.width, 240);
+        QCOMPARE(r.device.height, 160);
+        QCOMPARE(r.device.format, QString("gray8"));
+        QVERIFY(XmlIO::write(r.root.get(), r.device).startsWith("<?mui-studio "));
+    }
+
     void readsTolerantSyntax()
     {
         XmlResult r = XmlIO::parse("<mui><button id='a' disabled>OK</button></mui>");

@@ -26,7 +26,7 @@ void Toolbox::rebuild()
 {
     clear();
     QHash<QString, QTreeWidgetItem *> groups;
-    const QStringList order = { "Common", "Containers" };
+    const QStringList order = { "Common", "Containers", "Layout" };
     for (const QString &g : order) {
         auto *item = new QTreeWidgetItem(this, { g });
         QFont f = item->font(0);

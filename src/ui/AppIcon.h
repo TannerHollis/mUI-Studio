@@ -1,5 +1,5 @@
-// The icon of the program. Two drawings make it: the full one for 32 pixels and up, and a simpler one with fewer
-// parts for 16 and 24 pixels, where the full one turns to mush. Both are SVG files in resources/icon, and the build
+// The icon of the program. Two drawings make it: the full one for 24 pixels and up, and one hinted to the pixel
+// grid for 16 pixels, where the full one blurs. Both are SVG files in resources/icon, and the build
 // renders the same files into the program's .ico, so the window and the file agree.
 #pragma once
 
@@ -20,7 +20,7 @@ inline const QList<int> &sizes()
     return list;
 }
 
-inline bool usesSimpleDrawing(int size) { return size <= 24; }
+inline bool usesSimpleDrawing(int size) { return size <= 16; }
 
 // Draws one size from the two files. The result has a transparent margin outside the tile.
 inline QImage render(const QString &fullSvg, const QString &simpleSvg, int size)

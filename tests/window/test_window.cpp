@@ -3274,7 +3274,7 @@ private slots:
             QCOMPARE(img.size(), QSize(s, s));
             QCOMPARE(qAlpha(img.pixel(0, 0)), 0);                       // a margin outside the tile
             QCOMPARE(qAlpha(img.pixel(s / 2, s / 2)), 255);
-            // The vermilion accent is on show, even at 16 pixels.
+            // The magenta ring is on show, even at 16 pixels.
             int accent = 0;
             for (int y = 0; y < s; ++y)
                 for (int x = 0; x < s; ++x) {
@@ -3285,8 +3285,8 @@ private slots:
             QVERIFY(!QIcon(QPixmap::fromImage(img)).isNull());
             previous = img;
         }
-        // The simple drawing is its own file, so the small sizes aren't the large one shrunk.
-        QVERIFY(AppIcon::render(simple, simple, 32) != AppIcon::render(full, full, 32));
+        // The 16 pixel drawing is its own file, so that size isn't the large one shrunk.
+        QVERIFY(AppIcon::render(simple, simple, 16) != AppIcon::render(full, full, 16));
         // The window icon has each size.
         const QList<QSize> got = AppIcon::icon().availableSizes();
         QCOMPARE(got.size(), AppIcon::sizes().size());
@@ -3308,9 +3308,9 @@ private slots:
                         const int d = qMax(qAbs(qRed(c) - ground.red()), qMax(qAbs(qGreen(c) - ground.green()), qAbs(qBlue(c) - ground.blue())));
                         if (d > 50) ++differs;
                     }
-                // Most of the tile stands out from a light window. On a dark one the tile is close to the window, so the
-                // chip, its pins, and the accent have to carry it.
-                const int need = mode == Theme::Mode::Light ? drawn * 9 / 10 : drawn / 10;
+                // The cream tile is close to a light window, so there the letters have to carry the icon. On a dark
+                // window the tile does.
+                const int need = mode == Theme::Mode::Light ? drawn / 5 : drawn * 9 / 10;
                 QVERIFY2(differs >= need, qPrintable(QString("%1 theme, size %2: %3 of %4 pixels stand out")
                                                          .arg(mode == Theme::Mode::Light ? "light" : "dark").arg(s).arg(differs).arg(drawn)));
             }

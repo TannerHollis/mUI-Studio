@@ -64,11 +64,18 @@ struct ProjectPropertiesDialog::Ui {
 };
 
 namespace {
+// A row keeps a number, so that a list can follow its memory through a new name. Rows of the project also keep the
+// name that they had, so that resources can follow too.
+constexpr int kRowId = Qt::UserRole + 1, kOldName = Qt::UserRole + 2;
+
 void addMemoryRow(QTableWidget *t, const MemoryRegion &m)
 {
     const int r = t->rowCount();
     t->insertRow(r);
-    t->setItem(r, 0, new QTableWidgetItem(m.name));
+    static int lastId = 0;
+    auto *name = new QTableWidgetItem(m.name);
+    name->setData(kRowId, ++lastId);
+    t->setItem(r, 0, name);
     auto *kind = new QComboBox;
     kind->addItems({ QObject::tr("External (storage hook)"), QObject::tr("Memory-mapped") });
     kind->setCurrentIndex(m.kind == MemoryRegion::Kind::Mapped ? 1 : 0);
@@ -130,7 +137,10 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->memories->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     u->memories->verticalHeader()->hide();
     u->memories->setSelectionBehavior(QAbstractItemView::SelectRows);
-    for (const MemoryRegion &m : project->memories) addMemoryRow(u->memories, m);
+    for (const MemoryRegion &m : project->memories) {
+        addMemoryRow(u->memories, m);
+        u->memories->item(u->memories->rowCount() - 1, 0)->setData(kOldName, m.name);
+    }
     ml->addWidget(u->memories, 1);
     auto *row = new QHBoxLayout;
     auto *add = new QPushButton(tr("Add Memory"));
@@ -159,7 +169,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->docMemory = new QComboBox;
     u->docMemory->setObjectName("documentMemory");
     u->docMemory->addItem(tr("Don't export documents"), QString());
-    for (const MemoryRegion &m : project->memories) u->docMemory->addItem(m.name, m.name);
+    if (!project->documentMemory.isEmpty()) u->docMemory->addItem(project->documentMemory, project->documentMemory);
     u->docMemory->setCurrentIndex(qMax(0, u->docMemory->findData(project->documentMemory)));
     of->addRow(tr("Store screens as documents in"), u->docMemory);
     u->pack = new QCheckBox(tr("Compress the documents"));
@@ -181,11 +191,12 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
         auto *c = new QComboBox;
         c->setObjectName(name);
         c->addItem(none, QString());
-        for (const MemoryRegion &m : project->memories) c->addItem(m.name, m.name);
+        if (!current.isEmpty()) c->addItem(current, current);
         c->setCurrentIndex(qMax(0, c->findData(current)));
         return c;
     };
     u->bundleMemory = memoryCombo("bundleMemory", tr("Not set"), project->bundle.memory);
+    u->bundleMemory->setToolTip(tr("Where ui.bin goes. With one file for each section, where the table of the sections goes, and each section that is set to The bundle memory."));
     of->addRow(tr("Bundle memory"), u->bundleMemory);
     const QString sectionLabels[4] = { tr("Screens"), tr("Scripts"), tr("Fonts"), tr("Images") };
     for (int i = 0; i < 4; ++i) {
@@ -209,13 +220,14 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->mapNote->setWordWrap(true);
     of->addRow(u->mapNote);
     tabs->addTab(out, tr("Output"));
-    connect(u->memories, &QTableWidget::itemChanged, this, [this] { refreshMap(); });
+    syncMemoryLists();
+    connect(u->memories, &QTableWidget::itemChanged, this, [this] { syncMemoryLists(); });
     connect(u->docMemory, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
     connect(u->pack, &QCheckBox::toggled, this, [this] { refreshMap(); });
     connect(u->format, &QComboBox::currentIndexChanged, this, [this] { refreshMap(); });
     connect(u->swap, &QCheckBox::toggled, this, [this] { refreshMap(); });
-    connect(add, &QPushButton::clicked, this, [this] { refreshMap(); });
-    connect(rem, &QPushButton::clicked, this, [this] { refreshMap(); });
+    connect(add, &QPushButton::clicked, this, [this] { syncMemoryLists(); });
+    connect(rem, &QPushButton::clicked, this, [this] { syncMemoryLists(); });
     connect(&MemoryMap::instance(), &MemoryMap::sizesChanged, this, [this] { refreshMap(); });
     refreshMap();
     tabs->setCurrentIndex(qBound(0, page, 2));
@@ -227,6 +239,32 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *l = new QVBoxLayout(this);
     l->addWidget(tabs);
     l->addWidget(buttons);
+}
+
+void ProjectPropertiesDialog::syncMemoryLists()
+{
+    QList<QComboBox *> lists{ u->docMemory, u->bundleMemory };
+    for (QComboBox *c : u->sectionMemory) lists << c;
+    for (QComboBox *c : std::as_const(lists)) {
+        const int id = c->currentData(kRowId).toInt();
+        const QString saved = c->currentData().toString();          // until the list is first filled
+        int choice = 0;
+        {
+            const QSignalBlocker quiet(c);
+            while (c->count() > 1) c->removeItem(1);
+            for (int r = 0; r < u->memories->rowCount(); ++r) {
+                const QTableWidgetItem *item = u->memories->item(r, 0);
+                if (!item) continue;
+                const QString name = item->text().trimmed();
+                c->addItem(name, name);
+                c->setItemData(c->count() - 1, item->data(kRowId), kRowId);
+                if (id ? item->data(kRowId).toInt() == id : name == saved) choice = c->count() - 1;
+            }
+            c->setCurrentIndex(choice);
+        }
+    }
+    u->pack->setEnabled(!u->docMemory->currentData().toString().isEmpty());
+    refreshMap();
 }
 
 void ProjectPropertiesDialog::apply()
@@ -258,7 +296,13 @@ void ProjectPropertiesDialog::apply()
         QMessageBox::warning(this, windowTitle(), problems.join('\n'));
         return;
     }
+    QHash<QString, QString> renamed;
+    for (int r = 0; r < u->memories->rowCount(); ++r) {
+        const QString old = u->memories->item(r, 0)->data(kOldName).toString();
+        if (!old.isEmpty() && old != mems[r].name) renamed.insert(old, mems[r].name);
+    }
     m_project->edit(tr("Change project properties"), [&](Project &p) {
+        for (Resource &res : p.resources) res.memory = renamed.value(res.memory, res.memory);
         p.setName(u->name->text().trimmed());
         p.display.width = u->w->value();
         p.display.height = u->h->value();

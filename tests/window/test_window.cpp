@@ -2459,6 +2459,45 @@ private slots:
         QVERIFY(QFileInfo::exists(proj));
     }
 
+    // The lists of the Output tab are the memories of the Memories tab, as you edit them.
+    void theOutputListsFollowTheMemories()
+    {
+        Project p;
+        p.create(m_dir->filePath("mem.muiproj"), "mem");
+        p.documentMemory = "qspi";
+        p.bundle.memory = "qspi";
+        Resource res;
+        res.name = "logo";
+        res.memory = "qspi";
+        p.resources << res;
+        ProjectPropertiesDialog dialog(&p, 2);
+        auto *table = dialog.findChild<QTableWidget *>();
+        auto *docs = dialog.findChild<QComboBox *>("documentMemory");
+        auto *bundle = dialog.findChild<QComboBox *>("bundleMemory");
+        auto *fonts = dialog.findChild<QComboBox *>("sectionMemory2");
+        QVERIFY(table && docs && bundle && fonts);
+        const auto names = [](QComboBox *c) { QStringList l; for (int k = 1; k < c->count(); ++k) l << c->itemText(k); return l; };
+        table->item(0, 0)->setText("qspi0");                           // a new name: the choices follow it
+        QCOMPARE(names(fonts), QStringList({ "qspi0" }));
+        QCOMPARE(bundle->currentText(), QString("qspi0"));
+        QCOMPARE(docs->currentText(), QString("qspi0"));
+        for (QPushButton *b : dialog.findChildren<QPushButton *>())
+            if (b->text() == "Add Memory") b->click();
+        table->item(1, 0)->setText("qspi1");
+        QCOMPARE(names(fonts), QStringList({ "qspi0", "qspi1" }));
+        fonts->setCurrentIndex(fonts->findData("qspi1"));
+        QCOMPARE(bundle->currentText(), QString("qspi0"));
+        table->selectRow(1);
+        for (QPushButton *b : dialog.findChildren<QPushButton *>())
+            if (b->text() == "Remove") b->click();
+        QCOMPARE(names(fonts), QStringList({ "qspi0" }));
+        QCOMPARE(fonts->currentIndex(), 0);                            // gone, so back to the bundle memory
+        dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(p.bundle.memory, QString("qspi0"));
+        QCOMPARE(p.documentMemory, QString("qspi0"));
+        QCOMPARE(p.resources[0].memory, QString("qspi0"));             // the resource follows its memory
+    }
+
     // goto is a list of the screens of the project (their names), with (none), and a name that isn't a screen stays, marked.
     void goToScreenIsAListOfTheProjectsScreens()
     {

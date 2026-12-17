@@ -17,6 +17,8 @@ public:
 private:
     void apply();
     void refreshMap();
+    // Fills the memory lists of the Output tab from the rows of the Memories tab, and keeps each choice.
+    void syncMemoryLists();
     struct Ui;
     Ui *u;
     Project *m_project;

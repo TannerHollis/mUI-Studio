@@ -54,7 +54,7 @@
 #include "ui/Toolbox.h"
 
 namespace {
-const char *kFilter = "mgui documents (*.xml);;All files (*)";
+const char *kFilter = "mUI documents (*.xml);;All files (*)";
 const int kZoomLevels[] = { 1, 2, 3, 4, 6, 8 };
 
 void collectIds(const Node *n, QSet<QString> &ids)
@@ -424,7 +424,7 @@ void MainWindow::createActions()
     connect(aResetLayout, &QAction::triggered, this, &MainWindow::resetLayout);
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
-    aAbout = act(tr("&About mgui Studio"));
+    aAbout = act(tr("&About mUI Studio"));
     connect(aPalette, &QAction::triggered, this, &MainWindow::showPalette);
     connect(aDevice, &QAction::triggered, this, &MainWindow::showDeviceDialog);
     connect(aAbout, &QAction::triggered, this, &MainWindow::showAbout);
@@ -747,7 +747,7 @@ void MainWindow::updateTitle()
     m_deviceLabel->setText(reduced ? tr("%1 × %2   %3   ·   preview").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format))
                                    : tr("%1 × %2   %3").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format)));
     m_deviceLabel->setToolTip(reduced ? tr("The canvas draws in full color and then reduces the colors to this format. Where a pixel blends two colors, such as the edge of a letter, the device can differ by one step. Export the code to see the exact result.") : QString());
-    setWindowTitle(QStringLiteral("%1%2 — %3mgui Studio").arg(m_doc->title(), m_doc->isModified() ? "*" : "",
+    setWindowTitle(QStringLiteral("%1%2 — %3mUI Studio").arg(m_doc->title(), m_doc->isModified() ? "*" : "",
                                                              m_project.isOpen() ? m_project.name() + " — " : QString()));
 }
 
@@ -760,7 +760,7 @@ void MainWindow::updateStatus()
         const int count = int(m_session.selection().size());
         m_selectionLabel->setText((count > 1 ? tr("%1 selected, the first is ").arg(count) : QString()) +
                                   tr("%1   %2, %3   %4 × %5")
-                                      .arg(id.isEmpty() ? n->tag : id)
+                                      .arg(!id.isEmpty() ? id : n->tag == QLatin1String("mgui") ? QStringLiteral("mUI") : n->tag)
                                       .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()));
     } else {
         m_selectionLabel->setText(tr("Ready"));
@@ -1185,7 +1185,7 @@ void MainWindow::stepAndRepeat(int count, int dx, int dy)
 bool MainWindow::maybeSave()
 {
     if (!m_doc->isModified()) return true;
-    const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to %1?").arg(m_doc->title()),
+    const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to %1?").arg(m_doc->title()),
                                          QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (r == QMessageBox::Cancel) return false;
     return r == QMessageBox::Discard || save();
@@ -1315,7 +1315,7 @@ bool MainWindow::maybeSaveAll()
     if (!maybeSave()) return false;
     for (Document *d : m_docs) {
         if (d == m_doc || !d->isModified()) continue;
-        const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to %1?").arg(d->title()),
+        const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to %1?").arg(d->title()),
                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
         if (r == QMessageBox::Cancel) return false;
         QString err;
@@ -1399,11 +1399,11 @@ void MainWindow::rebuildRecentMenu()
     clear->setEnabled(!list.isEmpty());
 }
 
-QString MainWindow::projectFilter() { return tr("mgui Studio projects (*.mguiproj)"); }
+QString MainWindow::projectFilter() { return tr("mUI Studio projects (*.mguiproj)"); }
 
 QString MainWindow::openFilter()
 {
-    return projectFilter() + QStringLiteral(";;") + tr("mgui documents (*.xml)") + QStringLiteral(";;") + tr("All files (*)");
+    return projectFilter() + QStringLiteral(";;") + tr("mUI documents (*.xml)") + QStringLiteral(";;") + tr("All files (*)");
 }
 
 QString MainWindow::withProjectSuffix(const QString &path)
@@ -1443,7 +1443,7 @@ bool MainWindow::save()
     if (!m_project.isOpen() && m_offered != m_doc->path()) {
         m_offered = m_doc->path();
         const QFileInfo fi(m_doc->path());
-        QMessageBox box(QMessageBox::Question, tr("mgui Studio"), tr("%1 is a screen on its own. Make a project around it?").arg(fi.fileName()),
+        QMessageBox box(QMessageBox::Question, tr("mUI Studio"), tr("%1 is a screen on its own. Make a project around it?").arg(fi.fileName()),
                         QMessageBox::NoButton, this);
         box.setInformativeText(tr("A project holds the display, the memories, and the other screens. The file stays where it is."));
         QPushButton *make = box.addButton(tr("Make a project…"), QMessageBox::AcceptRole);
@@ -1856,10 +1856,10 @@ void MainWindow::showPalette()
 void MainWindow::showAbout()
 {
     QMessageBox box(this);
-    box.setWindowTitle(tr("About mgui Studio"));
+    box.setWindowTitle(tr("About mUI Studio"));
     box.setIconPixmap(AppIcon::icon().pixmap(64, 64));
     box.setText(
-                       tr("<b>mgui Studio</b><br>A visual editor for mgui user interfaces.<br><br>"
+                       tr("<b>mUI Studio</b><br>A visual editor for mUI user interfaces.<br><br>"
                           "The design surface draws with the same library that runs on your device."));
     box.exec();
 }
@@ -1882,7 +1882,7 @@ void MainWindow::updateProjectActions()
 bool MainWindow::maybeSaveProject()
 {
     if (!m_project.isOpen() || !m_project.isModified()) return true;
-    const auto r = QMessageBox::question(this, tr("mgui Studio"), tr("Save changes to the project %1?").arg(m_project.name()),
+    const auto r = QMessageBox::question(this, tr("mUI Studio"), tr("Save changes to the project %1?").arg(m_project.name()),
                                          QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (r == QMessageBox::Cancel) return false;
     return r == QMessageBox::Discard || saveProject();

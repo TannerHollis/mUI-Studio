@@ -1,4 +1,4 @@
-# mgui Studio: a visual editor for mgui user interfaces.
+# mUI Studio: a visual editor for mUI user interfaces.
 #
 #   cmake -S studio -B out/studio -G Ninja -DCMAKE_BUILD_TYPE=Release ^
 #         -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
@@ -113,6 +113,7 @@ add_custom_command(OUTPUT ${STUDIO_ICO}
     DEPENDS studio_mkicon resources/icon/mgui-studio.svg resources/icon/mgui-studio-small.svg VERBATIM)
 add_custom_target(studio_icon DEPENDS ${STUDIO_ICO})
 set(STUDIO_RC "")
+set(STUDIO_VERSION ${PROJECT_VERSION})
 if(WIN32)
     configure_file(resources/studio.rc.in ${CMAKE_CURRENT_BINARY_DIR}/studio.rc @ONLY)
     set(STUDIO_RC ${CMAKE_CURRENT_BINARY_DIR}/studio.rc)

@@ -1,8 +1,8 @@
-﻿# mgui Studio user guide
+﻿# mUI Studio user guide
 
-<img src="../resources/icon/mgui-studio.svg" width="96" alt="The mgui Studio icon">
+<img src="../resources/icon/mgui-studio.svg" width="96" alt="The mUI Studio icon">
 
-mgui Studio is an editor for mgui screens. You place elements on a canvas that
+mUI Studio is an editor for mUI screens. You place elements on a canvas that
 draws with the same library that runs on your device, write scripts, and export
 the result as C code or as documents for the runtime.
 
@@ -85,7 +85,7 @@ for the project, writes the `.mguiproj` file, and saves the screen next to it as
 `main.xml`.
 
 The **File > Open** dialog lists projects first. To work on a single screen, open
-its `.xml` file: choose "mgui documents" in the dialog, or drop the file on the
+its `.xml` file: choose "mUI documents" in the dialog, or drop the file on the
 window. When you save it, Studio offers to make a project around it. It saves the
 file as it is, and it doesn't change the file until you edit it. You can also
 pass a `.mguiproj` file (or an `.xml` file) as the argument when you start

@@ -917,7 +917,7 @@ void PropertyGrid::rebuild()
 QString PropertyGrid::headerText(const Node *n) const
 {
     const TagDef *tag = Schema::find(n->tag);
-    const QString type = tag ? tag->title : n->tag, id = n->attr("id");
+    const QString type = n->tag == QLatin1String("mgui") ? QStringLiteral("mUI") : tag ? tag->title : n->tag, id = n->attr("id");
     if (const int count = int(m_session->selection().size()); count > 1)
         return QStringLiteral("<b>%1</b>  <span>%2</span>").arg(tr("%1 selected").arg(count), tr("the first is %1").arg((id.isEmpty() ? type : id).toHtmlEscaped()));
     if (id.isEmpty()) return QStringLiteral("<b>%1</b>").arg(type.toHtmlEscaped());

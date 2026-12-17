@@ -3,7 +3,7 @@
 #   powershell -File studio\docs\screenshots.ps1
 #
 # Run studio\build.bat first. The pictures come from the real window on your desktop,
-# so close other mgui Studio windows, and keep the desktop at 100% scaling for pictures
+# so close other mUI Studio windows, and keep the desktop at 100% scaling for pictures
 # of the same size.
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $exe = Join-Path $root "out\studio\mgui-studio.exe"

@@ -43,7 +43,8 @@ Outline::Outline(Session *session, QWidget *parent) : QTreeWidget(parent), m_ses
 QString Outline::label(const Node *n) const
 {
     const QString id = n->attr("id");
-    return id.isEmpty() ? n->tag : id;
+    if (!id.isEmpty()) return id;
+    return n->tag == QLatin1String("mgui") ? QStringLiteral("mUI") : n->tag;     // the root shows the name, not its tag
 }
 
 QTreeWidgetItem *Outline::itemFor(quint64 uid) const

@@ -1,4 +1,4 @@
-/* mgs: the support layer for scripts that mgui Studio turned into C.
+/* mgs: the support layer for scripts that mUI Studio turned into C.
  *
  * Generated code calls these functions. You don't call them yourself, except
  * for mgs_tick(), which drives timers, and the optional log hook at the end.

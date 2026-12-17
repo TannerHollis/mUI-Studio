@@ -1,5 +1,5 @@
 @echo off
-rem Build mgui Studio with the newest Visual Studio and Qt, then run its tests.
+rem Build mUI Studio with the newest Visual Studio and Qt, then run its tests.
 rem Set QT_DIR to your Qt kit if it isn't C:\Qt\6.9.0\msvc2022_64.
 setlocal
 if not defined QT_DIR set "QT_DIR=C:\Qt\6.9.0\msvc2022_64"

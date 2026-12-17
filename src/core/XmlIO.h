@@ -1,4 +1,4 @@
-// Reads and writes the XML that the mgui runtime loads.
+// Reads and writes the XML that the mUI runtime loads.
 //
 // The reader accepts what the device's parser accepts: attributes in single or
 // double quotes, attributes without a value, CDATA, comments, and processing

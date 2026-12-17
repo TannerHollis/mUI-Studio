@@ -1,0 +1,89 @@
+/* Runs the C export of a project with data assets: one is a const array, and one is in the .bin of the external
+ * memory. The script reads both, and reports what it read. */
+#include <stdio.h>
+#include <string.h>
+
+#include "assets.h"
+#include "muis_scripts.h"
+#include "ui.h"
+#include "ui_assets.h"
+#include "ui_hooks.h"
+#include "ui_port.h"
+
+#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+
+static int32_t g_reports[64];
+static int g_count, g_external_reads;
+static FILE *g_bin;
+
+void board_report(int32_t value) { if (g_count < 64) g_reports[g_count++] = value; }
+void muis_print(const char *text) { (void)text; }
+void ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
+{
+    (void)ctx; (void)area; (void)pixels; (void)len;
+    mui_display_flush_done();
+}
+void ui_port_idle(void *ctx) { (void)ctx; }
+void ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)
+{
+    (void)ctx;
+    g_external_reads++;
+    memset(dst, 0, len);
+    if (g_bin && fseek(g_bin, (long)(addr - 0x90000000u), SEEK_SET) == 0 && fread(dst, 1, len, g_bin) != len)
+        memset(dst, 0, len);
+    mui_storage_read_done();
+}
+
+static uint32_t crc32_of(const uint8_t *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+/* The bytes of an asset are followed by their CRC-32, little-endian. */
+static int crc_follows(const char *name)
+{
+    uint8_t data[24];
+    const int32_t h = muis_asset_find(name);
+    if (!h || muis_asset_size(h) != 20 || !muis_asset_read(h, 0, data, sizeof data)) return 0;
+    const uint32_t stored = (uint32_t)data[20] | (uint32_t)data[21] << 8 | (uint32_t)data[22] << 16 | (uint32_t)data[23] << 24;
+    return stored == crc32_of(data, 20);
+}
+
+int main(void)
+{
+    static const int32_t each[] = { 20, 3, 60, 1, 565, 1, 500, 0, 0 };
+    mui_display_t d;
+    memset(&d, 0, sizeof d);
+    d.width = 320;
+    d.height = 240;
+    d.band_lines = 16;
+    d.flush = ui_port_flush;
+    d.idle = ui_port_idle;
+    g_bin = fopen(BIN_PATH, "rb");
+    CHECK(g_bin);
+    CHECK(ui_init(&d));
+    mui_refresh();
+
+    const mui_rect_t r = mui_obj_screen_rect(ui_main_go);
+    mui_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), true);
+    mui_input_pointer((int16_t)(r.x + r.w / 2), (int16_t)(r.y + r.h / 2), false);
+    ui_tick(20);
+
+    CHECK(g_count == 21);
+    for (int i = 0; i < 18; i++) {
+        if (g_reports[i] != each[i % 9]) printf("report %d is %d\n", i, (int)g_reports[i]);
+        CHECK(g_reports[i] == each[i % 9]);
+    }
+    CHECK(g_reports[18] == -1 && g_reports[19] == -1 && g_reports[20] == 0);
+    CHECK(g_external_reads > 0);
+    CHECK(muis_asset_find("nothing") == 0);
+    CHECK(crc_follows("inside"));
+    CHECK(crc_follows("outside"));
+    printf("OK\n");
+    return 0;
+}

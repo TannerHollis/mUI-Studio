@@ -125,7 +125,7 @@ QList<MapMemory> MemoryMap::plan(const MapInput &in)
             if (r.kind == Resource::Kind::Data) {             // nothing to bake: the file is the asset
                 e.kind = MapEntry::Data;
                 const QFileInfo file(QDir(in.baseDir).absoluteFilePath(r.source));
-                e.size = quint32(file.size());
+                e.size = quint32(file.size()) + 4;          // its CRC follows it
                 if (!file.exists()) e.error = QObject::tr("The file is missing.");
                 put(e);
                 continue;

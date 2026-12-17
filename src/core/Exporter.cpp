@@ -1,3 +1,4 @@
+#include "mui/mui_bundle.h"
 #include "core/Exporter.h"
 
 #include <QCoreApplication>
@@ -137,8 +138,12 @@ QStringList bakerArguments(const Resource &r, const QString &sourcePath, const Q
     return args;
 }
 
-ExportReport run(const Project &project, bool data)
+ExportReport run(const Project &project, bool mappedData)
 {
+    const auto skip = [&](const Resource &r) {
+        const MemoryRegion *m = project.memory(r.memory);
+        return r.kind == Resource::Kind::Data && !mappedData && m && m->kind == MemoryRegion::Kind::Mapped;
+    };
     ExportReport rep;
     rep.errors = project.validate();
     if (!project.isOpen()) rep.errors.prepend(QObject::tr("There is no project open."));
@@ -155,18 +160,24 @@ ExportReport run(const Project &project, bool data)
     // 1. Bake every resource.
     QHash<QString, QString> baked;          // resource name -> baked file
     for (const Resource &r : project.resources) {
-        if (r.kind == Resource::Kind::Data && !data) continue;
+        if (skip(r)) continue;
         const QString bin = QDir(objDir).filePath(r.name + QStringLiteral(".bin"));
         const QString c = QDir(objDir).filePath(r.name + QStringLiteral(".c"));
-        if (r.kind == Resource::Kind::Data) {                 // as it is
-            QFile::remove(bin);
-            if (!QFile::copy(project.resolve(r.source), bin)) {
+        if (r.kind == Resource::Kind::Data) {                 // as it is, then its CRC
+            QFile in(project.resolve(r.source)), out(bin);
+            if (!in.open(QIODevice::ReadOnly)) {
                 rep.errors << QObject::tr("Could not read %1.").arg(r.source);
                 continue;
             }
-            QFile::setPermissions(bin, QFile::permissions(bin) | QFileDevice::WriteOwner);
+            QByteArray bytes = in.readAll();
+            const quint32 crc = mui_bundle_data_crc(bytes.constData(), uint32_t(bytes.size()));
+            for (int i = 0; i < 4; ++i) bytes.append(char(crc >> (8 * i)));
+            if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+                rep.errors << QObject::tr("Could not write %1.").arg(bin);
+                continue;
+            }
             baked.insert(r.name, bin);
-            rep.log << QObject::tr("Copied %1 (data, %2 bytes)").arg(r.name).arg(QFileInfo(bin).size());
+            rep.log << QObject::tr("Copied %1 (data, %2 bytes)").arg(r.name).arg(bytes.size());
             continue;
         }
         const Run run = runBaker(baker, bakerArguments(r, project.resolve(r.source), project.display.bakerFormat(), c, bin));
@@ -194,8 +205,8 @@ ExportReport run(const Project &project, bool data)
         int count = 0;
         if (mf.open(QIODevice::WriteOnly | QIODevice::Text)) {
             QTextStream ts(&mf);
-            for (const Resource &r : project.resources)
-                if (r.memory == m.name && (data || r.kind != Resource::Kind::Data)) { ts << r.name << " \"" << baked.value(r.name) << "\"\n"; ++count; }
+            for (const Resource &r : project.resources)      // the baker packs fonts and images only
+                if (r.memory == m.name && r.kind != Resource::Kind::Data) { ts << r.name << " \"" << baked.value(r.name) << "\"\n"; ++count; }
         }
         mf.close();
 
@@ -220,6 +231,24 @@ ExportReport run(const Project &project, bool data)
             end = qMax(end, a.address - m.base + a.size);
             rep.assets.append(a);
         }
+        // Data goes after them, as it is.
+        QFile packedBin(use.binPath);
+        for (const Resource &r : project.resources) {
+            if (r.memory != m.name || r.kind != Resource::Kind::Data || skip(r)) continue;
+            QFile in(baked.value(r.name));
+            if (!in.open(QIODevice::ReadOnly) || (!packedBin.isOpen() && !packedBin.open(QIODevice::ReadWrite))) {
+                rep.errors << QObject::tr("Could not add %1 to %2.").arg(r.name, use.binPath);
+                continue;
+            }
+            const QByteArray bytes = in.readAll();
+            end = alignUp(end, m.align);
+            packedBin.seek(end);
+            packedBin.write(bytes);
+            rep.assets.append({ r.name, m.name, m.base + end, quint32(bytes.size()) });
+            end += quint32(bytes.size());
+            ++count;
+        }
+        packedBin.close();
         if (m.name == project.documentMemory) end = appendDocuments(project, m, use.binPath, end, rep);
         use.used = end;
         rep.memories.append(use);

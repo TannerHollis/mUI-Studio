@@ -340,6 +340,36 @@ endfunction()
 studio_muis_export_test("" argb8888)
 studio_muis_export_test(_rgb565 rgb565)
 
+# ------------------------------------- data assets, exported as C
+
+# Exports tests/data, whose script reads an asset that is a const array and one that is in the .bin, and runs it.
+set(DATA_EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/data_export)
+file(MAKE_DIRECTORY ${DATA_EXPORT_DIR})
+foreach(f fixture.muiproj main.xml board.muis table.bin)
+    configure_file(tests/data/${f} ${DATA_EXPORT_DIR}/${f} COPYONLY)
+endforeach()
+set(c ${DATA_EXPORT_DIR}/build/c)
+set(DATA_EXPORT_FILES ${c}/ui.c ${c}/ui_assets.c ${c}/muis_scripts.c)
+add_custom_command(OUTPUT ${DATA_EXPORT_FILES}
+    BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/muis_scripts.h ${c}/ui_assets.h ${c}/assets.h
+    COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${DATA_EXPORT_DIR}/fixture.muiproj
+    DEPENDS studio_export_c studio_bake tests/data/fixture.muiproj tests/data/main.xml tests/data/board.muis tests/data/table.bin
+    VERBATIM)
+add_custom_target(data_export_c DEPENDS ${DATA_EXPORT_FILES})
+add_library(data_export_mui STATIC ${MUI_CORE})
+target_include_directories(data_export_mui PUBLIC ${ROOT}/include ${c})
+target_compile_definitions(data_export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
+add_dependencies(data_export_mui data_export_c)
+add_executable(data_export_test tests/data/harness.c ${DATA_EXPORT_FILES})
+target_compile_definitions(data_export_test PRIVATE "BIN_PATH=\"${DATA_EXPORT_DIR}/build/qspi.bin\"")
+target_link_libraries(data_export_test PRIVATE data_export_mui)
+if(MSVC)
+    target_compile_definitions(data_export_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(data_export_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(data_export_mui PRIVATE /W3)
+endif()
+add_test(NAME export_data_assets COMMAND data_export_test)
+
 # ------------------------------------- the typed scripts, run from a bundle
 
 # The bundle of the same fixture, linked into a firmware as Studio writes it: the C arrays and board_api.c. The

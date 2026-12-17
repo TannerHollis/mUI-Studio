@@ -478,10 +478,20 @@ name of the resource, with `asset("name")` and the `asset_` functions, and the
 editor completes the name and reports one that doesn't exist. **Test Board
 Events** reads the file from your project.
 
-In a bundle, data has its own section, which you can put in a memory of its
-own. Each data asset is followed by its CRC-32. The C export writes each one as
-a `const` array in `ui_assets.c`; define `UI_DATA_<NAME>_SECTION` to place it.
-The memory of the resource applies to **Build Resources** only.
+Each data asset is followed by its CRC-32. In a bundle, data has its own
+section, which you can put in a memory of its own.
+
+In the C export, the memory of the resource decides where the asset goes:
+
+- **Mapped** memory, which the CPU reads directly: a `const` array in
+  `ui_assets.c`. To place it, define `UI_DATA_<NAME>_SECTION`.
+- **External** memory: the bytes are in the memory's `.bin` file, which you
+  program into it, and `ui_assets.h` has `UI_DATA_<NAME>_ADDR` and
+  `UI_DATA_<NAME>_SIZE`. Scripts read it through `ui_port_read()`, as fonts and
+  images are read.
+
+**Build Resources** puts every data asset in the `.bin` file of its memory. In
+`assets.h`, its size includes the 4 bytes of the CRC.
 
 Compiled scripts are assets too. A bundle holds what every screen shares in one
 entry and the code of each screen in its own, and the C export marks them with

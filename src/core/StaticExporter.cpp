@@ -1247,13 +1247,32 @@ private:
         return {};
     }
 
-    // The data assets as const arrays, each followed by its CRC, and the table that the scripts find them in.
+    // The data assets, each followed by its CRC, and the table that the scripts find them in. One in memory that the CPU
+    // can address is a const array, and one in external memory is where the .bin has it.
     bool writeData(QString &h, QString &c)
     {
         QString table;
         int count = 0;
         for (const Resource &r : m_p.resources) {
             if (r.kind != Resource::Kind::Data) continue;
+            const MemoryRegion *m = m_p.memory(r.memory);
+            if (m && m->kind == MemoryRegion::Kind::External) {
+                const PlacedAsset *placed = nullptr;
+                for (const PlacedAsset &a : m_assets)
+                    if (a.name.compare(r.name, Qt::CaseInsensitive) == 0) placed = &a;
+                if (!placed) {
+                    m_r.errors << QObject::tr("The resource “%1” has no place in memory. Give it a memory in its properties.").arg(r.name);
+                    return false;
+                }
+                const QString upper = QStringLiteral("UI_DATA_%1").arg(ident(r.name).toUpper());
+                const QString address = QString::asprintf("0x%08Xu", placed->address);
+                const quint32 size = placed->size - 4;
+                h += QStringLiteral("\n/* In %1. The CRC-32 of the bytes follows them. */\n#define %2_ADDR %3\n#define %2_SIZE %4u\n")
+                         .arg(r.memory, upper, address).arg(size);
+                table += QStringLiteral("    { \"%1\", MUI_ASSET_EXT(%2), %3u },\n").arg(r.name, address).arg(size);
+                ++count;
+                continue;
+            }
             QFile f(m_p.resolve(r.source));
             if (!f.open(QIODevice::ReadOnly)) {
                 m_r.errors << QObject::tr("Could not read %1.").arg(r.source);
@@ -1273,22 +1292,21 @@ private:
                 c += QStringLiteral(" 0x%1,").arg(quint8(data[i]), 2, 16, QLatin1Char('0'));
             }
             c += QStringLiteral("\n};\n");
-            table += QStringLiteral("    { \"%1\", %2, %3u },\n").arg(r.name, sym).arg(size);
+            table += QStringLiteral("    { \"%1\", MUI_ASSET_MEM(%2), %3u },\n").arg(r.name, sym).arg(size);
             ++count;
         }
         if (!m_muisHeader.contains(QLatin1String("muis_asset_find"))) return true;
-        if (!count) table = QStringLiteral("    { \"\", 0, 0u },\n");
+        if (!count) table = QStringLiteral("    { \"\", MUI_ASSET_MEM(0), 0u },\n");
         c.replace(QStringLiteral("#include \"ui_assets.h\"\n"), QStringLiteral("#include \"ui_assets.h\"\n#include \"muis_scripts.h\"\n\n#include <string.h>\n"));
         c += QStringLiteral("\n/* What the scripts read with asset(). A handle is the place in the table, from 1. */\n"
-                            "static const struct { const char *name; const uint8_t *data; uint32_t size; } k_data[] = {\n%1};\n"
+                            "static const struct { const char *name; mui_asset_t asset; uint32_t size; } k_data[] = {\n%1};\n"
                             "#define UI_DATA_COUNT %2\n\n"
                             "int32_t muis_asset_find(const char *name)\n{\n    for (int32_t i = 0; i < UI_DATA_COUNT; i++)\n"
                             "        if (!strcmp(k_data[i].name, name)) return i + 1;\n    return 0;\n}\n\n"
                             "int32_t muis_asset_size(int32_t handle)\n{\n    return handle > 0 && handle <= UI_DATA_COUNT ? (int32_t)k_data[handle - 1].size : -1;\n}\n\n"
                             "bool muis_asset_read(int32_t handle, uint32_t offset, void *data, uint32_t len)\n{\n"
                             "    if (handle <= 0 || handle > UI_DATA_COUNT) return false;\n"
-                            "    mui_asset_t asset = MUI_ASSET_MEM(k_data[handle - 1].data);\n"
-                            "    mui_asset_read(&asset, offset, data, len);\n    return true;\n}\n")
+                            "    mui_asset_read(&k_data[handle - 1].asset, offset, data, len);\n    return true;\n}\n")
                  .arg(table).arg(count);
         return true;
     }

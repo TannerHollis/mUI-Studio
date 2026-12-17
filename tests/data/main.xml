@@ -1,0 +1,27 @@
+<mui>
+  <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
+  <script type="muis"><![CDATA[
+struct Item { char kind; bool on; int value; };
+void read(int h) {
+    int v[3];
+    struct Item item;
+    report(asset_size(h));
+    report(asset_read(h, 0, v));
+    report(v[0] + v[1] + v[2]);
+    report(asset_read(h, 12, item));
+    report(item.kind + item.value);
+    report(asset_read(h, 16, v));       // one whole value is left
+    report(v[0]);
+    report(asset_read(h, 20, v));       // past the end
+    report(asset_u8(h, 100) + asset_u8(h, -1));
+}
+void pressed() {
+    read(asset("inside"));
+    read(asset("outside"));
+    int v[3];
+    report(asset_size(0));
+    report(asset_size(99));
+    report(asset_read(0, 0, v));
+}
+]]></script>
+</mui>

@@ -1,6 +1,7 @@
 // The screen bundle that Build Bundle writes: its settings, its files, and what stops it.
 #include <QtTest>
 
+#include "core/Exporter.h"
 #include "core/StaticExporter.h"
 #include "core/BundleBuilder.h"
 #include "core/Project.h"
@@ -237,8 +238,15 @@ private slots:
         const StaticExportReport c = StaticExporter::run(p, StaticExportOptions());
         QVERIFY2(c.ok, qPrintable(c.errors.join('\n')));
         const QString assets = QString::fromUtf8(read("build/c/ui_assets.c"));
-        QVERIFY2(assets.contains("ui_data_table[9]") && assets.contains("muis_asset_read") && assets.contains("{ \"table\", ui_data_table, 5u }"), qPrintable(assets));
+        QVERIFY2(assets.contains("ui_data_table[9]") && assets.contains("muis_asset_read") && assets.contains("{ \"table\", MUI_ASSET_MEM(ui_data_table), 5u }"), qPrintable(assets));
         QVERIFY(read("build/c/ui_assets.h").contains("UI_DATA_TABLE_SIZE 5u"));
+
+        // Build Resources puts it in the .bin of its memory, followed by its CRC.
+        const ExportReport built = Exporter::run(p);
+        QVERIFY2(built.ok, qPrintable(built.errors.join('\n')));
+        QCOMPARE(built.assets.size(), 1);
+        QCOMPARE(built.assets[0].size, 9u);
+        QVERIFY(read("build/flash.bin").mid(int(built.assets[0].address - 0x08000000u)).startsWith(bytes));
 
         p.screenText["menu"] = QString(code).replace("asset(\"table\")", "asset(\"tabel\")");
         const BundleReport wrong = BundleBuilder::run(p);

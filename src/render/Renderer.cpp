@@ -177,6 +177,13 @@ RenderResult Renderer::render(const Document &doc)
             if (r.kind == Resource::Kind::Font) {
                 if (const void *f = asset('f', r.name.toUtf8().constData())) { defaultFont = static_cast<const mg_font_t *>(f); break; }
             }
+    // The style of the project's screens. A preset keeps the font, which the next line sets anyway.
+    const QString style = m_project ? m_project->display.styleFunction() : QString();
+    if (style == QLatin1String("mg_style_light")) mg_style_light();
+    else if (style == QLatin1String("mg_style_mono")) mg_style_mono();
+    else if (style == QLatin1String("mg_style_mui_light")) mg_style_mui_light();
+    else if (style == QLatin1String("mg_style_mui_dark")) mg_style_mui_dark();
+    else mg_style_dark();
     mg_style()->font = defaultFont;
 
     QString xml;

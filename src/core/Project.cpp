@@ -173,13 +173,25 @@ void Project::close()
     emit changed();
 }
 
+const QStringList &DisplayConfig::styles()
+{
+    static const QStringList names{ "dark", "light", "mono", "mui-light", "mui-dark" };
+    return names;
+}
+
+QString DisplayConfig::styleFunction() const
+{
+    return QStringLiteral("mg_style_") + QString(styles().contains(style) ? style : styles().first()).replace('-', '_');
+}
+
 QString Project::toXml(const Project &p)
 {
     QString o;
     o += QStringLiteral("<mguiproj name=\"%1\" output=\"%2\">\n").arg(esc(p.m_name), esc(p.outputDir));
     o += QStringLiteral("  <display width=\"%1\" height=\"%2\" format=\"%3\"%4/>\n")
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
-                  p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString());
+                  (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
+                  (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
     for (const MemoryRegion &m : p.memories)
         o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
@@ -277,6 +289,7 @@ bool Project::load(const QString &path, QString *error)
             display.height = n->attr("height", "240").toInt();
             display.format = n->attr("format", "rgb565");
             display.swapBytes = n->attr("swap-bytes") == "true";
+            display.style = n->attr("style", "dark");
         } else if (n->tag == "memory") {
             MemoryRegion m;
             m.name = n->attr("name");

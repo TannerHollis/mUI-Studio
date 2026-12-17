@@ -494,6 +494,14 @@ The **Output** tab and the **Build Output** panel show a map of each memory: wha
 goes where, and how much is free. The map updates as you change a font, an
 image, or a setting, so you see an overflow before you build.
 
+## Choose the style of your screens
+
+Choose **Project > Project Properties**, open the **Display** tab, and set
+**Screen style** to **Dark**, **Light**, **Black and white**, **mUI Light**, or
+**mUI Dark**. The canvas draws with it, and the C export sets it in `ui_init()`.
+A program that loads documents or a bundle sets the style itself, with the matching
+`mg_style_...()` function.
+
 ## The title bar
 
 On Windows, Studio draws its own title bar, with the menus in it, in the colors of

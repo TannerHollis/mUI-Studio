@@ -54,6 +54,7 @@ struct ProjectPropertiesDialog::Ui {
     QLineEdit *name, *output;
     QSpinBox *w, *h;
     QComboBox *format;
+    QComboBox *style;
     QCheckBox *swap, *pack;
     QComboBox *docMemory;
     QComboBox *bundleSplit, *bundleMemory, *sectionMemory[4];
@@ -108,6 +109,12 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     df->addRow(tr("Height"), u->h);
     df->addRow(tr("Color depth"), u->format);
     df->addRow(QString(), u->swap);
+    u->style = new QComboBox;
+    u->style->setObjectName("screenStyle");
+    const QStringList labels{ tr("Dark"), tr("Light"), tr("Black and white"), tr("mUI Light"), tr("mUI Dark") };   // as in DisplayConfig::styles()
+    for (int i = 0; i < labels.size(); ++i) u->style->addItem(labels[i], DisplayConfig::styles().at(i));
+    u->style->setCurrentIndex(qMax(0, u->style->findData(project->display.style)));
+    df->addRow(tr("Screen style"), u->style);
     tabs->addTab(display, tr("Display"));
 
     // Memories
@@ -257,6 +264,7 @@ void ProjectPropertiesDialog::apply()
         p.display.height = u->h->value();
         p.display.format = u->format->currentData().toString();
         p.display.swapBytes = u->swap->isChecked() && p.display.format == "rgb565";
+        p.display.style = u->style->currentData().toString();
         p.memories = mems;
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
         p.documentMemory = u->docMemory->currentData().toString();

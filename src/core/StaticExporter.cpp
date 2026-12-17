@@ -1230,7 +1230,7 @@ private:
         const QString font = defaultFont();
         if (hasExternal())
             c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mg_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
-        c += QStringLiteral("bool ui_init(const mg_display_t *display)\n{\n    if (!mg_init(display)) return false;\n    mg_style_dark();                 /* The look that Studio shows. Use mg_style_light() or mg_style_mono() to change it. */\n");
+        c += QStringLiteral("bool ui_init(const mg_display_t *display)\n{\n    if (!mg_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction());
         if (hasExternal()) c += QStringLiteral("    if (!mg_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
         if (!font.isEmpty()) c += QStringLiteral("    mg_style()->font = &%1;\n").arg(font);
         if (m_mgs) c += QStringLiteral("    if (!mgs_init()) return false;\n");

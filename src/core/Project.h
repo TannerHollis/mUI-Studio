@@ -56,6 +56,12 @@ struct DisplayConfig {
     QString format = QStringLiteral("rgb565");
     bool swapBytes = false;                 // RGB565 with the bytes swapped, as many SPI controllers need
 
+    // The library's style preset of the screens: "dark", "light", "mono", "mui-light" or "mui-dark".
+    QString style = QStringLiteral("dark");
+    static const QStringList &styles();
+    // The function that sets the preset, such as mg_style_mui_light. An unknown name gives the dark one.
+    QString styleFunction() const;
+
     // The name that the baker uses for the format.
     QString bakerFormat() const { return format == QLatin1String("rgb565") && swapBytes ? QStringLiteral("rgb565swap") : format; }
 };

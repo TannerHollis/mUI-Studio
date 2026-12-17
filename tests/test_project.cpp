@@ -186,6 +186,43 @@ private slots:
         QVERIFY(errors("<mgui><script type=\"mgs\">void f() { gone(); }</script></mgui>").contains("a, script"));
     }
 
+    void theScreenStyleIsSavedDrawnAndExported()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("s.mguiproj"), "s");
+        p.screens = QStringList{ "a.xml" };
+        p.resources.clear();
+        QFile f(dir.filePath("a.xml"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mgui/>");
+        f.close();
+        p.edit("style", [](Project &q) { q.display.style = "mui-light"; });
+        QString error;
+        QVERIFY2(p.save(&error), qPrintable(error));
+        Project again;
+        QVERIFY2(again.load(p.path(), &error), qPrintable(error));
+        QCOMPARE(again.display.style, QString("mui-light"));
+
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport r = StaticExporter::run(again, options);
+        QVERIFY2(r.ok, qPrintable(r.errors.join('\n')));
+        QFile ui(r.outputDir + "/ui.c");
+        QVERIFY(ui.open(QIODevice::ReadOnly));
+        QVERIFY(ui.readAll().contains("mg_style_mui_light();"));
+
+        // The canvas draws the cream background, and the dark one again when the style goes back.
+        Document doc;
+        Renderer::instance().setProject(&again);
+        const QRgb cream = Renderer::instance().render(doc).image.pixel(2, 2);
+        QVERIFY2(qRed(cream) > 240 && qGreen(cream) > 230 && qBlue(cream) > 200 && qBlue(cream) < 240, qPrintable(QColor(cream).name()));
+        again.display.style = "dark";
+        const QRgb dark = Renderer::instance().render(doc).image.pixel(2, 2);
+        Renderer::instance().setProject(nullptr);
+        QVERIFY2(qRed(dark) < 80, qPrintable(QColor(dark).name()));
+    }
+
     void fileRoundTrip()
     {
         QTemporaryDir dir;

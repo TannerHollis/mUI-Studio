@@ -789,6 +789,7 @@ private:
         ScriptProgram program;
         program.setAssets(m_p.dataNames());
         program.setNoFloat(m_p.noFloat);
+        program.setWithout(Targets::scriptWithout(m_p.target, m_p.noFloat));
         QByteArray global, board;
         if (!readScript(m_p.globalScript, &global) || !readScript(m_p.boardFile, &board)) return false;
         program.setGlobal(global);

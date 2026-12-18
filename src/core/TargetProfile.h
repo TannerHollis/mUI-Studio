@@ -10,6 +10,7 @@
 #include <QMap>
 #include <QSet>
 #include <QString>
+#include <QtGlobal>
 #include <QStringList>
 
 class Project;
@@ -87,6 +88,10 @@ struct Violation {
 QList<Violation> violations(const Project &project);
 // The same for a profile that is not saved yet, such as the one in the Target page.
 QList<Violation> violations(const Project &project, const TargetProfile &profile, bool noFloat);
+
+// The `MUI_RT_SCRIPT_*` bits of the script features that the profile turns off, for the script compiler's `without`. The
+// compiler then fails the first use of one, at its line. `noFloat` is MUI_SC_FLOAT off.
+quint16 scriptWithout(const TargetProfile &profile, bool noFloat);
 
 // The switch that an attribute of an element needs, such as "MUI_CFG_SHADOW" for `shadow`, or "" for one that every build has.
 QString switchOfAttribute(const QString &attribute);

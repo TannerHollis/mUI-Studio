@@ -45,14 +45,15 @@ using TemplateText = QList<QPair<QByteArray, QByteArray>>;
 // Checks the typed script language (docs/SCRIPT_LANGUAGE_DESIGN.md) with its own compiler. The blocks are one
 // program, and the ones with one screen number share a scope. `board` holds the `board` declarations and can be empty.
 // compiler knows the elements of the screens in `screenXml`, by screen number, so that a script can use an `id` as a name.
+// `without` has the `MUI_RT_SCRIPT_*` bits of the features that the firmware leaves out: the first use is an error.
 // With `assets`, the names of the data assets, `asset()` with another name is a mistake.
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {}, const QHash<int, QByteArray> &screenXml = {},
                           const QList<QByteArray> *assets = nullptr,
-                          const TemplateText &templates = {}, bool noFloat = false);
+                          const TemplateText &templates = {}, bool noFloat = false, quint16 without = 0);
 
 // What the same program declares, for completion. It lists what it can of a source with mistakes.
 QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board = {},
                                            const QHash<int, QByteArray> &screenXml = {},
-                                           const TemplateText &templates = {}, bool noFloat = false);
+                                           const TemplateText &templates = {}, bool noFloat = false, quint16 without = 0);
 
 }  // namespace ScriptCheck

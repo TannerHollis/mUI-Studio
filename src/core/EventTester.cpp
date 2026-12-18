@@ -1,5 +1,7 @@
 #include "core/EventTester.h"
 
+#include "core/TargetProfile.h"
+
 #include <QFile>
 #include <QFileInfo>
 #include <QObject>
@@ -130,6 +132,7 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
     program.setBoard(board);
     program.setAssets(project.dataNames());
     program.setNoFloat(project.noFloat);
+    program.setWithout(Targets::scriptWithout(project.target, project.noFloat));
     m_assets.clear();
     for (const Resource &r : project.resources) {
         if (r.kind != Resource::Kind::Data) continue;

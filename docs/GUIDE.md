@@ -710,8 +710,10 @@ The build log says what the target is and how much it saves. In the C export,
 The target saves in the project file as `<target>`. Studio does not write the
 firmware's list of tags. It only keeps you inside what you chose.
 
-The script rules for the target, such as strings or arrays, are checked in a later
-version. The float setting works now, and it is the same box as on the **Display**
+Scripts follow the target too. If you clear a script feature, such as strings,
+arrays, templates, timers, `animate()`, or `bind`, the first use in a script is an
+error at its line, in the editor, in **Test Board Events**, and in the builds, with
+the name of the switch. The float setting is the same box as on the **Display**
 tab.
 
 ## See what the firmware needs

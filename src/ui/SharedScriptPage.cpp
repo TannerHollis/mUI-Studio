@@ -1,3 +1,4 @@
+#include "core/TargetProfile.h"
 #include "ui/SharedScriptPage.h"
 
 #include <QFile>
@@ -100,13 +101,13 @@ void SharedScriptPage::checkNow()
     ScriptIntel::Scope scope;
     ScriptCheck::TemplateText templates;
     for (const QString &key : m_project->templates) templates.append({ Project::templateName(key).toUtf8(), m_project->screenXml(key).toUtf8() });
-    scope.names = ScriptCheck::typedNames({ { global } }, board, {}, templates, m_project->noFloat);
+    scope.names = ScriptCheck::typedNames({ { global } }, board, {}, templates, m_project->noFloat, Targets::scriptWithout(m_project->target, m_project->noFloat));
     const QList<QByteArray> assets = m_project->dataNames();
     for (const QByteArray &a : assets) scope.assets << QString::fromUtf8(a);
     scope.templates = ScriptCheck::templateParts(*m_project);
     m_edit->setScope(scope);
     QList<ScriptCheck::Problem> mine;
-    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped({ { global } }, board, {}, &assets, templates, m_project->noFloat))
+    for (const ScriptCheck::Problem &p : ScriptCheck::checkTyped({ { global } }, board, {}, &assets, templates, m_project->noFloat, Targets::scriptWithout(m_project->target, m_project->noFloat)))
         if ((p.block == ScriptCheck::kBoard) == (m_kind == Kind::Board)) mine.append(p);
     m_edit->setProblems(mine);
     m_summary->setText(mine.isEmpty() ? tr("No problems.") : tr("Line %1: %2").arg(mine.first().line).arg(mine.first().message));

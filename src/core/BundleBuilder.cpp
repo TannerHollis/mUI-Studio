@@ -146,6 +146,7 @@ BundleReport run(const Project &project)
     ScriptProgram program;
     program.setAssets(project.dataNames());
     program.setNoFloat(project.noFloat);
+    program.setWithout(Targets::scriptWithout(project.target, project.noFloat));
     auto readText = [&](const QString &relative, QByteArray *out) {
         if (relative.isEmpty()) return;
         QFile f(project.resolve(relative));

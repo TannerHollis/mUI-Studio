@@ -273,6 +273,17 @@ QList<Violation> violations(const Project &project, const TargetProfile &profile
     return out;
 }
 
+quint16 scriptWithout(const TargetProfile &profile, bool noFloat)
+{
+    const QSet<QString> off = effectiveOff(profile, noFloat);
+    quint16 mask = 0;
+    unsigned count = 0;
+    const mui_rt_target_switch_t *s = mui_rt_target_switches(&count);
+    for (unsigned i = 0; i < count; ++i)
+        if (s[i].script && off.contains(QString::fromLatin1(s[i].macro))) mask |= s[i].script;
+    return mask;
+}
+
 QString switchOfAttribute(const QString &a)
 {
     static const QHash<QString, QString> map = {

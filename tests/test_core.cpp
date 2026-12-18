@@ -18,6 +18,7 @@
 #include "core/Exporter.h"
 #include "core/ScriptCheck.h"
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -811,6 +812,26 @@ private slots:
         QVERIFY(!refused.isEmpty());
         QVERIFY2(refused.first().message.contains("float"), qPrintable(refused.first().message));
         QCOMPARE(refused.first().line, 1);
+    }
+
+    // The script features that a target turns off are errors at their line, with the switch's name.
+    void theTypedCheckRefusesTheScriptFeaturesThatTheTargetLeavesOut()
+    {
+        TargetProfile profile;
+        QCOMPARE(Targets::scriptWithout(profile, false), quint16(0));
+        profile = Targets::withSwitch(profile, "MUI_SC_STRINGS", false);
+        profile = Targets::withSwitch(profile, "MUI_RT_TIMERS", false);
+        const quint16 without = Targets::scriptWithout(profile, false);
+        QVERIFY(without != 0);
+        const QList<ScriptCheck::TypedBlock> blocks{ { "void tick() { }\nvoid f() {\n    after(100, tick);\n}\n" } };
+        QVERIFY(ScriptCheck::checkTyped(blocks).isEmpty());                                  // the board has them
+        const QList<ScriptCheck::Problem> refused = ScriptCheck::checkTyped(blocks, {}, {}, nullptr, {}, false, without);
+        QVERIFY(!refused.isEmpty());
+        QVERIFY2(refused.first().message.contains("MUI_RT_TIMERS"), qPrintable(refused.first().message));
+        QCOMPARE(refused.first().line, 3);
+        // What requires a switch goes off with it: MUI_SC_ATTACH needs the handlers.
+        QVERIFY(Targets::scriptWithout(Targets::withSwitch(TargetProfile(), "MUI_RT_HANDLERS", false), false) != 0);
+        QCOMPARE(Targets::scriptWithout(Targets::withTag(TargetProfile(), "chart", false), false), quint16(0));
     }
 
     void completionOffersTheMethodsOfAnElement()

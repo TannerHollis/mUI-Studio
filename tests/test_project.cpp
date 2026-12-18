@@ -341,6 +341,16 @@ private slots:
         QVERIFY(config.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(config.readAll());
         QVERIFY(text.contains("The target of the project") && text.contains("#define MUI_CFG_KINETIC 0"));
+        // A script feature that the target turned off fails the build at its line.
+        p.screenText.insert("a", "<mui><label id=\"t\"/><script type=\"muis\">void tick() { }\nvoid on_open() {\n    after(100, tick);\n}</script></mui>");
+        p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", false);
+        r = StaticExporter::run(p, options);
+        QVERIFY2(!r.ok && r.errors.join(' ').contains("MUI_RT_TIMERS"), qPrintable(r.errors.join(' ')));
+        b = BundleBuilder::run(p);
+        QVERIFY2(!b.ok && b.errors.join(' ').contains("MUI_RT_TIMERS"), qPrintable(b.errors.join(' ')));
+        p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", true);
+        QVERIFY2(StaticExporter::run(p, options).ok, "with the timers on it builds");
+        p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
         // Limits: too many screens, or too many elements on one.
         p.target.limits.insert("screens", 1);
         p.screens << "b";

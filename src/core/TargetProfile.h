@@ -79,6 +79,16 @@ struct Imported {
 };
 Imported fromFirmware(const QString &text);
 
+// One limit of the runtime that a profile can record, from the runtime's table (mui_rt_target_limits()). The key is its
+// macro, or its name when it has none. A limit that Studio can check in a screen is enforced when the profile sets it.
+struct LimitRow {
+    QString key, group, name, over;
+    int defaultValue = 0;       // 0 for a value that only the firmware gives
+    int check = 0;              // MUI_RT_CHECK_RUN, _SCREEN, _SCRIPT, or _PROJECT
+    bool enforced = false;      // Studio checks it in the build
+};
+QList<LimitRow> limitRows();
+
 // A place where a project uses what the profile turned off.
 struct Violation {
     QString screen;         // the screen or template key, or "" for the project

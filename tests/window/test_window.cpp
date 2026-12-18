@@ -1264,7 +1264,7 @@ private slots:
         p.resources = { res };
         ProjectPropertiesDialog dialog(&p, 2);
         auto *tree = dialog.findChild<QTreeWidget *>("memoryMap");
-        auto *table = dialog.findChild<QTableWidget *>();
+        auto *table = dialog.findChild<QTableWidget *>("memoryTable");
         QVERIFY(tree && table);
         // The map lists what the memory holds, with sizes, without a build.
         QCOMPARE(tree->topLevelItemCount(), 1);
@@ -2768,7 +2768,7 @@ private slots:
         res.memory = "qspi";
         p.resources << res;
         ProjectPropertiesDialog dialog(&p, 2);
-        auto *table = dialog.findChild<QTableWidget *>();
+        auto *table = dialog.findChild<QTableWidget *>("memoryTable");
         auto *bundle = dialog.findChild<QComboBox *>("bundleMemory");
         auto *fonts = dialog.findChild<QComboBox *>("sectionMemory2");
         QVERIFY(table && bundle && fonts);
@@ -2847,6 +2847,10 @@ private slots:
         // The float row and the Display tab's box are one setting.
         QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
+        // The runtime's limits are in a table with the default, and a value that you set is saved with the profile.
+        auto *timers = dialog.findChild<QSpinBox *>("limit:MUI_RT_TIMER_MAX");
+        QVERIFY(timers && dialog.findChild<QTableWidget *>("limitTable")->rowCount() >= 20);
+        timers->setValue(4);
         // Limits are numbers, and Ok writes the profile into the project, as one undo step.
         dialog.findChild<QSpinBox *>("limitScreens")->setValue(3);
         const int steps = p.undo()->index();
@@ -2854,6 +2858,7 @@ private slots:
         QCOMPARE(p.undo()->index() - steps, 1);
         QCOMPARE(p.target.preset, QString("standard"));
         QCOMPARE(p.target.limits.value("screens"), 3);
+        QCOMPARE(p.target.limits.value("MUI_RT_TIMER_MAX"), 4);
         QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
         p.undo()->undo();
         QVERIFY(p.target.isFull() && !p.noFloat);

@@ -119,6 +119,21 @@ Imported fromFirmware(const QString &text)
     return out;
 }
 
+QList<LimitRow> limitRows()
+{
+    // The limits that Studio reads in a screen, by key.
+    static const QSet<QString> enforced = { "MUI_CFG_TABS_MAX", "MUI_CFG_GRID_MAX", "MUI_RT_DEPTH_MAX", "MUI_SC_ID", "MUI_CFG_CHART_SERIES_MAX" };
+    QList<LimitRow> out;
+    unsigned count = 0;
+    const mui_rt_target_limit_t *l = mui_rt_target_limits(&count);
+    for (unsigned i = 0; i < count; ++i) {
+        if (QLatin1String(l[i].group) == QLatin1String("compiler")) continue;      // the compiler's own, fixed
+        const QString key = *l[i].macro ? QString::fromLatin1(l[i].macro) : QString::fromLatin1(l[i].name);
+        out.append({ key, QString::fromLatin1(l[i].group), QString::fromLatin1(l[i].name), QString::fromLatin1(l[i].over), int(l[i].value), l[i].check, enforced.contains(key) });
+    }
+    return out;
+}
+
 QList<Item> items()
 {
     QList<Item> out;
@@ -252,15 +267,40 @@ QList<Violation> violations(const Project &project, const TargetProfile &profile
     QStringList keys = project.screens;
     keys << project.templates;
     for (const QString &key : std::as_const(keys)) {
-        if (const int lim = profile.limits.value(QStringLiteral("elements")); lim > 0) {
+        // What Studio reads in a screen: the number of elements, and the limits of the runtime that a screen can break.
+        const int maxElements = profile.limits.value(QStringLiteral("elements"));
+        const auto lim = [&](const char *k) { return profile.limits.value(QLatin1String(k)); };
+        if (maxElements > 0 || lim("MUI_CFG_TABS_MAX") || lim("MUI_CFG_GRID_MAX") || lim("MUI_RT_DEPTH_MAX") || lim("MUI_SC_ID") || lim("MUI_CFG_CHART_SERIES_MAX")) {
             const XmlResult xml = XmlIO::parse(project.screenXml(key));
             int count = 0;
-            std::function<void(const Node *)> walk = [&](const Node *node) {
-                if (node->isElement() && node->tag != QLatin1String("style") && node->tag != QLatin1String("script") && node->tag != QLatin1String("mui")) ++count;
-                for (const Node *c : node->children) walk(c);
+            const auto over = [&](const QString &what, int has, int allowed) {
+                out.append({ key, what, QObject::tr("%1: %2 is %3, and the target allows %4.").arg(key, what).arg(has).arg(allowed) });
             };
-            if (xml.ok()) walk(xml.root.get());
-            if (count > lim) out.append({ key, QStringLiteral("elements"), QObject::tr("%1 has %2 elements, and the target allows %3 on a screen.").arg(key).arg(count).arg(lim) });
+            std::function<void(const Node *, int)> walk = [&](const Node *node, int depth) {
+                const bool real = node->isElement() && node->tag != QLatin1String("style") && node->tag != QLatin1String("script") && node->tag != QLatin1String("mui");
+                if (real) ++count;
+                if (real && lim("MUI_RT_DEPTH_MAX") && depth + 1 > lim("MUI_RT_DEPTH_MAX")) over(QObject::tr("The nesting of <%1>").arg(node->tag), depth + 1, lim("MUI_RT_DEPTH_MAX"));
+                if (real && lim("MUI_SC_ID") && node->attr("id").toUtf8().size() + 1 > lim("MUI_SC_ID"))
+                    over(QObject::tr("The bytes of the id “%1”, with the final zero").arg(node->attr("id")), int(node->attr("id").toUtf8().size()) + 1, lim("MUI_SC_ID"));
+                if (node->tag == QLatin1String("tabview") && lim("MUI_CFG_TABS_MAX")) {
+                    int tabs = 0;
+                    for (const Node *c : node->children) tabs += c->tag == QLatin1String("tab");
+                    if (tabs > lim("MUI_CFG_TABS_MAX")) over(QObject::tr("The tabs of a tab view"), tabs, lim("MUI_CFG_TABS_MAX"));
+                }
+                if (node->tag == QLatin1String("grid") && lim("MUI_CFG_GRID_MAX"))
+                    for (const char *attr : { "rows", "cols" }) {
+                        const int tracks = node->has(QLatin1String(attr)) ? int(node->attr(QLatin1String(attr)).count(QLatin1Char(','))) + 1 : 0;
+                        if (tracks > lim("MUI_CFG_GRID_MAX")) over(QObject::tr("The %1 of a grid").arg(QLatin1String(attr) == QLatin1String("rows") ? QObject::tr("rows") : QObject::tr("columns")), tracks, lim("MUI_CFG_GRID_MAX"));
+                    }
+                if (node->tag == QLatin1String("chart") && lim("MUI_CFG_CHART_SERIES_MAX")) {
+                    const int series = int(node->attr("values").count(QLatin1Char('|'))) + 1;
+                    if (node->has("values") && series > lim("MUI_CFG_CHART_SERIES_MAX")) over(QObject::tr("The series of a chart"), series, lim("MUI_CFG_CHART_SERIES_MAX"));
+                }
+                for (const Node *c : node->children) walk(c, real ? depth + 1 : depth);
+            };
+            if (xml.ok()) walk(xml.root.get(), 0);
+            if (maxElements > 0 && count > maxElements)
+                out.append({ key, QStringLiteral("elements"), QObject::tr("%1 has %2 elements, and the target allows %3 on a screen.").arg(key).arg(count).arg(maxElements) });
         }
         const RuntimeNeeds n = RuntimeNeedsOf::scan(project, {}, key);
         for (const QString &t : n.tags)

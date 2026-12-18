@@ -66,6 +66,7 @@ struct ProjectPropertiesDialog::Ui {
     QTreeWidget *targetTree;
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
+    QTableWidget *limitTable;
     QLabel *mapNote;
     QTableWidget *memories;
 };
@@ -98,7 +99,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     : QDialog(parent), u(new Ui), m_project(project)
 {
     setWindowTitle(tr("Project Properties"));
-    resize(680, 720);
+    resize(700, 860);
     auto *tabs = new QTabWidget;
 
     // Display
@@ -145,6 +146,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     hint->setObjectName("dockHint");
     ml->addWidget(hint);
     u->memories = new QTableWidget(0, 5);
+    u->memories->setObjectName("memoryTable");
     u->memories->setHorizontalHeaderLabels({ tr("Name"), tr("Kind"), tr("Base address"), tr("Size"), tr("Alignment") });
     u->memories->horizontalHeader()->setStretchLastSection(true);
     u->memories->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -270,6 +272,38 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
+    // The limits of the runtime. Set the ones that your firmware has, and Studio checks the ones that it can see in a screen.
+    u->limitTable = new QTableWidget(0, 4);
+    u->limitTable->setObjectName("limitTable");
+    u->limitTable->setHorizontalHeaderLabels({ tr("Limit of the runtime"), tr("Your board"), tr("Default"), tr("Checked") });
+    u->limitTable->verticalHeader()->hide();
+    u->limitTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    u->limitTable->setSelectionMode(QAbstractItemView::NoSelection);
+    u->limitTable->setMinimumHeight(150);
+    u->limitTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    u->limitTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    u->limitTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    u->limitTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    for (const Targets::LimitRow &row : Targets::limitRows()) {
+        const int r = u->limitTable->rowCount();
+        u->limitTable->insertRow(r);
+        auto *name = new QTableWidgetItem(row.name);
+        name->setToolTip(tr("%1\nPast it: %2").arg(row.key, row.over));
+        u->limitTable->setItem(r, 0, name);
+        auto *spin = new QSpinBox;
+        spin->setObjectName(QStringLiteral("limit:") + row.key);
+        spin->setRange(0, 16000000);
+        spin->setSpecialValueText(tr("Default"));
+        spin->setValue(project->target.limits.value(row.key));
+        spin->setProperty("limitKey", row.key);
+        u->limitTable->setCellWidget(r, 1, spin);
+        u->limitTable->setItem(r, 2, new QTableWidgetItem(row.defaultValue ? QString::number(row.defaultValue) : tr("the firmware")));
+        const QString where = row.enforced ? tr("In each screen, by Studio") : row.check == 1 ? tr("In a screen, by the compiler") : row.check == 2 ? tr("In a script") :
+                              row.check == 3 ? tr("By the firmware at load") : tr("On the board");
+        u->limitTable->setItem(r, 3, new QTableWidgetItem(where));
+        connect(spin, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    }
+    tl->addWidget(u->limitTable);
     u->targetNote = new QLabel;
     u->targetNote->setObjectName("targetNote");
     u->targetNote->setWordWrap(true);
@@ -354,7 +388,14 @@ void ProjectPropertiesDialog::refreshTarget()
             measured = tr("%1: %2 Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
-    p.limits.clear();
+    p.limits.remove("screens");
+    p.limits.remove("elements");
+    for (int r = 0; r < u->limitTable->rowCount(); ++r)
+        if (auto *spin = qobject_cast<QSpinBox *>(u->limitTable->cellWidget(r, 1))) {
+            const QString key = spin->property("limitKey").toString();
+            if (spin->value() > 0) p.limits.insert(key, spin->value());
+            else p.limits.remove(key);
+        }
     if (u->screensLimit->value() > 0) p.limits.insert("screens", u->screensLimit->value());
     if (u->elementsLimit->value() > 0) p.limits.insert("elements", u->elementsLimit->value());
     u->target = p;

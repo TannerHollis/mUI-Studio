@@ -368,6 +368,23 @@ private slots:
         p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", true);
         QVERIFY2(StaticExporter::run(p, options).ok, "with the timers on it builds");
         p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
+        // The runtime's limits: a table with the defaults, and the ones in a screen are checked when they are set.
+        QVERIFY(Targets::limitRows().size() >= 20);
+        bool tabsRow = false;
+        for (const Targets::LimitRow &row : Targets::limitRows()) tabsRow = tabsRow || (row.key == "MUI_CFG_TABS_MAX" && row.defaultValue == 6 && row.enforced);
+        QVERIFY(tabsRow);
+        p.target.limits.insert("MUI_CFG_TABS_MAX", 2);
+        p.target.limits.insert("MUI_RT_DEPTH_MAX", 2);
+        p.target.limits.insert("MUI_SC_ID", 4);
+        p.screenText.insert("a", "<mui><tabview><tab/><tab/><tab/></tabview><panel><panel><label id=\"longname\"/></panel></panel></mui>");
+        const QList<Targets::Violation> lv = Targets::violations(p);
+        QStringList lw;
+        for (const Targets::Violation &x : lv) lw << x.what;
+        QVERIFY2(lw.join('|').contains("tabs of a tab view") && lw.join('|').contains("nesting of <label>") && lw.join('|').contains("longname"), qPrintable(lw.join('|')));
+        p.target.limits.remove("MUI_CFG_TABS_MAX");
+        p.target.limits.remove("MUI_RT_DEPTH_MAX");
+        p.target.limits.remove("MUI_SC_ID");
+        p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
         // Limits: too many screens, or too many elements on one.
         p.target.limits.insert("screens", 1);
         p.screens << "b";

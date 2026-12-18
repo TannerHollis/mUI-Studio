@@ -22,6 +22,8 @@ class PropertyGrid;
 class ProjectExplorer;
 class BuildPanel;
 class ScriptPanel;
+class SharedScriptPage;
+class QStackedWidget;
 class StylePanel;
 class QDockWidget;
 class QScrollArea;
@@ -72,7 +74,7 @@ public:
     void demoDrag(const QString &id, int dx, int dy);
     void setZoomForPicture(int zoom);
     void showGridForPicture(int size);                // without saving it
-    void showScript();                                // shows the script dock
+    void showScript();                                // shows the first script of the screen
     // Builds the fonts and images of the project into `.bin` files, and writes `assets.h` (F7).
     void buildResources();
     // Writes the C code of the project to the `c` folder of its output folder (F8).
@@ -112,6 +114,14 @@ private:
     int tabFor(const QString &key) const;
     void switchTo(int index);
     void closeTab(int index);
+    void showTab(int index);                          // shows what the tab holds
+    void openScriptTab(Node *script);                 // opens the tab of a script of the screen on show, or shows it
+    void openSharedTab(bool board);                   // the same for the global script or the board declarations
+    void toggleScript();                              // switches between a screen and its script
+    void pruneScriptTabs();                           // closes the tabs of scripts that are gone
+    bool saveSharedScripts();                         // writes the shared files that changed
+    QString tabLabel(int index) const;
+    int firstScreenTab() const;
     void newProject();
     // True while the project has no folder that you chose.
     // Renames a screen, or says why not. It can be undone.
@@ -214,12 +224,15 @@ private:
     ProjectExplorer *m_explorer = nullptr;
     BuildPanel *m_buildPanel = nullptr;
     QDockWidget *m_buildDock = nullptr;
-    QDockWidget *m_scriptDock = nullptr;
-    ScriptPanel *m_scriptPanel = nullptr;
+    ScriptPanel *m_scriptPanel = nullptr;                // a page of m_center, for the script of a tab
+    SharedScriptPage *m_globalPage = nullptr, *m_boardPage = nullptr;     // pages of m_center, for the two shared files
+    QStackedWidget *m_center = nullptr;      // the design surface, or the editor that the current tab asks for
     QDockWidget *m_styleDock = nullptr;
     StylePanel *m_stylePanel = nullptr;
     QString m_screen;                       // the open screen, relative to the project
-    QTabBar *m_tabs = nullptr;              // one tab for each open screen. The tab's data is the screen's path.
+    // One tab for each open screen, and for each open script. The data of a screen is its path. The data of a script is
+    // "script|<path of its screen>|<uid of its node>", and of a shared file "shared|global" or "shared|board".
+    QTabBar *m_tabs = nullptr;
     bool m_switching = false;
     QMenu *m_recentMenu = nullptr;
     void rebuildRecentMenu();
@@ -249,5 +262,5 @@ private:
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight, *aThemeMuiDark, *aThemeMuiLight;
-    QAction *aProjectProps, *aSharedScripts, *aNewScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
+    QAction *aProjectProps, *aSharedScripts, *aBoardScript, *aSwitchScript, *aNewScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
 };

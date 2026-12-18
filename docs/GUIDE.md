@@ -90,10 +90,10 @@ out/studio/mui-studio --project studio/examples/thermostat.muiproj
 | --- | --- |
 | **Toolbox** (left) | Elements to drag onto the canvas, in the groups Common, Containers, and Layout. |
 | **Project Explorer** (left) | The screens and resources of the project. Double-click a screen to open it. |
-| **Canvas** (center) | The screen, drawn with the library. Each screen has a tab. |
+| **Canvas** (center) | The screen, drawn with the library, or a script. Each screen and each script has a tab. |
 | **Document Outline** (right) | The tree of elements. Select a row to select the element. |
 | **Properties** (right) | The properties of the selected element, in groups. Hover over a name for help. |
-| **Build Output, Script, Styles** (bottom) | The memory map and build messages, the script of the screen, and its style rules. |
+| **Build Output, Styles** (bottom) | The memory map and build messages, and the style rules of the screen. |
 
 Every panel is a dock. Drag a title bar to move it, and use the **View** menu
 to show or hide it. To find any command, press Ctrl+Shift+P and type part of its
@@ -392,7 +392,9 @@ a property that a rule can't set. The canvas applies your rules as you type.
 Scripts are in muis, a small language like C. The [script language
 reference](../../docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
-1. Choose **View > Script**, and then click **Add a script**.
+1. Right-click a screen in the Project Explorer and choose **Add Script**, or
+   press F4 on a screen that has no script. The script opens in a tab next to
+   its screen.
 2. Write functions. A function that an element names in `onclick` takes nothing,
    or the element, such as `button *who`.
 3. Press Ctrl+Space, or start typing, to see what you can write at the cursor.
@@ -403,22 +405,31 @@ reference](../../docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
 The editor underlines problems as you type.
 
+A script is a tab in the same strip as the screens. Its name has braces before
+it, such as `{ } script1 · main`, and a dot marks a change that you have not
+saved. Double-click a script in the Project Explorer to open its tab, or to show
+it if it is open. Drag a tab to reorder it, and close it with its X, which keeps
+the script. Press F4 to switch between a screen and its script. Each script of a
+screen uses the Undo history of that screen, because it is part of the screen.
+Renaming or removing a script changes or closes its tab.
+
 An older project can have a TinyScript script, which mUI no longer has. The
 project opens, but **Build Bundle** and **Export C Code** name the screen and
 stop. Rewrite the script in muis. Editing it in Studio makes it a muis script.
 
 ## Write the global script
 
-**Project > Global Script** opens two files that all screens share, written in
-muis (see
+**Project > Global Script** and **Project > Board Declarations** open two files
+that all screens share, each in a tab, written in muis (see
 [the language design](../../docs/SCRIPT_LANGUAGE_DESIGN.md)):
 
 - **Global script** (`global.muis`): variables and functions for every screen.
 - **Board declarations** (`board.muis`): the functions that your firmware
   provides to scripts.
 
-Studio underlines errors as you type. Choose **Save** to write the files next
-to the project file, and then save the project so that it remembers them.
+Studio underlines errors as you type. These tabs have their own Undo and Redo.
+**Save** writes them next to the project file, and records their names in it.
+Build Bundle, Export C Code, and Test Board Events write them first.
 
 **Build Bundle** and **Export C Code** use these files, with the screen
 scripts. The editor checks them as you type, and completes the names that
@@ -430,8 +441,9 @@ language, and shows the parameters of the call that the cursor is in.
 The **Project Explorer** lists the root script, and each screen with its
 scripts under it.
 
-- Double-click **Root script** to edit the global script.
-- Click a script of a screen to edit it in the **Script** pane.
+- Double-click **Root script (global)** or **Board declarations** to edit them
+  in a tab.
+- Double-click a script of a screen to edit it in a tab.
 - Right-click a screen to **Add Script**. A screen can have several scripts in
   the new language, and they share the screen's scope.
 - Right-click a script to rename, remove, or move it. F2 renames, and Delete
@@ -704,6 +716,7 @@ On the canvas and in the menus:
 | Actual size, fit to window | Ctrl+0, Ctrl+Shift+0 |
 | Zoom with the mouse | Ctrl+wheel |
 | Command palette | Ctrl+Shift+P |
+| Switch between a screen and its script | F4 |
 | Build resources | F7 |
 | Build the screen bundle | Shift+F7 |
 | Export C code | F8 |

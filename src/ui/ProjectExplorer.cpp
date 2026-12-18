@@ -46,7 +46,7 @@ ProjectExplorer::ProjectExplorer(Project *project, QWidget *parent) : QTreeWidge
         else if (t == TResource) emit resourceActivated(it->data(0, RoleKey).toString());
         else if (t == TAsset) emit configureAsset(it->data(0, RoleKey).toString());
         else if (t == TProject) emit properties();
-        else if (t == TRootScript) emit rootScriptActivated();
+        else if (t == TRootScript) emit rootScriptActivated(it->data(0, RoleKey).toString() == QLatin1String("board"));
     });
     // Showing a script can rebuild the tree, so it waits until the click is over.
     connect(this, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *it) {
@@ -135,6 +135,10 @@ void ProjectExplorer::rebuild()
     auto *global = new QTreeWidgetItem(root, { tr("Root script (global)") });
     global->setData(0, RoleType, TRootScript);
     global->setToolTip(0, tr("global.muis: variables and functions for every screen. Double-click to edit."));
+    auto *board = new QTreeWidgetItem(root, { tr("Board declarations") });
+    board->setData(0, RoleType, TRootScript);
+    board->setData(0, RoleKey, QStringLiteral("board"));
+    board->setToolTip(0, tr("board.muis: the functions and events that the firmware shares with the scripts. Double-click to edit."));
     auto *screens = folder(root, tr("Screens"), TScreens);
     auto *templates = folder(root, tr("Templates"), TTemplates);
     for (const QString &s : m_project->screens + m_project->templates) {
@@ -227,7 +231,8 @@ void ProjectExplorer::contextMenuEvent(QContextMenuEvent *e)
     const int ordinal = it ? it->data(0, RoleOrdinal).toInt() : 0;
     QMenu m;
     if (t == TRootScript) {
-        m.addAction(tr("Edit"), this, [this] { emit rootScriptActivated(); });
+        const bool board = it && it->data(0, RoleKey).toString() == QLatin1String("board");
+        m.addAction(tr("Edit"), this, [this, board] { emit rootScriptActivated(board); });
         m.addSeparator();
     } else if (t == TScript) {
         m.addAction(tr("Add Script"), this, [=] { emit addScript(key); });

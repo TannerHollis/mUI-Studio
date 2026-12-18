@@ -87,7 +87,9 @@
 #include "core/Schema.h"
 #include "ui/ThemeManager.h"
 #include "ui/ProjectExplorer.h"
-#include "ui/SharedScriptDialog.h"
+#include <QStackedWidget>
+#include <QScrollArea>
+#include "ui/SharedScriptPage.h"
 #include "ui/ScriptPanel.h"
 
 
@@ -159,16 +161,17 @@ private slots:
         auto *outline = m_win->findChild<QDockWidget *>("outline");
         QVERIFY(outline && !outline->isHidden());
         outline->hide();
-        m_win->findChild<QDockWidget *>("script")->show();
+        m_win->findChild<QDockWidget *>("styles")->show();
         m_win->saveLayout();
         {
             MainWindow again;
             again.show();
             QVERIFY(again.findChild<QDockWidget *>("outline")->isHidden());
-            QVERIFY(!again.findChild<QDockWidget *>("script")->isHidden());
+            QVERIFY(!again.findChild<QDockWidget *>("styles")->isHidden());
             again.aResetLayout->trigger();
             QVERIFY(!again.findChild<QDockWidget *>("outline")->isHidden());
-            QVERIFY(again.findChild<QDockWidget *>("script")->isHidden());
+            QVERIFY(again.findChild<QDockWidget *>("styles")->isHidden());
+            QVERIFY(!again.findChild<QDockWidget *>("script"));          // scripts are tabs now
             QVERIFY(!QSettings().contains("state"));
             // The right column is mostly Properties.
             QTRY_VERIFY(again.findChild<QDockWidget *>("properties")->height() > again.findChild<QDockWidget *>("outline")->height());
@@ -619,6 +622,94 @@ private slots:
         return out;
     }
 
+    QStringList tabTexts()
+    {
+        QStringList out;
+        for (int i = 0; i < m_win->m_tabs->count(); ++i) out << m_win->m_tabs->tabText(i);
+        return out;
+    }
+
+    // Scripts are tabs in the strip of the screens, and the Script dock is gone.
+    void aScriptOpensAsATabNextToItsScreen()
+    {
+        const QString screen = m_win->m_screen;
+        QVERIFY(!m_win->findChild<QDockWidget *>("script"));
+        const int before = m_win->m_tabs->count();
+        QCOMPARE(m_win->m_center->currentWidget(), m_win->m_scroll);
+        emit m_win->m_explorer->addScript(screen);
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        QCOMPARE(m_win->m_center->currentWidget(), static_cast<QWidget *>(m_win->m_scriptPanel));
+        const int at = m_win->m_tabs->currentIndex();
+        QVERIFY(m_win->m_tabs->tabData(at).toString().startsWith("script|"));
+        QVERIFY2(m_win->m_tabs->tabText(at).startsWith("{ } script1"), qPrintable(m_win->m_tabs->tabText(at)));
+        QCOMPARE(at, m_win->tabFor(screen) + 1);                      // next to its screen
+        // Opening it again shows the same tab.
+        emit m_win->m_explorer->scriptActivated(screen, 0);
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        // F4 goes to the screen and back.
+        m_win->aSwitchScript->trigger();
+        QCOMPARE(m_win->m_tabs->currentIndex(), m_win->tabFor(screen));
+        QCOMPARE(m_win->m_center->currentWidget(), m_win->m_scroll);
+        m_win->aSwitchScript->trigger();
+        QCOMPARE(m_win->m_tabs->currentIndex(), at);
+        QCOMPARE(m_win->m_center->currentWidget(), static_cast<QWidget *>(m_win->m_scriptPanel));
+        // A typed change marks the tab, as it marks the screen's.
+        m_win->m_scriptPanel->editor()->setPlainText("int n = 1;\n");
+        QVERIFY2(m_win->m_tabs->tabText(at).endsWith("●"), qPrintable(m_win->m_tabs->tabText(at)));
+        // Renaming changes the tab. Closing it keeps the script.
+        m_win->renameScript(screen, 0, "alarms");
+        QVERIFY2(m_win->m_tabs->tabText(m_win->m_tabs->currentIndex()).startsWith("{ } alarms"), qPrintable(tabTexts().join("|")));
+        m_win->closeTab(m_win->m_tabs->currentIndex());
+        QCOMPARE(m_win->m_tabs->count(), before);
+        QCOMPARE(m_win->scriptsOf(screen).size(), 1);
+        QCOMPARE(m_win->m_center->currentWidget(), m_win->m_scroll);
+        // Removing the script closes its tab, and undo brings the script back.
+        emit m_win->m_explorer->scriptActivated(screen, 0);
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        emit m_win->m_explorer->removeScript(screen, 0);
+        QCOMPARE(m_win->m_tabs->count(), before);
+        QCOMPARE(m_win->m_center->currentWidget(), m_win->m_scroll);
+        m_win->m_undoGroup.undo();
+        QCOMPARE(m_win->scriptsOf(screen).size(), 1);
+        // F4 on a screen opens its script.
+        m_win->aSwitchScript->trigger();
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        // On a screen without a script, F4 adds one.
+        m_win->closeTab(m_win->m_tabs->currentIndex());
+        emit m_win->m_explorer->removeScript(screen, 0);
+        QCOMPARE(m_win->scriptsOf(screen).size(), 0);
+        m_win->aSwitchScript->trigger();
+        QCOMPARE(m_win->scriptsOf(screen).size(), 1);
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+    }
+
+    // The global script and the board declarations are tabs too, and Save writes them.
+    void theSharedScriptsAreTabsThatSaveWithTheProject()
+    {
+        Project &p = m_win->m_project;
+        QVERIFY(p.globalScript.isEmpty());
+        const int before = m_win->m_tabs->count();
+        emit m_win->m_explorer->rootScriptActivated(false);
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        QCOMPARE(m_win->m_center->currentWidget(), static_cast<QWidget *>(m_win->m_globalPage));
+        QVERIFY(m_win->m_tabs->tabText(m_win->m_tabs->currentIndex()).startsWith("{ } Global script"));
+        emit m_win->m_explorer->rootScriptActivated(false);                    // the same tab
+        QCOMPARE(m_win->m_tabs->count(), before + 1);
+        m_win->m_globalPage->editor()->setPlainText("int level = 3;\n");
+        QVERIFY(m_win->m_tabs->tabText(m_win->m_tabs->currentIndex()).endsWith("●"));
+        QVERIFY(m_win->hasUnsavedChanges());
+        emit m_win->m_explorer->rootScriptActivated(true);
+        QCOMPARE(m_win->m_center->currentWidget(), static_cast<QWidget *>(m_win->m_boardPage));
+        QCOMPARE(m_win->m_tabs->count(), before + 2);
+        // The tab closes and keeps its text. Save writes the file.
+        m_win->closeTab(m_win->tabFor("shared|global"));
+        QVERIFY(m_win->m_globalPage->isModified());
+        QVERIFY(m_win->save());
+        QCOMPARE(p.globalScript, QString("global.muis"));
+        QVERIFY(QFile::exists(p.resolve("global.muis")));
+        QVERIFY(!m_win->m_globalPage->isModified());
+    }
+
     void theProjectExplorerAddsRenamesMovesAndRemovesScripts()
     {
         const QString screen = m_win->m_screen;
@@ -684,16 +775,21 @@ private slots:
         QString err;
         QVERIFY2(p.save(&err), qPrintable(err));
         {
-            SharedScriptDialog dialog(&p);
-            QVERIFY(dialog.save());                                 // nothing typed, so no files
+            SharedScriptPage global(&p, SharedScriptPage::Kind::Global), board(&p, SharedScriptPage::Kind::Board);
+            global.setPeer(&board);
+            board.setPeer(&global);
+            QVERIFY(global.save() && board.save());                 // nothing typed, so no files
             QVERIFY(p.globalScript.isEmpty());
             QVERIFY(!QFile::exists(m_dir->filePath("global.muis")));
-            dialog.boardEdit()->setPlainText("board int adc_read(int channel);\n");
-            dialog.globalEdit()->setPlainText("int level() { return adc_read(1) + nothing; }\n");
-            dialog.checkNow();
-            QCOMPARE(dialog.globalEdit()->problems().size(), 1);    // the board function is known
-            QVERIFY(dialog.boardEdit()->problems().isEmpty());
-            QVERIFY(dialog.save());                                 // a script with a mistake is still saved
+            board.editor()->setPlainText("board int adc_read(int channel);\n");
+            global.editor()->setPlainText("int level() { return adc_read(1) + nothing; }\n");
+            QVERIFY(global.isModified() && board.isModified());
+            global.checkNow();
+            board.checkNow();
+            QCOMPARE(global.editor()->problems().size(), 1);        // the board function is known
+            QVERIFY(board.editor()->problems().isEmpty());
+            QVERIFY(global.save() && board.save());                 // a script with a mistake is still saved
+            QVERIFY(!global.isModified() && !board.isModified());
         }
         QCOMPARE(p.globalScript, QString("global.muis"));
         QCOMPARE(p.boardFile, QString("board.muis"));
@@ -701,12 +797,12 @@ private slots:
         Project again;
         QVERIFY2(again.load(path, &err), qPrintable(err));
         QCOMPARE(again.globalScript, QString("global.muis"));
-        SharedScriptDialog reopened(&again);
-        QCOMPARE(reopened.globalEdit()->toPlainText(), QString("int level() { return adc_read(1) + nothing; }\n"));
-        reopened.reject();                                          // nothing changed, so it doesn't ask
-        QCOMPARE(m_asked, 0);
+        SharedScriptPage reopened(&again, SharedScriptPage::Kind::Global);
+        QCOMPARE(reopened.text(), QString("int level() { return adc_read(1) + nothing; }\n"));
+        QVERIFY(!reopened.isModified());
         p.undo()->undo();
-        QVERIFY(p.globalScript.isEmpty());
+        p.undo()->undo();
+        QVERIFY(p.globalScript.isEmpty() && p.boardFile.isEmpty());
     }
 
     void savingAsksBeforeItReplacesAFileThatTheProjectDoesNotName()
@@ -718,10 +814,10 @@ private slots:
         old.close();
         Project p;
         p.create(dir.filePath("own.muiproj"), "own");
-        SharedScriptDialog dialog(&p);
-        dialog.globalEdit()->setPlainText("int other = 2;\n");
+        SharedScriptPage page(&p, SharedScriptPage::Kind::Global);
+        page.editor()->setPlainText("int other = 2;\n");
         answer({ QMessageBox::No });
-        QVERIFY(!dialog.save());
+        QVERIFY(!page.save());
         QCOMPARE(m_asked, 1);
         QVERIFY(old.open(QIODevice::ReadOnly));
         QCOMPARE(old.readAll(), QByteArray("int mine = 1;\n"));
@@ -3507,7 +3603,6 @@ private slots:
             QCoreApplication::processEvents();
         };
         ScriptPanel *panel = m_win->m_scriptPanel;
-        m_win->findChild<QDockWidget *>("script")->show();
         auto script = [&](const QString &text) {
             QCoreApplication::processEvents();
             if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
@@ -3544,6 +3639,11 @@ private slots:
         script("void add_row() {\n    Row *r = template(\"Row\", list);\n    r.title.text = \"hot\";\n}\n");
         m_win->m_session.select(go);
         pick("On click", "add_row");
+        // The two scripts are tabs in the strip: one of the template and one of the screen.
+        QStringList scriptTabs;
+        for (const QString &text : tabTexts()) if (text.startsWith("{ } ")) scriptTabs << text;
+        QVERIFY2(scriptTabs.size() == 2, qPrintable(tabTexts().join("|")));
+        QVERIFY2(scriptTabs.join("|").contains("Row") && scriptTabs.join("|").contains("main"), qPrintable(scriptTabs.join("|")));
         m_win->aSave->trigger();
         QVERIFY(!m_win->m_doc->isModified());
 
@@ -3760,7 +3860,7 @@ private slots:
     void theGuideListsTheShortcutsOfTheWindow()
     {
         const QList<QPair<QAction *, QString>> keys = {
-            { m_win->aNew, "Ctrl+N" }, { m_win->aOpen, "Ctrl+O" }, { m_win->aSave, "Ctrl+S" }, { m_win->aSaveAs, "Ctrl+Shift+S" },
+            { m_win->aSwitchScript, "F4" }, { m_win->aNew, "Ctrl+N" }, { m_win->aOpen, "Ctrl+O" }, { m_win->aSave, "Ctrl+S" }, { m_win->aSaveAs, "Ctrl+Shift+S" },
             
             { m_win->aUndo, "Ctrl+Z" }, { m_win->aRedo, "Ctrl+Y" },
             { m_win->aCut, "Ctrl+X" }, { m_win->aCopy, "Ctrl+C" }, { m_win->aPaste, "Ctrl+V" }, { m_win->aDuplicate, "Ctrl+D" },

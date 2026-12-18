@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QWidget>
+#include <functional>
 #include "core/ScriptIntel.h"
 
 class Node;
@@ -25,12 +26,14 @@ public:
 
     ScriptEdit *editor() const { return m_edit; }
     ScriptFindBar *findBar() const { return m_find; }
+    // Where the text of the shared files comes from, if a tab holds them. Without it, the panel reads the files.
+    void setSharedText(std::function<QString(bool board)> text) { m_sharedText = std::move(text); }
     // The script on show, or null.
     Node *script() const;
 
 signals:
-    // The panel wants to be seen, for example because the user selected a script.
-    void showRequested();
+    // The panel wants to be seen, because the user selected this script.
+    void showRequested(Node *script);
 
 private:
     void retarget();
@@ -58,4 +61,5 @@ private:
     QTimer *m_checkTimer;
     QString m_kind;
     QStringList m_ids;
+    std::function<QString(bool)> m_sharedText;
 };

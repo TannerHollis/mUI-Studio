@@ -71,7 +71,7 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
     connect(m_edit, &QPlainTextEdit::textChanged, m_checkTimer, qOverload<>(&QTimer::start));
     connect(m_edit, &QPlainTextEdit::textChanged, this, &ScriptPanel::typed);
     connect(m_session, &Session::selectionChanged, this, [this](Node *n) {
-        if (n && n->tag == QLatin1String("script") && n->uid != m_uid) emit showRequested();
+        if (n && n->tag == QLatin1String("script") && n->uid != m_uid) emit showRequested(n);
         retarget();
     });
     connect(m_session, &Session::documentChanged, this, [this] { m_uid = 0; retarget(); });
@@ -165,6 +165,7 @@ void ScriptPanel::addScript()
     n->cdata = true;
     doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
     m_session->select(n);
+    emit showRequested(n);         // the insert already made it the script on show, so the selection says nothing new
 }
 
 // The ids of every element of the screen.
@@ -221,7 +222,7 @@ void ScriptPanel::checkTypedScript()
     // A template that is open and changed, but not saved, counts as it is on its canvas.
     const_cast<Project *>(project)->collect();
     // Every template is known to the script. The one on show has its own functions too.
-    QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
+    QList<ScriptCheck::TypedBlock> blocks{ { m_sharedText ? m_sharedText(false) : read(project->globalScript) } };
     ScriptCheck::TemplateText templates;
     QByteArray shownTemplate;
     for (const QString &key : project->templates) {
@@ -241,7 +242,7 @@ void ScriptPanel::checkTypedScript()
     };
     walk(m_session->doc()->root());
     QList<ScriptCheck::Problem> mine;
-    const QString board = read(project->boardFile);
+    const QString board = m_sharedText ? m_sharedText(true) : read(project->boardFile);
     QHash<int, QByteArray> xml;
     if (shownTemplate.isEmpty()) xml.insert(1, XmlIO::write(m_session->doc()->root(), m_session->doc()->device()).toUtf8());
     ScriptIntel::Scope scope = m_scope;

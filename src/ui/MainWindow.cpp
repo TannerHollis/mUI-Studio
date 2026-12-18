@@ -46,7 +46,9 @@
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
 #include "ui/ScriptPanel.h"
-#include "ui/SharedScriptDialog.h"
+#include "ui/SharedScriptPage.h"
+#include <QStackedWidget>
+#include "ui/ScriptEdit.h"
 #include "ui/StylePanel.h"
 #include "ui/Outline.h"
 #include "ui/PropertyGrid.h"
@@ -117,6 +119,7 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
     m_tabs->setExpanding(false);
     m_tabs->setDrawBase(false);
     m_tabs->setUsesScrollButtons(true);
+    m_tabs->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
     m_deviceLabel = new QLabel;
     m_deviceLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::colors().textDim.name()));
     sl->addWidget(m_tabs, 1);
@@ -129,7 +132,19 @@ MainWindow::MainWindow() : m_session(nullptr, &m_project)
     cl->setContentsMargins(0, 0, 0, 0);
     cl->setSpacing(0);
     cl->addWidget(strip);
-    cl->addWidget(m_scroll, 1);
+    m_scriptPanel = new ScriptPanel(&m_session);
+    m_globalPage = new SharedScriptPage(&m_project, SharedScriptPage::Kind::Global);
+    m_boardPage = new SharedScriptPage(&m_project, SharedScriptPage::Kind::Board);
+    m_globalPage->setPeer(m_boardPage);
+    m_boardPage->setPeer(m_globalPage);
+    m_scriptPanel->setSharedText([this](bool board) { return (board ? m_boardPage : m_globalPage)->text(); });
+    for (SharedScriptPage *p : { m_globalPage, m_boardPage }) connect(p, &SharedScriptPage::modifiedChanged, this, [this] { if (m_doc) updateTitle(); });
+    m_center = new QStackedWidget;
+    m_center->addWidget(m_scroll);
+    m_center->addWidget(m_scriptPanel);
+    m_center->addWidget(m_globalPage);
+    m_center->addWidget(m_boardPage);
+    cl->addWidget(m_center, 1);
     setCentralWidget(center);
 
     createActions();
@@ -408,7 +423,9 @@ void MainWindow::createActions()
     connect(aFit, &QAction::triggered, this, &MainWindow::fit);
 
     aProjectProps = act(tr("Project &Properties…"));
-    aSharedScripts = act(tr("&Global Script…"));
+    aSharedScripts = act(tr("&Global Script"));
+    aBoardScript = act(tr("&Board Declarations"));
+    aSwitchScript = act(tr("S&witch Between Screen and Script"), QKeySequence(Qt::Key_F4));
     aNewScreen = act(tr("Add &New Screen…"));
     aAddResource = act(tr("Add &Resource…"));
     aBuild = act(tr("&Build Resources"), QKeySequence(Qt::Key_F7));
@@ -418,6 +435,8 @@ void MainWindow::createActions()
     aTestEvents->setObjectName("testEvents");
     connect(aProjectProps, &QAction::triggered, this, [this] { projectProperties(0); });
     connect(aSharedScripts, &QAction::triggered, this, &MainWindow::sharedScripts);
+    connect(aBoardScript, &QAction::triggered, this, [this] { openSharedTab(true); });
+    connect(aSwitchScript, &QAction::triggered, this, &MainWindow::toggleScript);
     connect(aNewScreen, &QAction::triggered, this, &MainWindow::newScreen);
     connect(aAddResource, &QAction::triggered, this, &MainWindow::addResource);
     connect(aBuild, &QAction::triggered, this, &MainWindow::buildResources);
@@ -520,6 +539,8 @@ void MainWindow::createMenus()
     project->addAction(aExportC);
     project->addSeparator();
     project->addAction(aSharedScripts);
+    project->addAction(aBoardScript);
+    project->addAction(aSwitchScript);
     project->addAction(aProjectProps);
 
     QMenu *design = menus()->addMenu(tr("&Design"));
@@ -603,7 +624,7 @@ void MainWindow::createDocks()
     connect(&m_session, &Session::attrChanged, m_explorer, [this](Node *n, const QString &) {
         if (n && n->tag == QLatin1String("script")) m_explorer->queueRebuild();
     });
-    connect(m_explorer, &ProjectExplorer::rootScriptActivated, this, &MainWindow::sharedScripts);
+    connect(m_explorer, &ProjectExplorer::rootScriptActivated, this, &MainWindow::openSharedTab);
     connect(m_explorer, &ProjectExplorer::scriptActivated, this, &MainWindow::openScript);
     connect(m_explorer, &ProjectExplorer::addScript, this, &MainWindow::addScript);
     connect(m_explorer, &ProjectExplorer::renameScript, this, &MainWindow::renameScript);
@@ -649,29 +670,23 @@ void MainWindow::createDocks()
     addDockWidget(Qt::BottomDockWidgetArea, m_buildDock);
     m_buildDock->hide();
 
-    m_scriptDock = new QDockWidget(tr("Script"), this);
-    m_scriptDock->setObjectName("script");
-    m_scriptPanel = new ScriptPanel(&m_session);
-    m_scriptDock->setWidget(m_scriptPanel);
-    addDockWidget(Qt::BottomDockWidgetArea, m_scriptDock);
-    tabifyDockWidget(m_buildDock, m_scriptDock);
-    m_scriptDock->hide();
     m_styleDock = new QDockWidget(tr("Styles"), this);
     m_styleDock->setObjectName("styles");
     m_stylePanel = new StylePanel(&m_session);
     m_styleDock->setWidget(m_stylePanel);
     addDockWidget(Qt::BottomDockWidgetArea, m_styleDock);
-    tabifyDockWidget(m_scriptDock, m_styleDock);
+    tabifyDockWidget(m_buildDock, m_styleDock);
     m_styleDock->hide();
     connect(m_stylePanel, &StylePanel::showRequested, this, [this] { m_styleDock->show(); m_styleDock->raise(); });
-    connect(m_scriptPanel, &ScriptPanel::showRequested, this, [this] { m_scriptDock->show(); m_scriptDock->raise(); });
+    // A script that you select opens as a tab.
+    connect(m_scriptPanel, &ScriptPanel::showRequested, this, &MainWindow::openScriptTab);
+    connect(&m_session, &Session::structureChanged, this, &MainWindow::pruneScriptTabs);
 
     applyDefaultLayout();
 
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), propsDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), outlineDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_buildDock->toggleViewAction());
-    m_viewMenu->insertAction(m_viewMenu->actions().value(0), m_scriptDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(1), m_styleDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), explorerDock->toggleViewAction());
     m_viewMenu->insertAction(m_viewMenu->actions().value(0), toolboxDock->toggleViewAction());
@@ -685,7 +700,7 @@ void MainWindow::applyDefaultLayout()
     const Place places[] = {
         { "toolbox", Qt::LeftDockWidgetArea, true },     { "explorer", Qt::LeftDockWidgetArea, true },
         { "outline", Qt::RightDockWidgetArea, true },    { "properties", Qt::RightDockWidgetArea, true },
-        { "build", Qt::BottomDockWidgetArea, false },    { "script", Qt::BottomDockWidgetArea, false },
+        { "build", Qt::BottomDockWidgetArea, false },
         { "styles", Qt::BottomDockWidgetArea, false },
     };
     for (const Place &p : places) {
@@ -696,8 +711,7 @@ void MainWindow::applyDefaultLayout()
         addDockWidget(p.area, d);
         d->setVisible(p.visible);
     }
-    tabifyDockWidget(m_buildDock, m_scriptDock);
-    tabifyDockWidget(m_scriptDock, m_styleDock);
+    tabifyDockWidget(m_buildDock, m_styleDock);
     m_buildDock->raise();
     auto *toolbox = findChild<QDockWidget *>("toolbox"), *explorer = findChild<QDockWidget *>("explorer");
     auto *outline = findChild<QDockWidget *>("outline"), *props = findChild<QDockWidget *>("properties");
@@ -763,10 +777,7 @@ void MainWindow::applyTheme(int mode)
 
 void MainWindow::updateTitle()
 {
-    for (int i = 0; i < m_tabs->count(); ++i) {
-        const Document *t = m_docs.value(m_tabs->tabData(i).toString());
-        if (t) m_tabs->setTabText(i, t->title() + (t->isModified() ? QStringLiteral(" ●") : QString()));
-    }
+    for (int i = 0; i < m_tabs->count(); ++i) m_tabs->setTabText(i, tabLabel(i));
     const DeviceSettings &d = m_doc->device();
     const bool reduced = d.format != QLatin1String("argb8888") && d.format != QLatin1String("rgb888");
     m_deviceLabel->setText(reduced ? tr("%1 × %2   %3   ·   preview").arg(d.width).arg(d.height).arg(Quantizer::displayName(d.format))
@@ -1222,6 +1233,13 @@ static Document *blankDocument()
     return d;
 }
 
+// The data of a tab that holds a script.
+static QString scriptTabData(const QString &key, quint64 uid) { return QStringLiteral("script|%1|%2").arg(key).arg(uid); }
+static bool isScriptTab(const QString &data) { return data.startsWith(QLatin1String("script|")); }
+static bool isSharedTab(const QString &data) { return data.startsWith(QLatin1String("shared|")); }
+static QString scriptTabKey(const QString &data) { return data.mid(7, data.lastIndexOf(QLatin1Char('|')) - 7); }
+static quint64 scriptTabUid(const QString &data) { return data.mid(data.lastIndexOf(QLatin1Char('|')) + 1).toULongLong(); }
+
 int MainWindow::tabFor(const QString &key) const
 {
     for (int i = 0; i < m_tabs->count(); ++i)
@@ -1304,6 +1322,9 @@ void MainWindow::showProject()
     m_switching = false;
     for (Document *o : old) release(o);
     m_replacing = false;
+    m_globalPage->reload();
+    m_boardPage->reload();
+    m_center->setCurrentWidget(m_scroll);
     syncDeviceFromProject();
     m_explorer->setCurrentScreen(key);
     updateTitle();
@@ -1321,13 +1342,15 @@ void MainWindow::reconcileScreens()
         if (m_project.has(key)) continue;
         const int tab = tabFor(key);
         if (tab >= 0) m_tabs->removeTab(tab);
+        for (int i = m_tabs->count() - 1; i >= 0; --i)         // and its scripts
+            if (isScriptTab(m_tabs->tabData(i).toString()) && scriptTabKey(m_tabs->tabData(i).toString()) == key) m_tabs->removeTab(i);
         gone << m_docs.take(key);
     }
     m_switching = false;
     if (gone.isEmpty()) return;
     if (!m_docs.contains(m_screen)) {
-        if (m_tabs->count()) {
-            showDoc(m_tabs->tabData(m_tabs->currentIndex()).toString());
+        if (firstScreenTab() >= 0) {
+            showTab(firstScreenTab());
         } else {
             const QString first = m_project.screens.value(0);
             Document *d = m_docs.value(first);
@@ -1357,6 +1380,10 @@ void MainWindow::screenRenamed(const QString &from, const QString &to)
     m_docs.insert(to, d);
     const int tab = tabFor(from);
     if (tab >= 0) m_tabs->setTabData(tab, to);
+    for (int i = 0; i < m_tabs->count(); ++i) {           // the tabs of its scripts
+        const QString data = m_tabs->tabData(i).toString();
+        if (isScriptTab(data) && scriptTabKey(data) == from) m_tabs->setTabData(i, scriptTabData(to, scriptTabUid(data)));
+    }
     if (m_screen == from) m_screen = to;
     d->setPath(to);
     m_explorer->setCurrentScreen(m_screen);
@@ -1367,32 +1394,180 @@ void MainWindow::screenRenamed(const QString &from, const QString &to)
 void MainWindow::switchTo(int index)
 {
     if (m_switching || index < 0) return;
-    const QString key = m_tabs->tabData(index).toString();
-    if (key == m_screen || !m_docs.contains(key)) return;
-    showDoc(key);
-    m_explorer->setCurrentScreen(key);
+    showTab(index);
     updateTitle();
     updateStatus();
-    QTimer::singleShot(0, this, [this] { fit(); });
 }
 
-// Closing a tab only puts the screen away. Its changes are part of the project, and Save writes them.
+// Shows what a tab holds: a screen on the design surface, or a script in the editor, with its screen open behind it.
+void MainWindow::showTab(int index)
+{
+    if (index < 0) return;
+    const QString data = m_tabs->tabData(index).toString();
+    if (isSharedTab(data)) {
+        m_center->setCurrentWidget(data == QLatin1String("shared|board") ? static_cast<QWidget *>(m_boardPage) : m_globalPage);
+        return;
+    }
+    const QString key = isScriptTab(data) ? scriptTabKey(data) : data;
+    if (!m_docs.contains(key)) return;
+    if (key != m_screen || !m_doc) {
+        showDoc(key);
+        m_explorer->setCurrentScreen(key);
+    }
+    if (!isScriptTab(data)) {
+        m_center->setCurrentWidget(m_scroll);
+        QTimer::singleShot(0, this, [this] { fit(); });
+        return;
+    }
+    Node *n = m_doc->find(scriptTabUid(data));
+    if (!n) { pruneScriptTabs(); return; }
+    m_switching = true;                      // selecting the script asks to open its tab
+    m_session.select(n);
+    m_switching = false;
+    m_center->setCurrentWidget(m_scriptPanel);
+    m_scriptPanel->editor()->setFocus();
+}
+
+// The first tab of a screen. A project always has one.
+int MainWindow::firstScreenTab() const
+{
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        const QString data = m_tabs->tabData(i).toString();
+        if (!isScriptTab(data) && !isSharedTab(data)) return i;
+    }
+    return -1;
+}
+
+// What a tab says: the name of a screen, or the name of a script with braces before it, and a dot if it has changes.
+QString MainWindow::tabLabel(int index) const
+{
+    const QString data = m_tabs->tabData(index).toString();
+    if (isSharedTab(data)) {
+        const SharedScriptPage *p = data == QLatin1String("shared|board") ? m_boardPage : m_globalPage;
+        m_tabs->setTabToolTip(index, tr("A file that every screen shares"));
+        return QStringLiteral("{ } ") + p->title() + (p->isModified() ? QStringLiteral(" ●") : QString());
+    }
+    const bool script = isScriptTab(data);
+    const QString key = script ? scriptTabKey(data) : data;
+    const Document *d = m_docs.value(key);
+    if (!d) return key;
+    if (!script) return d->title() + (d->isModified() ? QStringLiteral(" ●") : QString());
+    const Node *n = d->find(scriptTabUid(data));
+    QString name = n ? n->attr(QStringLiteral("name")) : QString();
+    if (name.isEmpty()) name = tr("script");
+    m_tabs->setTabToolTip(index, tr("A script of %1").arg(d->title()));
+    return QStringLiteral("{ } ") + name + QStringLiteral(" · ") + d->title() + (d->isModified() ? QStringLiteral(" ●") : QString());
+}
+
+// Closing a tab only puts the screen or the script away. Its changes are part of the project, and Save writes them.
 void MainWindow::closeTab(int index)
 {
-    if (index < 0 || m_tabs->count() < 2) return;            // a project always shows a screen
+    if (index < 0) return;
+    const QString data = m_tabs->tabData(index).toString();
+    const bool screen = !isScriptTab(data) && !isSharedTab(data);
+    int screens = 0;
+    for (int i = 0; i < m_tabs->count(); ++i) screens += !isScriptTab(m_tabs->tabData(i).toString()) && !isSharedTab(m_tabs->tabData(i).toString());
+    if (screen && screens < 2) return;                       // a project always shows a screen
     m_switching = true;
     m_tabs->removeTab(index);
+    if (screen)                                                // the scripts of a screen go with it
+        for (int i = m_tabs->count() - 1; i >= 0; --i)
+            if (isScriptTab(m_tabs->tabData(i).toString()) && scriptTabKey(m_tabs->tabData(i).toString()) == data) m_tabs->removeTab(i);
     m_switching = false;
-    showDoc(m_tabs->tabData(m_tabs->currentIndex()).toString());
+    showTab(m_tabs->currentIndex());
     m_explorer->setCurrentScreen(m_screen);
     updateTitle();
     updateStatus();
+}
+
+// Opens the tab of a script of the screen on show, next to the tabs of that screen, or shows the one that is open.
+void MainWindow::openScriptTab(Node *script)
+{
+    if (m_switching || !script || !m_doc) return;
+    const QString data = scriptTabData(m_screen, script->uid);
+    int i = tabFor(data);
+    m_switching = true;
+    if (i < 0) {
+        int at = qMax(0, tabFor(m_screen)) + 1;
+        while (at < m_tabs->count() && isScriptTab(m_tabs->tabData(at).toString()) && scriptTabKey(m_tabs->tabData(at).toString()) == m_screen) ++at;
+        i = m_tabs->insertTab(at, QString());
+        m_tabs->setTabData(i, data);
+    }
+    m_tabs->setCurrentIndex(i);
+    m_switching = false;
+    m_center->setCurrentWidget(m_scriptPanel);
+    updateTitle();
+    m_scriptPanel->editor()->setFocus();
+}
+
+void MainWindow::openSharedTab(bool board)
+{
+    if (!m_project.isOpen()) return;
+    const QString data = board ? QStringLiteral("shared|board") : QStringLiteral("shared|global");
+    int i = tabFor(data);
+    m_switching = true;
+    if (i < 0) {
+        i = m_tabs->addTab(QString());
+        m_tabs->setTabData(i, data);
+    }
+    m_tabs->setCurrentIndex(i);
+    m_switching = false;
+    showTab(i);
+    updateTitle();
+}
+
+// F4: from a screen to its script, and from a script back to its screen.
+void MainWindow::toggleScript()
+{
+    const QString data = m_tabs->tabData(m_tabs->currentIndex()).toString();
+    if (isScriptTab(data)) {
+        const int screen = tabFor(scriptTabKey(data));
+        if (screen >= 0) m_tabs->setCurrentIndex(screen);
+        return;
+    }
+    if (isSharedTab(data)) {
+        if (firstScreenTab() >= 0) m_tabs->setCurrentIndex(tabFor(m_screen) >= 0 ? tabFor(m_screen) : firstScreenTab());
+        return;
+    }
+    // The script of this screen that you had open last, or else the first.
+    for (int i = m_tabs->currentIndex() + 1; i < m_tabs->count() && isScriptTab(m_tabs->tabData(i).toString()); ++i)
+        if (scriptTabKey(m_tabs->tabData(i).toString()) == m_screen) { m_tabs->setCurrentIndex(i); return; }
+    const QList<Node *> scripts = scriptsOf(m_screen);
+    if (scripts.isEmpty()) addScript(m_screen);                // a screen without a script gets one
+    else openScriptTab(scripts.first());
+}
+
+// A script that is gone, because it was removed or an Add was undone, loses its tab. The tab takes a new name too.
+void MainWindow::pruneScriptTabs()
+{
+    if (m_switching || m_replacing || !m_tabs) return;
+    bool current = false;
+    m_switching = true;
+    for (int i = m_tabs->count() - 1; i >= 0; --i) {
+        const QString data = m_tabs->tabData(i).toString();
+        if (!isScriptTab(data)) continue;
+        const Document *d = m_docs.value(scriptTabKey(data));
+        if (d && d->find(scriptTabUid(data))) continue;
+        current = current || i == m_tabs->currentIndex();
+        m_tabs->removeTab(i);
+    }
+    m_switching = false;
+    if (current) showTab(m_tabs->currentIndex());
+    updateTitle();
+}
+
+bool MainWindow::saveSharedScripts()
+{
+    for (SharedScriptPage *p : { m_globalPage, m_boardPage })
+        if (p->isModified() && !p->save()) return false;
+    return true;
 }
 
 bool MainWindow::hasUnsavedChanges() const
 {
     for (const Document *d : m_docs)
         if (d->isModified()) return true;
+    if (m_globalPage && (m_globalPage->isModified() || m_boardPage->isModified())) return true;
     return m_project.isModified();
 }
 
@@ -1499,7 +1674,7 @@ bool MainWindow::confirmLeave()
 }
 
 // The build and the exports write next to the project, so it needs a folder of yours first.
-bool MainWindow::requireSaved() { return !isUntitled() || saveAs(); }
+bool MainWindow::requireSaved() { return (!isUntitled() || saveAs()) && saveSharedScripts(); }
 
 void MainWindow::newProject()
 {
@@ -1622,6 +1797,7 @@ bool MainWindow::saveProjectTo(const QString &projectPath)
         return to.relativeFilePath(QDir::cleanPath(from.filePath(rel)));
     };
 
+    if (!saveSharedScripts()) return false;
     m_project.collect();
     QStringList files{ m_project.globalScript, m_project.boardFile };
     for (const Resource &r : std::as_const(m_project.resources)) files << r.source;
@@ -1981,6 +2157,7 @@ bool MainWindow::maybeSaveProject()
 
 bool MainWindow::saveProject()
 {
+    if (!saveSharedScripts()) return false;
     QString err;
     if (!m_project.save(&err)) {
         QMessageBox::warning(this, tr("Save Project"), tr("Couldn't save the project.\n\n%1").arg(err));
@@ -2046,6 +2223,7 @@ void MainWindow::openScreen(const QString &relative)
     m_tabs->setCurrentIndex(tabFor(relative));
     m_switching = false;
     showDoc(relative);
+    m_center->setCurrentWidget(m_scroll);
     syncDeviceFromProject();
     m_explorer->setCurrentScreen(relative);
     updateTitle();
@@ -2219,9 +2397,9 @@ void MainWindow::selectElement(const QString &id)
 
 void MainWindow::showScript()
 {
-    m_scriptDock->show();
-    m_scriptDock->raise();
-    resizeDocks({ m_buildDock, m_scriptDock }, { 1, 1 }, Qt::Horizontal);       // share the width, if both are side by side
+    const QList<Node *> scripts = scriptsOf(m_screen);
+    if (!scripts.isEmpty()) openScriptTab(scripts.first());
+    else openSharedTab(false);
 }
 
 void MainWindow::setZoomForPicture(int zoom) { m_canvas->setZoom(zoom); }
@@ -2234,9 +2412,7 @@ void MainWindow::showGridForPicture(int size)
 
 void MainWindow::sharedScripts()
 {
-    if (!m_project.isOpen()) return;
-    m_project.collect();
-    SharedScriptDialog(&m_project, this).exec();
+    openSharedTab(false);
 }
 
 // The script elements of a screen, after it is opened. Empty if it can't be.
@@ -2258,6 +2434,8 @@ void MainWindow::scriptsChanged(const QString &screen, Node *show)
 {
     m_undoGroup.setActiveStack(m_doc->undo());
     m_explorer->rebuild();
+    pruneScriptTabs();
+    updateTitle();
     if (!show) return;
     m_session.select(show);
     m_explorer->selectScript(screen, int(scriptsOf(screen).indexOf(show)));
@@ -2269,8 +2447,7 @@ void MainWindow::openScript(const QString &screen, int ordinal)
     if (!n) return;
     m_session.select(n);
     m_explorer->selectScript(screen, ordinal);
-    m_scriptDock->show();
-    m_scriptDock->raise();
+    openScriptTab(n);
 }
 
 void MainWindow::addScript(const QString &screen)
@@ -2287,8 +2464,7 @@ void MainWindow::addScript(const QString &screen)
     n->cdata = true;
     m_doc->undo()->push(new InsertCommand(m_doc, m_doc->root(), int(m_doc->root()->children.size()), n, tr("Add script")));
     scriptsChanged(screen, n);
-    m_scriptDock->show();
-    m_scriptDock->raise();
+    openScriptTab(n);
 }
 
 void MainWindow::renameScript(const QString &screen, int ordinal, const QString &name)

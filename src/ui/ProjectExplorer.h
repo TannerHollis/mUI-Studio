@@ -44,7 +44,7 @@ signals:
     void addTemplate();
     void addResource();
     void properties();
-    void rootScriptActivated();
+    void rootScriptActivated(bool board);      // the global script, or the board declarations
     void scriptActivated(const QString &screen, int ordinal);
     void addScript(const QString &screen);
     void renameScript(const QString &screen, int ordinal, const QString &name);

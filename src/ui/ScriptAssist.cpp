@@ -101,12 +101,12 @@ void ScriptAssist::showCompletion(bool force)
 {
     const QTextCursor c = m_edit->textCursor();
     const QString text = m_edit->toPlainText();
-    const ScriptIntel::Context ctx = m_typed ? ScriptIntel::typedContextAt(text, c.position()) : ScriptIntel::contextAt(text, c.position());
-    if (ctx.kind == ScriptIntel::Context::None || (!force && ctx.prefix.isEmpty() && ctx.kind != ScriptIntel::Context::Member && ctx.kind != ScriptIntel::Context::FindId && ctx.kind != ScriptIntel::Context::AssetName)) {
+    const ScriptIntel::Context ctx = ScriptIntel::typedContextAt(text, c.position());
+    if (ctx.kind == ScriptIntel::Context::None || (!force && ctx.prefix.isEmpty() && ctx.kind != ScriptIntel::Context::Member && ctx.kind != ScriptIntel::Context::TemplateName && ctx.kind != ScriptIntel::Context::AssetName)) {
         hideList();
         return;
     }
-    m_items = m_typed ? ScriptIntel::completeTyped(text, c.position(), m_scope) : ScriptIntel::complete(text, c.position(), m_scope);
+    m_items = ScriptIntel::completeTyped(text, c.position(), m_scope);
     if (m_items.isEmpty()) {
         hideList();
         return;
@@ -156,7 +156,7 @@ bool ScriptAssist::accept()
     hideList();                  // before the edit, so that moving the cursor doesn't reopen it
     const QString text = m_edit->toPlainText();
     QTextCursor c = m_edit->textCursor();
-    const ScriptIntel::Context ctx = m_typed ? ScriptIntel::typedContextAt(text, c.position()) : ScriptIntel::contextAt(text, c.position());
+    const ScriptIntel::Context ctx = ScriptIntel::typedContextAt(text, c.position());
     c.beginEditBlock();
     c.setPosition(ctx.prefixStart);
     c.setPosition(m_edit->textCursor().position(), QTextCursor::KeepAnchor);
@@ -189,8 +189,7 @@ bool ScriptAssist::handleKey(QKeyEvent *e)
 void ScriptAssist::updateHint()
 {
     const QTextCursor c = m_edit->textCursor();
-    const ScriptIntel::Call call = m_typed ? ScriptIntel::callAtTyped(m_edit->toPlainText(), c.position(), m_scope)
-                                           : ScriptIntel::callAt(m_edit->toPlainText(), c.position());
+    const ScriptIntel::Call call = ScriptIntel::callAtTyped(m_edit->toPlainText(), c.position(), m_scope);
     if (!call.valid) {
         m_hint->hide();
         return;

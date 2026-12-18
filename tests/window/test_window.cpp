@@ -592,7 +592,7 @@ private slots:
     {
         ScriptEdit edit;
         edit.setIds({ "bar" });
-        edit.setPlainText("var n = 1\nbar.show()");
+        edit.setPlainText("int n = 1;\nvoid f() { bar->hidden = false; }");
         QTextLayout *layout = edit.document()->firstBlock().layout();
         const auto formats = layout->formats();
         QVERIFY(!formats.isEmpty());
@@ -745,7 +745,7 @@ private slots:
         ScriptPanel *panel = m_win->m_scriptPanel;
         if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
         ScriptEdit *edit = panel->editor();
-        edit->setPlainText("var n = 1\nnothing()\nother()");
+        edit->setPlainText("void f() {\n    nothing();\n    other();\n}");
         panel->checkNow();
         QVERIFY(edit->problems().size() >= 2);
         QVERIFY(edit->problemAt(2).contains("nothing"));
@@ -753,12 +753,12 @@ private slots:
         QVERIFY(!edit->extraSelections().isEmpty());
         // The title counts them, and a fixed script clears them.
         QVERIFY(panel->findChild<QLabel *>("scriptTitle")->text().contains("error"));
-        edit->setPlainText("var n = 1");
+        edit->setPlainText("int n = 1;");
         panel->checkNow();
         QVERIFY(edit->problems().isEmpty());
         QVERIFY(!panel->findChild<QLabel *>("scriptTitle")->text().contains("error"));
         // Typing checks by itself, after a short wait.
-        edit->setPlainText("nothing()");
+        edit->setPlainText("void f() { nothing(); }");
         QTRY_VERIFY_WITH_TIMEOUT(!edit->problems().isEmpty(), 2000);
     }
 
@@ -773,18 +773,18 @@ private slots:
         ScriptAssist *assist = edit.assist();
 
         // Typing opens the list, with the best match first, and Tab takes it.
-        QTest::keyClicks(&edit, "se");
+        QTest::keyClicks(&edit, "templ");
         QVERIFY(assist->listVisible());
-        QCOMPARE(assist->listedLabels().value(0), QString("set"));
+        QCOMPARE(assist->listedLabels().value(0), QString("template"));
         QTest::keyClick(&edit, Qt::Key_Tab);
         QVERIFY(!assist->listVisible());
-        QCOMPARE(edit.toPlainText(), QString("set()"));
-        QCOMPARE(edit.textCursor().position(), 4);              // between the parentheses
+        QCOMPARE(edit.toPlainText(), QString("template()"));
+        QCOMPARE(edit.textCursor().position(), 9);              // between the parentheses
 
         // Inside the call, the hint shows the signature with the current argument in bold.
-        QVERIFY(assist->hintText().contains("<b>element</b>"));
-        QTest::keyClicks(&edit, "bar,");
-        QVERIFY2(assist->hintText().contains("<b>member</b>"), qPrintable(assist->hintText()));
+        QVERIFY2(assist->hintText().contains("<b>&quot;Name&quot;</b>"), qPrintable(assist->hintText()));
+        QTest::keyClicks(&edit, "x,");
+        QVERIFY2(assist->hintText().contains("<b>element parent</b>"), qPrintable(assist->hintText()));
         // Leaving the call hides it.
         QTest::keyClick(&edit, Qt::Key_End);
         QVERIFY(assist->hintText().isEmpty());
@@ -820,7 +820,7 @@ private slots:
 
         // Nothing opens in a string or a comment.
         edit.clear();
-        QTest::keyClicks(&edit, "# se");
+        QTest::keyClicks(&edit, "// as");
         QVERIFY(!assist->listVisible());
     }
 
@@ -862,14 +862,14 @@ private slots:
 
         // The wheel over the text, with the list open, closes the list so that it doesn't float where the text was.
         edit.clear();
-        QTest::keyClicks(&edit, "se");
+        QTest::keyClicks(&edit, "as");
         QVERIFY(assist->listVisible());
         QWheelEvent text(QPointF(300, 60), QPointF(), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         QApplication::sendEvent(edit.viewport(), &text);
         QVERIFY(!assist->listVisible());
 
         // A click in the text closes it as well.
-        QTest::keyClicks(&edit, "t");
+        QTest::keyClicks(&edit, "s");
         QVERIFY(assist->listVisible());
         QTest::mouseClick(edit.viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
         QVERIFY(!assist->listVisible());
@@ -881,9 +881,9 @@ private slots:
         ScriptEdit edit;
         edit.resize(500, 200);
         edit.show();
-        QTest::keyClicks(&edit, "set(");
+        QTest::keyClicks(&edit, "template(");
         QTest::keyClick(&edit, Qt::Key_Home);
-        QTest::keyClicks(&edit, "se");
+        QTest::keyClicks(&edit, "as");
         ScriptAssist *assist = edit.assist();
         QVERIFY(assist->listVisible());
         const QString dark = assist->listStyle();
@@ -3052,7 +3052,7 @@ private slots:
 
     void anEventHandlerOffersTheFunctionsOfTheScript()
     {
-        loadForProperties("<mui><button id='b' onclick='on_go'>B</button><script type='tinyscript'><![CDATA[\nfunc on_go()\n  x = 1\nend\nfunc on_other(a)\nend\n]]></script></mui>");
+        loadForProperties("<mui><button id='b' onclick='on_go'>B</button><script type='muis'><![CDATA[\nvoid on_go() {}\nvoid on_other() {}\n]]></script></mui>");
         m_win->m_session.select(byId("b"));
         auto *c = qobject_cast<QComboBox *>(propertyEditor("On click"));
         QVERIFY(c && c->isEditable());                                            // you can still type a name that isn't written yet
@@ -3457,7 +3457,7 @@ private slots:
             f.write(text);
         };
         write("board.muis", "event void reading(int value);\n");
-        write("a.screen", "<mui><panel id=\"list\"/><script type=\"muis\">void reading(int value) { Row *r = list.add(Row); r.title.text = \"hot\"; }</script></mui>");
+        write("a.screen", "<mui><panel id=\"list\"/><script type=\"muis\">void reading(int value) { Row *r = template(\"Row\", list); r.title.text = \"hot\"; }</script></mui>");
         QVERIFY(p.inlineScreenFiles(nullptr));
         const QString row = Project::templateKey("Row");
         p.edit("template", [&](Project &q) {
@@ -3634,13 +3634,13 @@ private slots:
         ScriptEdit edit;
         edit.resize(500, 200);
         edit.show();
-        edit.setPlainText("while x {}\nset(a, b, c)");
+        edit.setPlainText("int n;\nprint(n);");
         const QTextCursor c(edit.document()->findBlockByNumber(1));
         const QRect r = edit.cursorRect(c);
         QHelpEvent tip(QEvent::ToolTip, r.center() + QPoint(5, 0), edit.mapToGlobal(r.center()));
         // The event must be handled without a crash, and the help text must exist for the word.
         QVERIFY(QCoreApplication::sendEvent(&edit, &tip));
-        QVERIFY(!ScriptIntel::helpAt(edit.toPlainText(), 11, edit.assist()->scope()).isEmpty());
+        QVERIFY(!ScriptIntel::helpAt(edit.toPlainText(), 8, edit.assist()->scope()).isEmpty());
     }
 
     void findReplaceAndGoToLine()
@@ -3720,8 +3720,7 @@ private slots:
         edit.setScope(scope);
         edit.setIds({ "bar", "ok", "ask" });
         edit.show();
-        edit.setPlainText("var count = 0\n\n# Keep the bar in step with the slider.\nfunc level_changed(who, event) {\n    var v = who.value\n    bar.value = v\n    ok.text = \"Level \"\n    nothing(v)\n    on ok.click { count = count + 1 }\n}\n\nbar.");
-        edit.setProblems(ScriptCheck::check(edit.toPlainText(), { "bar", "ok", "ask" }));
+        edit.setPlainText("int count = 0;\n\n// Keep the bar in step with the slider.\nvoid level_changed(slider *who) {\n    bar->value = who->value;\n    ok->text = \"Level\";\n}\n\nvoid f() {\n    bar.");
         QTextCursor c = edit.textCursor();
         c.movePosition(QTextCursor::End);
         edit.setTextCursor(c);

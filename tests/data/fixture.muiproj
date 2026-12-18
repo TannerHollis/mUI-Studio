@@ -17,6 +17,16 @@ void row_del(button *self) {
 ]]></script>
     </mui>
   </template>
+  <template name="Ask">
+    <mui>
+      <dialog title="Sure?" message="Now?" buttons="No,Yes" open="true" onchoice="answered"/>
+      <script type="muis"><![CDATA[
+void answered(dialog *self) {
+    report(77);
+}
+]]></script>
+    </mui>
+  </template>
   <scripts board="board.muis"/>
   <resource name="inside" kind="data" src="table.bin" memory="flash"/>
   <resource name="outside" kind="data" src="table.bin" memory="qspi"/>

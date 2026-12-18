@@ -18,6 +18,18 @@ QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root)
     return out;
 }
 
+QString tinyScriptProblem(const Node *root, const QString &where)
+{
+    QList<const Node *> todo{ root };
+    while (!todo.isEmpty()) {
+        const Node *n = todo.takeFirst();
+        if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) != QLatin1String("muis") && !n->text.trimmed().isEmpty())
+            return QObject::tr("%1: A script is TinyScript, which mUI no longer has. Rewrite it in muis, and give it type=\"muis\".").arg(where);
+        for (const Node *c : n->children) todo << c;
+    }
+    return {};
+}
+
 void ScriptProgram::setGlobal(const QByteArray &text)
 {
     if (!text.isEmpty()) m_units.prepend({ QObject::tr("global script").toUtf8(), text, {}, 0 });

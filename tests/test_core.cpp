@@ -17,7 +17,6 @@
 #include <QStandardPaths>
 #include "core/Exporter.h"
 #include "core/ScriptCheck.h"
-#include "core/TsToC.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -187,44 +186,6 @@ private slots:
         for (int y = area.top(); y <= area.bottom(); ++y)
             for (int x = area.left(); x <= area.right(); ++x) inside.insert(r.image.pixel(x, y));
         QVERIFY(inside.size() >= 2);
-    }
-
-    // ---- the script highlighter
-
-    static QStringList marked(const QString &line, const QSet<QString> &ids = {})
-    {
-        QStringList out;
-        for (const ScriptSyntax::Span &s : ScriptSyntax::highlightLine(line, ids)) {
-            const char *k[] = { "kw", "fn", "str", "num", "cmt", "el", "mem" };
-            out << QStringLiteral("%1:%2").arg(k[int(s.kind)], line.mid(s.start, s.length));
-        }
-        return out;
-    }
-
-    void highlighterFindsTheKinds()
-    {
-        QCOMPARE(marked("var n = 12"), QStringList({ "kw:var", "num:12" }));
-        QCOMPARE(marked("if x > 0x1F { return 1 }"), QStringList({ "kw:if", "num:0x1F", "kw:return", "num:1" }));
-        QCOMPARE(marked("print \"hi # not a comment\", 'a'"), QStringList({ "kw:print", "str:\"hi # not a comment\"", "str:'a'" }));
-        QCOMPARE(marked("x = 1 # the rest"), QStringList({ "num:1", "cmt:# the rest" }));
-        QCOMPARE(marked("print \"open"), QStringList({ "kw:print", "str:\"open" }));
-    }
-
-    void highlighterKnowsBuiltinsElementsAndMembers()
-    {
-        const QSet<QString> ids = { "bar", "vol" };
-        // A function is a builtin only when it is called, so a variable called `text` stays plain.
-        QCOMPARE(marked("text = text()", ids), QStringList({ "fn:text" }));
-        QCOMPARE(marked("set(bar, \"value\", 5)", ids), QStringList({ "fn:set", "el:bar", "str:\"value\"", "num:5" }));
-        // After a dot: a method that is called is a builtin, and any other word is a member.
-        QCOMPARE(marked("bar.show()", ids), QStringList({ "el:bar", "fn:show" }));
-        QCOMPARE(marked("bar.value = vol.value", ids), QStringList({ "el:bar", "mem:value", "el:vol", "mem:value" }));
-        QCOMPARE(marked("bar.value = vol.show", ids), QStringList({ "el:bar", "mem:value", "el:vol", "mem:show" }));
-        // The event constants, and words that are in no group.
-        QCOMPARE(marked("on bar.change { call(\"f\", CLICK) }", ids), QStringList({ "kw:on", "el:bar", "mem:change", "fn:call", "str:\"f\"", "fn:CLICK" }));
-        QCOMPARE(marked("somethingElse", ids), QStringList());
-        // A name that starts with a keyword is not the keyword.
-        QCOMPARE(marked("variable = 1"), QStringList({ "num:1" }));
     }
 
     // ---- the script check
@@ -695,10 +656,10 @@ private slots:
 
     void theScriptsFunctionNamesAreListedSorted()
     {
-        QCOMPARE(ScriptIntel::functionNames("func zed()\nend\nvar x = 1\nfunc Alpha(a, b)\nend\n  func mid ( )\nend\n"),
+        QCOMPARE(ScriptIntel::functionNames("void zed() {}\nint x = 1;\nvoid Alpha(button *who) {}\n  void mid ( ) {}\n"),
                  QStringList({ "Alpha", "mid", "zed" }));
         QVERIFY(ScriptIntel::functionNames("").isEmpty());
-        QVERIFY(ScriptIntel::functionNames("// func hidden()\nx = 1\n").isEmpty());          // a comment declares nothing
+        QVERIFY(ScriptIntel::functionNames("// void hidden()\nint x = 1;\n").isEmpty());          // a comment declares nothing
     }
 
     void alignLinesUpOnTheSetsBox()
@@ -774,196 +735,21 @@ private slots:
         QCOMPARE(Arrange::sameSize(set, SizeMode::Both, 7), set);       // a reference that isn't there changes nothing
     }
 
-    void checkFindsMistakesWithLines()
-    {
-        QVERIFY(ScriptCheck::check("var n = 1\nn = n + 1\n", {}).isEmpty());
-        QVERIFY(ScriptCheck::check("", {}).isEmpty());
-        const auto p = ScriptCheck::check("var n = 1\nnothing()\nvar m = 2", {});
-        QCOMPARE(p.size(), 1);
-        QCOMPARE(p[0].line, 2);
-        QVERIFY(!p[0].exportOnly);
-        QVERIFY(p[0].message.contains("nothing"));
-        // A syntax error carries its line too.
-        const auto s = ScriptCheck::check("var a = 1\nvar b = (2\n", {});
-        QVERIFY(!s.isEmpty());
-        QCOMPARE(s[0].line, 2);
-    }
+    // ---- templates in the editor
 
-    void checkMarksWhatTheCExportRefuses()
+    void completionOffersTemplatesAndTheirParts()
     {
-        const auto p = ScriptCheck::check("var n = 1\nvar m = 2\nbar.dance()\n", { "bar" });
-        QVERIFY(!p.isEmpty());
-        for (const auto &x : p) QVERIFY2(x.exportOnly, qPrintable(x.message));
-        QVERIFY(std::any_of(p.begin(), p.end(), [](const auto &x) { return x.line == 3; }));
-    }
-
-    void checkGoesOnAfterBind()
-    {
-        // The statements after one that the export refuses are still checked.
-        const auto a = ScriptCheck::check("var n = 1\nbar.dance()\nnothing()\nother()", { "bar" });
-        QCOMPARE(a.size(), 3);
-        QCOMPARE(a[0].line, 2);
-        QVERIFY(a[0].exportOnly);
-        QCOMPARE(a[1].line, 3);
-        QVERIFY(!a[1].exportOnly);
-        QCOMPARE(a[2].line, 4);
-        // `bind` is part of the language, and the export supports it.
-        QVERIFY(ScriptCheck::check("var n = 1\nbind bar.value = n\n", { "bar" }).isEmpty());
-        // A method that the export lacks is checked in the code, and so it also goes on.
-        const auto s = ScriptCheck::check("bar.dance()\nnothing()", { "bar" });
-        QCOMPARE(s.size(), 2);
-        QVERIFY(s[0].exportOnly);
-        QVERIFY(!s[1].exportOnly);
-        // The export still refuses them.
-        TsToC::ScriptSource src;
-        src.screen = "s";
-        src.text = "bar.dance()";
-        QVERIFY(!TsToC::generate({ src }, { "s" }, { { "s", { { "bar", "bar" } } } }).ok);
-        // Two syntax errors in one script are both reported, and the check stops there.
-        const auto two = ScriptCheck::check("var a = (\nvar b = 1\nvar c = (", {});
-        QCOMPARE(two.size(), 2);
-        QCOMPARE(two[1].line, 3);
-    }
-
-    void checkKnowsTheElementsOfTheScreen()
-    {
-        QVERIFY(ScriptCheck::check("bar.value = 5", { "bar" }).isEmpty());
-        QVERIFY(!ScriptCheck::check("baz.value = 5", { "bar" }).isEmpty());
-    }
-
-    // ---- script intellisense
-
-    static QStringList labels(const QList<ScriptIntel::Item> &items)
-    {
-        QStringList out;
-        for (const auto &i : items) out << i.label;
-        return out;
-    }
-
-    static ScriptIntel::Scope screen()
-    {
-        ScriptIntel::Scope s;
-        s.elements = { { "bar", "progress" }, { "ok", "button" }, { "ask", "dialog" } };
-        return s;
-    }
-
-    // Completes at the `|` in `marked`.
-    static QList<ScriptIntel::Item> completeAt(const QString &marked)
-    {
-        const int at = int(marked.indexOf('|'));
-        QString text = marked;
-        text.remove(at, 1);
-        return ScriptIntel::complete(text, at, screen());
-    }
-
-    void completionOfAPlainWord()
-    {
-        const QStringList l = labels(completeAt("var count = 0\nfunc go(a) { }\nc|"));
-        QVERIFY(l.contains("count"));                 // a variable of the script
-        QVERIFY(l.contains("call"));                  // a builtin
-        QCOMPARE(labels(completeAt("f|")).contains("func"), true);
-        QVERIFY(labels(completeAt("b|")).contains("bar"));          // an element id
-        QVERIFY(labels(completeAt("g|")).contains("get"));
-        QVERIFY(labels(completeAt("var count = 0\nfunc go(a) { }\ng|")).contains("go"));
-        // A function inserts its parentheses and puts the cursor inside when it takes arguments.
-        const auto set = completeAt("se|");
-        QCOMPARE(set[0].label, QString("set"));
-        QCOMPARE(set[0].insert, QString("set()"));
-        QCOMPARE(set[0].caretBack, 1);
-        const auto back = completeAt("ba|");
-        QVERIFY(labels(back).contains("back"));
-        for (const auto &i : back) if (i.label == "back") QCOMPARE(i.caretBack, 0);
-    }
-
-    void nothingIsOfferedInAStringOrAComment()
-    {
-        QVERIFY(completeAt("print \"se|\"").isEmpty());
-        QVERIFY(completeAt("x = 1 # se|").isEmpty());
-        QVERIFY(completeAt("x = 12|").isEmpty());
-        QCOMPARE(ScriptIntel::contextAt("print \"a\" se", 12).kind, ScriptIntel::Context::Word);
-    }
-
-    // The rule for a member that you can only write (`MUI_RT_SCHEMA_WRITE_ONLY`): ScriptIntel leaves it out
-    // of a value, such as `x = w.`, and offers it at the start of a statement. The table has no such
-    // member now, so nothing tests it. Add a test if one appears.
-    void completionAfterADot()
-    {
-        // A progress bar has a value, and every element has methods.
-        const QStringList l = labels(completeAt("bar.|"));
-        QVERIFY(l.contains("value"));
-        QVERIFY(l.contains("show"));
-        QVERIFY(l.contains("hidden"));                // a member of every element
-        QVERIFY(!l.contains("checked"));              // a member of a checkbox only
-        QVERIFY(labels(completeAt("ok.|")).contains("text"));
-        QVERIFY(labels(completeAt("bar.va|")).contains("value"));
-        QVERIFY(!labels(completeAt("bar.va|")).contains("show"));
-        // A dialog's choice is read-only: offered at the start of a statement, but marked and last.
-        const auto d = completeAt("ask.|");
-        int choice = -1, show = -1;
-        for (int i = 0; i < d.size(); ++i) { if (d[i].label == "choice") choice = i; if (d[i].label == "show") show = i; }
-        QVERIFY(choice >= 0);
-        QVERIFY(d[choice].detail.contains("read-only"));
-        QVERIFY(choice > show);
-        // A name that isn't an element gives what every element has.
-        QVERIFY(labels(completeAt("who.|")).contains("hidden"));
-        QVERIFY(labels(completeAt("who.|")).contains("choice"));
-        QVERIFY(labels(completeAt("store.|")).contains("get"));
-        // After `on bar.`, the events.
-        QCOMPARE(labels(completeAt("on bar.|")), QStringList({ "change", "choice", "click", "submit" }));
-    }
-
-    void theCallThatTheCursorIsIn()
-    {
-        auto at = [](const QString &marked) {
-            const int p = int(marked.indexOf('|'));
-            QString t = marked;
-            t.remove(p, 1);
-            return ScriptIntel::callAt(t, p);
+        ScriptIntel::Scope scope;
+        scope.templates = { { "Row", { { "title", "label" } } } };
+        auto labels = [&](const QString &text) {
+            QStringList out;
+            for (const ScriptIntel::Item &i : ScriptIntel::completeTyped(text, int(text.size()), scope)) out << i.label;
+            return out;
         };
-        ScriptIntel::Call c = at("set(bar, |");
-        QVERIFY(c.valid);
-        QCOMPARE(c.name, QString("set"));
-        QCOMPARE(c.argument, 1);
-        QCOMPARE(ScriptIntel::signatureText(c), QString("set(element, member, value) → number"));
-        QCOMPARE(at("set(|").argument, 0);
-        // A comma inside a nested call or a string doesn't count.
-        QCOMPARE(at("animate(bar, \"value\", get(a, b), |").argument, 3);
-        QCOMPARE(at("set(bar, \"a,b\"|").argument, 1);
-        QVERIFY(!at("set(a, b)|").valid);
-        QVERIFY(!at("set(a, b) |").valid);
-        // A method, with optional parameters in brackets.
-        c = at("bar.animate(\"value\", 5, 100, |");
-        QVERIFY(c.valid);
-        QCOMPARE(c.base, QString("bar"));
-        QCOMPARE(c.argument, 3);
-        QVERIFY(ScriptIntel::signatureText(c).startsWith("bar.animate(property, to, ms, [ease]"));
-        // A function of the script.
-        c = at("func go(a, b) { }\ngo(1, |");
-        QVERIFY(c.valid);
-        QCOMPARE(c.parameters, QStringList({ "a", "b" }));
-        QVERIFY(!at("nothing(|").valid);
-        QVERIFY(!at("print \"set(|\"").valid);
-    }
-
-    void helpForAWord()
-    {
-        const ScriptIntel::Scope s = screen();
-        auto help = [&](const QString &marked) {
-            const int p = int(marked.indexOf('|'));
-            QString t = marked;
-            t.remove(p, 1);
-            return ScriptIntel::helpAt(t, p, s);
-        };
-        QVERIFY(help("w|hile x { }").doc.contains("Repeats"));
-        QVERIFY(help("s|et(bar, \"value\", 1)").title.startsWith("set(element, member, value)"));
-        QVERIFY(help("a = b|ar").title.contains("progress"));
-        QVERIFY(help("bar.v|alue = 1").title.contains("number"));
-        QVERIFY(help("bar.sh|ow()").title.startsWith("bar.show()"));
-        QVERIFY(help("on|e bar.click").isEmpty());
-        QVERIFY(help("x = \"wh|ile\"").isEmpty());
-        // The static C export supports every word of the language table, so no help says that it doesn't.
-        for (const char *w : { "ap|pend(\"a\", \"b\")", "b|ind x.y = 1", "o|n x.click { }", "re|move(x)" })
-            QVERIFY2(!help(QString::fromLatin1(w)).doc.contains("doesn't support"), w);
+        QCOMPARE(labels("void f() { template(\"R"), QStringList{ "Row" });
+        QVERIFY(labels("void f() { Row *r = template(\"Row\"); r.").contains("title"));
+        QVERIFY(labels("void f() { r = template(\"Row\", list); r->").contains("title"));
+        QVERIFY(labels("void f() { Row *r = template(\"Row\"); r.title.").contains("text"));
     }
 
     // ---- the project's own images and fonts on the canvas
@@ -1340,37 +1126,6 @@ private slots:
         QVERIFY(want != QImage(want.size(), want.format()));
     }
 
-    // find("id") names an element of the script's own screen. Completion offers those ids, and the check says what
-    // happens to an id that is on another screen of the project, or on none.
-    void findCompletesTheIdsOfTheScreen()
-    {
-        ScriptIntel::Scope scope;
-        scope.elements = { { "bar", "progress" }, { "title", "label" } };
-        const QString text = "var h = find(\"b";
-        const auto items = ScriptIntel::complete(text, int(text.size()), scope);
-        QCOMPARE(items.size(), 1);
-        QCOMPARE(items[0].label, QString("bar"));
-        QCOMPARE(ScriptIntel::contextAt(text, int(text.size())).kind, ScriptIntel::Context::FindId);
-        // Nothing typed yet lists every id, and a single quote works as well.
-        QCOMPARE(ScriptIntel::complete("find('", 6, scope).size(), 2);
-        // Outside the call, or in a comment, an id isn't offered as a string.
-        QVERIFY(ScriptIntel::complete("# find(\"b", 9, scope).isEmpty());
-        QVERIFY(ScriptIntel::contextAt("print(\"b", 8).kind != ScriptIntel::Context::FindId);
-    }
-
-    void findChecksIdsAgainstTheProject()
-    {
-        const QHash<QString, QString> others = { { "menu", "home" } };
-        const QString script = "var a = find(\"bar\")\nvar b = find(\"menu\")\nvar c = find(\"nowhere\")\n# find(\"menu\")\n";
-        const auto p = ScriptCheck::check(script, { "bar" }, others);
-        QCOMPARE(p.size(), 2);
-        QCOMPARE(p[0].line, 2);
-        QVERIFY2(p[0].message.contains("“menu” is on the screen “home”"), qPrintable(p[0].message));
-        QVERIFY(!p[0].exportOnly);          // at run time it gives nothing, which is a mistake
-        QCOMPARE(p[1].line, 3);
-        QVERIFY(p[1].exportOnly);           // may be an element that the script adds, which the runtime allows
-    }
-
     void theEditorKnowsTheDataAssets()
     {
         const ScriptCheck::TypedBlock block{ "void f() { asset(\"tabel\"); }" };
@@ -1384,30 +1139,6 @@ private slots:
         ScriptIntel::Scope scope;
         scope.assets << "table";
         QCOMPARE(ScriptIntel::completeTyped(text, int(text.size()), scope).size(), 1);
-    }
-
-    void idsOfOtherScreensSkipsTheOpenOneAndFollowsEdits()
-    {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        auto write = [&](const QString &name, const QString &xml) {
-            QFile f(dir.filePath(name));
-            QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write(xml.toUtf8());
-        };
-        write("home.screen", "<mui><button id='go' x='0' y='0' w='10' h='10'/></mui>");
-        write("menu.screen", "<mui><label id='cap' x='0' y='0'>Hi</label></mui>");
-        Project project;
-        project.create(dir.filePath("p.muiproj"), "p");
-        project.screens = { "home.screen", "menu.screen" };
-        QVERIFY2(project.inlineScreenFiles(nullptr), "the screens of the test");
-        QHash<QString, QString> ids = ScriptCheck::idsOfOtherScreens(project, "home");
-        QCOMPARE(ids.value("cap"), QString("menu"));
-        QVERIFY(!ids.contains("go"));
-        // An edit shows at once.
-        project.screenText["menu"] = "<mui><label id='cap2' x='0' y='0'>Hi there</label></mui>";
-        ids = ScriptCheck::idsOfOtherScreens(project, "home");
-        QVERIFY(ids.contains("cap2") && !ids.contains("cap"));
     }
 
     void foldingMakesATreeThatNeedsNoRules()

@@ -90,7 +90,7 @@ add_custom_command(OUTPUT ${FONT_C}
 
 set(CORE_SOURCES
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/TsParser.cpp src/core/TsToC.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
@@ -150,54 +150,27 @@ endforeach()
 
 studio_deploy(mui-studio)
 
-# ------------------------------------------------- scripts that become C code
-
-add_executable(studio_tsc tools/tsc.cpp)
-target_link_libraries(studio_tsc PRIVATE studio_core)
-studio_deploy(studio_tsc)
-
-# Turns tests/script/basic.ts into C, builds it with the support layer and the
-# library, and runs it. The harness checks what the script logs.
-set(SCRIPT_OUT ${CMAKE_CURRENT_BINARY_DIR}/script_test)
-add_custom_command(OUTPUT ${SCRIPT_OUT}/ui_script.c ${SCRIPT_OUT}/ui_script.h
-    COMMAND ${STUDIO_RUN}
-            $<TARGET_FILE:studio_tsc> ${SCRIPT_OUT}  main=${CMAKE_CURRENT_SOURCE_DIR}/tests/script/basic.ts
-    DEPENDS studio_tsc tests/script/basic.ts VERBATIM)
-add_executable(script_runtime_test tests/script/harness.c templates/muis.c ${SCRIPT_OUT}/ui_script.c)
-target_include_directories(script_runtime_test PRIVATE templates tests/script ${SCRIPT_OUT})
-target_link_libraries(script_runtime_test PRIVATE studio_mui)
-if(MSVC)
-    target_compile_definitions(script_runtime_test PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-add_test(NAME script_runtime COMMAND script_runtime_test)
-
 # ------------------------------------------------------ export to C and check it
 
 add_executable(studio_export_c tools/export_c.cpp)
 target_link_libraries(studio_export_c PRIVATE studio_core)
 studio_deploy(studio_export_c)
-target_compile_definitions(studio_core PRIVATE STUDIO_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/templates")
-if(WIN32)
-    add_custom_command(TARGET mui-studio POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/templates $<TARGET_FILE_DIR:mui-studio>/templates VERBATIM)
-endif()
-
 # Exports tests/export as C, compiles that code with a copy of the library that
 # uses the generated config.h, and runs it. The next test compares its frame
 # with what the canvas draws.
 set(EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/export_argb8888)    # not export_test: that is the name of the program on Linux
 set(EXPORT_C ${EXPORT_DIR}/build/c)
 file(MAKE_DIRECTORY ${EXPORT_DIR})
-foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
+foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen")
     configure_file(tests/export/${f} ${EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(EXPORT_FORMAT argb8888)
 configure_file(tests/export/fixture.muiproj.in ${EXPORT_DIR}/fixture.muiproj @ONLY)
-set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/ui_script.c ${EXPORT_C}/muis.c ${EXPORT_C}/config.h)
+set(EXPORT_FILES ${EXPORT_C}/ui.c ${EXPORT_C}/ui_assets.c ${EXPORT_C}/config.h)
 add_custom_command(OUTPUT ${EXPORT_FILES}
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>"
             $<TARGET_FILE:studio_export_c> ${EXPORT_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/events.screen tests/export/binds.screen tests/export/nav_a.screen tests/export/nav_b.screen tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
+    DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/fixture.muiproj.in
     VERBATIM)
 add_library(export_mui STATIC ${MUI_CORE})
 target_include_directories(export_mui PUBLIC ${ROOT}/include ${EXPORT_C})
@@ -224,36 +197,6 @@ endif()
 add_test(NAME export_render COMMAND export_test ${EXPORT_DIR}/frame.raw ${EXPORT_DIR}/widgets.raw ${EXPORT_DIR}/settings.raw ${EXPORT_DIR}/layout.raw)
 set_tests_properties(export_render PROPERTIES FIXTURES_SETUP export_frame)
 
-# Runs the events screen in the runtime, with its script engine. export_test runs the same screen as
-# exported C code, and each compares its report with tests/export/events.h.
-add_executable(export_twin tests/export/twin.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
-target_include_directories(export_twin PRIVATE tests/export ${ROOT}/rt/ts)
-target_compile_definitions(export_twin PRIVATE "EVENTS_SCREEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/events.screen\"")
-target_link_libraries(export_twin PRIVATE studio_mui)
-if(MSVC)
-    target_compile_definitions(export_twin PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-add_test(NAME export_twin COMMAND export_twin)
-
-# The same for the binds screen: the runtime's engine against the one in muis.c, with the steps in binds_run.h.
-add_executable(export_twin_binds tests/export/twin_binds.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
-target_include_directories(export_twin_binds PRIVATE tests/export ${ROOT}/rt/ts)
-target_compile_definitions(export_twin_binds PRIVATE "BINDS_SCREEN=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export/binds.screen\"")
-target_link_libraries(export_twin_binds PRIVATE studio_mui)
-if(MSVC)
-    target_compile_definitions(export_twin_binds PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-add_test(NAME export_twin_binds COMMAND export_twin_binds)
-
-# A change of screen with live bindings: the runtime with two pages, against the exported screens.
-add_executable(export_twin_nav tests/export/twin_nav.c ${ROOT}/rt/ts/mui_rt_ts.c ${ROOT}/rt/ts/tinyscript.c ${FONT_C})
-target_include_directories(export_twin_nav PRIVATE tests/export ${ROOT}/rt/ts)
-target_compile_definitions(export_twin_nav PRIVATE "NAV_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/export\"")
-target_link_libraries(export_twin_nav PRIVATE studio_mui)
-if(MSVC)
-    target_compile_definitions(export_twin_nav PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-add_test(NAME export_twin_nav COMMAND export_twin_nav)
 target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}" EXPORT_RENDER_RAW="${EXPORT_DIR}/frame.raw" EXPORT_WIDGETS_RAW="${EXPORT_DIR}/widgets.raw" EXPORT_SETTINGS_RAW="${EXPORT_DIR}/settings.raw" EXPORT_LAYOUT_RAW="${EXPORT_DIR}/layout.raw")
 
 # The same project for other display formats. The canvas simulates a format by reducing
@@ -263,15 +206,15 @@ function(studio_export_variant tag format)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
+    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen")
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT ${format})
     configure_file(tests/export/fixture.muiproj.in ${dir}/fixture.muiproj @ONLY)
-    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/ui_script.c ${c}/muis.c ${c}/config.h)
+    set(files ${c}/ui.c ${c}/ui_assets.c ${c}/config.h)
     add_custom_command(OUTPUT ${files}
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${dir}/fixture.muiproj
-        DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/events.screen tests/export/binds.screen tests/export/nav_a.screen tests/export/nav_b.screen tests/export/fixture.muiproj.in templates/muis.c templates/muis.h
+        DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/settings.screen tests/export/widgets.screen tests/export/layout.screen tests/export/main-menu.screen "tests/export/my screen.screen" tests/export/fixture.muiproj.in
         VERBATIM)
     add_library(export_mui_${tag} STATIC ${MUI_CORE})
     target_include_directories(export_mui_${tag} PUBLIC ${ROOT}/include ${c})
@@ -410,7 +353,7 @@ add_test(NAME bundle_run COMMAND bundle_run)
 function(studio_bundle_test tag flag)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/bundle_${tag})
     file(MAKE_DIRECTORY ${dir})
-    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen" events.screen binds.screen nav_a.screen nav_b.screen)
+    foreach(f main.screen settings.screen widgets.screen layout.screen main-menu.screen "my screen.screen")
         configure_file(tests/export/${f} ${dir}/${f} COPYONLY)
     endforeach()
     set(EXPORT_FORMAT argb8888)

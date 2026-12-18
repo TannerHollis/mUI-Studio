@@ -1,6 +1,6 @@
 <?mui-studio width="320" height="240" format="argb8888"?>
 <mui>
-  <tabview id="tabs" x="10" y="10" w="300" h="110" selected="1" onchange="tab_changed">
+  <tabview id="tabs" x="10" y="10" w="300" h="110" selected="1">
     <tab title="Home"><label x="8" y="8" text="Welcome"/></tab>
     <tab title="Settings">
       <toggle id="dark" x="8" y="8"/>
@@ -8,18 +8,5 @@
     </tab>
   </tabview>
   <keyboard id="keys" x="10" y="130" w="300" h="100"/>
-  <dialog id="ask" title="Save?" message="Keep your changes?" buttons="Cancel,Save" open="true" onchoice="picked"/>
-  <script type="tinyscript"><![CDATA[
-var last = 0
-
-func tab_changed(who, ev) { last = who.selected }
-
-func picked(who, ev) {
-    last = who.choice
-    call("picked", who.choice)
-    after(5, "later")
-}
-
-func later() { last = ask.choice }
-]]></script>
+  <dialog id="ask" title="Save?" message="Keep your changes?" buttons="Cancel,Save" open="true"/>
 </mui>

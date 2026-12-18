@@ -105,7 +105,7 @@ void BuildPanel::showStaticReport(const StaticExportReport &r)
     for (const QString &s : r.errors) m_log->appendPlainText(tr("error: ") + s);
     if (r.ok) {
         m_log->appendPlainText(tr("\nExport succeeded."));
-        if (!r.hooks.isEmpty() || !r.natives.isEmpty())
+        if (!r.hooks.isEmpty())
             m_log->appendPlainText(tr("Write the functions in ui_hooks.h before you link."));
     } else {
         m_log->appendPlainText(tr("\nExport failed."));

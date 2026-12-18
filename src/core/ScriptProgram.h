@@ -18,6 +18,9 @@ extern "C" {
 // The scripts of type "muis" under `root`, in document order: the name of each, and its text.
 QList<QPair<QString, QByteArray>> typedScriptsOf(const Node *root);
 
+// The message for a screen or a template that still has a TinyScript script, or an empty string if it has none.
+QString tinyScriptProblem(const Node *root, const QString &where);
+
 class ScriptProgram {
 public:
     ScriptProgram() = default;

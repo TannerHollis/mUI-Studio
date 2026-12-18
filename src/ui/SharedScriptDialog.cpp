@@ -52,7 +52,6 @@ SharedScriptDialog::SharedScriptDialog(Project *project, QWidget *parent)
     m_timer->setInterval(350);
     connect(m_timer, &QTimer::timeout, this, &SharedScriptDialog::checkNow);
     for (ScriptEdit *e : { m_global, m_board }) {
-        e->setTyped(true);
         e->setUndoRedoEnabled(true);        // the screen's undo history doesn't cover these files
         e->setPlainText(e == m_global ? m_loadedGlobal : m_loadedBoard);
         e->document()->clearUndoRedoStacks();

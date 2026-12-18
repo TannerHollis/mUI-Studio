@@ -115,7 +115,6 @@ void ScriptPanel::retarget()
     }
     m_stack->setCurrentIndex(0);
     m_kind = shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"));
-    m_edit->setTyped(m_kind == QLatin1String("muis"));
     updateTitle();
     if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
         m_uid = shown->uid;
@@ -144,7 +143,17 @@ void ScriptPanel::typed()
     if (!n) return;
     const QString text = m_edit->toPlainText();
     if (text == n->text) return;
-    m_session->doc()->undo()->push(new SetTextCommand(m_session->doc(), n, text));
+    Document *doc = m_session->doc();
+    if (n->attr(QStringLiteral("type")) == QLatin1String("muis")) {
+        doc->undo()->push(new SetTextCommand(doc, n, text));
+        return;
+    }
+    // A TinyScript script that you edit is being rewritten.
+    doc->undo()->beginMacro(tr("Rewrite script in muis"));
+    doc->undo()->push(new SetAttrCommand(doc, n, QStringLiteral("type"), QStringLiteral("muis")));
+    doc->undo()->push(new SetTextCommand(doc, n, text));
+    doc->undo()->endMacro();
+    m_kind = QStringLiteral("muis");
 }
 
 void ScriptPanel::addScript()
@@ -152,7 +161,7 @@ void ScriptPanel::addScript()
     Document *doc = m_session->doc();
     if (!doc) return;
     auto *n = new Node(QStringLiteral("script"));
-    n->attrs.append({ "type", "tinyscript", false });
+    n->attrs.append({ "type", "muis", false });
     n->cdata = true;
     doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
     m_session->select(n);
@@ -188,18 +197,14 @@ void ScriptPanel::checkNow()
         updateTitle();
         return;
     }
-    QHash<QString, QString> others;
-    if (script() && m_edit->toPlainText().contains(QStringLiteral("find")) && m_session->project() && m_session->doc())
-        others = ScriptCheck::idsOfOtherScreens(*m_session->project(), m_session->doc()->path());
-    QStringList templates;
-    if (m_session->project())
-        for (const QString &key : m_session->project()->templates) templates << Project::templateName(key);
-    m_edit->setProblems(script() ? ScriptCheck::check(m_edit->toPlainText(), m_ids, others, templates) : QList<ScriptCheck::Problem>());
-    if (script() && m_session->project()) {
-        ScriptIntel::Scope scope = m_scope;
-        scope.templates = ScriptCheck::templateParts(*m_session->project());
-        m_edit->setScope(scope);
+    QList<ScriptCheck::Problem> problems;
+    if (script()) {
+        ScriptCheck::Problem p;
+        p.line = 1;
+        p.message = tr("This script is TinyScript, which mUI no longer has, so a build refuses it. Rewrite it in muis. Editing it here makes it a muis script.");
+        problems << p;
     }
+    m_edit->setProblems(problems);
     updateTitle();
 }
 

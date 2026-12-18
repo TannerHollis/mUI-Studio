@@ -15,19 +15,12 @@ void ScriptHighlighter::setIds(const QSet<QString> &ids)
     rehighlight();
 }
 
-void ScriptHighlighter::setTyped(bool typed)
-{
-    if (typed == m_typed) return;
-    m_typed = typed;
-    rehighlight();
-}
-
 void ScriptHighlighter::highlightBlock(const QString &text)
 {
     using ScriptSyntax::Kind;
     const ThemeColors &c = ThemeManager::instance().colors();
     bool inComment = previousBlockState() == 1;
-    const QList<ScriptSyntax::Span> spans = m_typed ? ScriptSyntax::highlightTypedLine(text, m_ids, inComment) : ScriptSyntax::highlightLine(text, m_ids);
+    const QList<ScriptSyntax::Span> spans = ScriptSyntax::highlightTypedLine(text, m_ids, inComment);
     setCurrentBlockState(inComment ? 1 : 0);
     for (const ScriptSyntax::Span &s : spans) {
         QTextCharFormat f;

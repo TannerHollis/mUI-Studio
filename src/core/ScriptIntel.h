@@ -51,24 +51,16 @@ struct Context {
         None,                   // in a comment or a string, where nothing is offered
         Word,                   // a name, which may be empty
         Member,                 // a name after a dot
-        FindId,                 // the id in `find("`, inside the string
+        TemplateName,           // the name in `template("`, inside the string
         AssetName,              // the name in `asset("`, inside the string
     } kind = None;
     QString prefix;             // what you typed of the name
     int prefixStart = 0;        // where it starts in the text
     QString base;               // for a Member, the word before the dot
-    bool statementStart = false;        // the line holds only `base.name`, so you may be assigning to it
-    bool handlerEvent = false;          // `on base.` takes an event
 };
 
-// Looks at the text before `position` and says what kind of word you are typing.
-Context contextAt(const QString &text, int position);
-
-// What can complete the word at the cursor, best first.
-QList<Item> complete(const QString &text, int position, const Scope &scope);
-
-// The same as `contextAt()` and `complete()`, for the typed script language. It knows its comments, its `->`, and the
-// members of each element.
+// Looks at the text before `position` and says what kind of word you are typing, and what can complete it, best
+// first. They know the comments of the language, its `->`, and the members of each element.
 Context typedContextAt(const QString &text, int position);
 QList<Item> completeTyped(const QString &text, int position, const Scope &scope);
 
@@ -85,10 +77,7 @@ struct Call {
     bool runtimeOnly = false;
 };
 
-// Finds the call that `position` is inside. `valid` is false if it is in none, or in a call that the language doesn't have.
-Call callAt(const QString &text, int position);
-
-// The same for the typed script language. It knows the language's own functions and element methods, and the
+// Finds the call that `position` is inside. It knows the language's own functions and element methods, and the
 // functions and board functions that `scope.names` lists.
 Call callAtTyped(const QString &text, int position, const Scope &scope);
 
@@ -105,7 +94,7 @@ struct Help {
 // Help for the word at `position`. Empty if there is none.
 Help helpAt(const QString &text, int position, const Scope &scope);
 
-// The names of the functions that the script declares with `func`, sorted. The property panel offers them for event handlers.
+// The names of the functions that the script declares as `void`, sorted. The property panel offers them for event handlers.
 QStringList functionNames(const QString &script);
 
 }  // namespace ScriptIntel

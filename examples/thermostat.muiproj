@@ -19,10 +19,9 @@ progress { bg: #52606d }
     <toggle id="power" x="14" y="160" on/>
     <button id="ok" x="198" y="170" w="84" h="30" onclick="on_ok">Apply</button>
   </panel>
-  <script type="tinyscript"><![CDATA[# Apply copies the target to the heating bar.
-func on_ok(who, ev) {
-    heat.value = target.value * 3
-    print "target ", target.value
+  <script type="muis"><![CDATA[// Apply copies the target to the heating bar.
+void on_ok() {
+    heat->value = target->value * 3;
 }
 ]]></script>
 </mui>

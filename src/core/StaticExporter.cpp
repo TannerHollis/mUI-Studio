@@ -16,7 +16,6 @@
 
 #include "core/Document.h"
 #include "core/StyleRules.h"
-#include "core/TsToC.h"
 #include "core/Exporter.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
@@ -294,17 +293,6 @@ bool writeText(const QString &path, const QString &text)
     return true;
 }
 
-QString readTemplate(const QString &name)
-{
-    // The source tree when built here, because it is never older than a copy. Else next to the program.
-    const QStringList dirs = { QStringLiteral(STUDIO_TEMPLATE_DIR), QCoreApplication::applicationDirPath() + QStringLiteral("/templates") };
-    for (const QString &d : dirs) {
-        QFile f(QDir(d).filePath(name));
-        if (f.open(QIODevice::ReadOnly)) return QString::fromUtf8(f.readAll());
-    }
-    return {};
-}
-
 // What the screens use, which decides what config.h turns on.
 struct Usage {
     QSet<QString> tags;
@@ -511,11 +499,6 @@ public:
         if (!generateScripts()) return;
 
         for (const auto &s : m_screens) buildScreen(*s);
-        // A handler in a template runs a function of the screen that is shown.
-        if (!m_muis)
-            for (const auto &t : m_templates)
-                for (const auto &functions : std::as_const(m_script.functions))
-                    for (auto f = functions.begin(); f != functions.end(); ++f) m_script.functions[t->name].insert(f.key(), f.value());
         for (const auto &t : m_templates) buildCopy(*t);
         if (!m_r.errors.isEmpty()) return;
 
@@ -572,30 +555,22 @@ private:
                 for (const Node *c : n->children) {
                     if (!c->isElement()) continue;
                     if (c->tag == QLatin1String("script")) {
-                        const QString type = c->attr(QStringLiteral("type"));
-                        if (type == QLatin1String("muis")) {
-                            m_muis = true;
-                            continue;
-                        }
-                        if (!type.isEmpty() && type != QLatin1String("tinyscript") && type != QLatin1String("ts"))
-                            m_r.errors << QObject::tr("%1: A script has type “%2”. Only “tinyscript” is supported.").arg(s->name, type);
-                        TsToC::ScriptSource src;
-                        src.screen = s->name;
-                        src.text = c->text;
-                        src.file = s->file;
-                        m_scripts.append(src);
+                        m_muis = m_muis || c->attr(QStringLiteral("type")) == QLatin1String("muis");
                     } else {
                         walk(c);
                     }
                 }
             };
             walk(s->doc.root());
+            const QString old = tinyScriptProblem(s->doc.root(), s->name);
+            if (!old.isEmpty()) m_r.errors << old;
         }
-        for (const auto &t : m_templates)
+        for (const auto &t : m_templates) {
             for (const auto &script : typedScriptsOf(t->doc.root())) m_muis = m_muis || !script.second.trimmed().isEmpty();
+            const QString old = tinyScriptProblem(t->doc.root(), Project::templateName(t->name));
+            if (!old.isEmpty()) m_r.errors << old;
+        }
         m_muis = m_muis || hasCode(m_p.globalScript);
-        if (m_muis && !m_scripts.isEmpty())
-            m_r.errors << QObject::tr("%1: The C export takes one script language. Change the other scripts to type “muis”.").arg(m_scripts.first().screen);
     }
 
     // A global script with only comments, as a new project has, adds no script code to the export.
@@ -675,37 +650,7 @@ private:
         return true;
     }
 
-    bool generateScripts()
-    {
-        if (m_muis) return generateTypedScripts();
-        if (m_scripts.isEmpty()) return true;
-        QStringList names;
-        QHash<QString, QList<TsToC::ElementId>> ids;
-        for (const auto &s : m_screens) {
-            names << s->name;
-            QSet<QString> seen;
-            std::function<void(const Node *)> walk = [&](const Node *n) {
-                for (const Node *c : n->children) {
-                    if (!c->isElement() || c->tag == QLatin1String("script")) continue;
-                    const QString id = c->attr(QStringLiteral("id"));
-                    if (!id.isEmpty() && !seen.contains(id)) {
-                        seen.insert(id);
-                        ids[s->name].append({ id, QStringLiteral("ui_%1_%2").arg(ident(s->name), ident(id)), c->tag });
-                    }
-                    walk(c);
-                }
-            };
-            walk(s->doc.root());
-        }
-        QStringList templateNames;
-        for (const auto &t : m_templates) templateNames << Project::templateName(t->name);
-        m_script = TsToC::generate(m_scripts, names, ids, templateNames);
-        for (const QString &e : m_script.errors) m_r.errors << e;
-        for (const QString &w : m_script.warnings) m_r.warnings << w;
-        m_hasScripts = m_script.ok;
-        m_r.natives = m_script.natives;
-        return m_script.ok;
-    }
+    bool generateScripts() { return !m_muis || generateTypedScripts(); }
 
     // ---- one screen's widgets
 
@@ -944,7 +889,6 @@ private:
                 if (!n->parent || n->parent->tag != QLatin1String("tabview")) { m_r.errors << QObject::tr("%1: A <tab> belongs inside a <tabview>.").arg(s.name); return; }
                 L(QStringLiteral("%1 = mui_tabview_add(%2, %3);").arg(v, parent, cString(n->attr(QStringLiteral("title")))));
             } else if (tag == QLatin1String("dialog")) {
-                if (sc.fragment) { m_r.errors << QObject::tr("%1: A template can't add a dialog. Put the dialog in the screen, and open it with show().").arg(s.name); return; }
                 if (!parseBool(n, QStringLiteral("open"), false)) {
                     m_r.warnings << QObject::tr("%1: The dialog “%2” is closed, and exported code can't open it, so it isn't exported.").arg(s.name, n->attr(QStringLiteral("id")));
                     return;
@@ -1053,18 +997,13 @@ private:
             if (tag == QLatin1String("dialog")) anyHandler = true;       // it always clears its pointers when it closes
             if (anyHandler) {
                 QString scripts, hooks;
-                const QHash<QString, int> fns = m_script.functions.value(s.name);
                 const QHash<QString, bool> typed = m_typedFunctions.value(s.name);
                 for (int i = 0; i < 3; ++i) {
                     const QString &hn = names[i];
                     const bool isNav = hn.startsWith(QLatin1Char('@'));
-                    const bool isScript = !hn.isEmpty() && (isNav || fns.contains(hn) || typed.contains(hn));
+                    const bool isScript = !hn.isEmpty() && (isNav || typed.contains(hn));
                     if (isScript && !isNav && typed.contains(hn) && !typed.value(hn)) {
                         m_r.errors << QObject::tr("%1: The handler “%2” takes parameters that an event can't give. A handler takes nothing, or the element.").arg(s.name, hn);
-                        return;
-                    }
-                    if (isScript && !isNav && fns.contains(hn) && fns.value(hn) != 2) {
-                        m_r.errors << QObject::tr("%1: The handler “%2” takes %3 parameters. A handler takes 2: the element and the event.").arg(s.name, hn).arg(fns.value(hn));
                         return;
                     }
                     scripts += (isScript ? cString(hn) : QStringLiteral("0")) + (i < 2 ? ", " : "");
@@ -1244,7 +1183,7 @@ private:
         for (int i = 0; i < parts.size(); ++i) f += QStringLiteral("    c->parts[%1] = %2;\n").arg(i).arg(parts[i]);
         m_copyCode += f + QStringLiteral("    c->number = g_number = g_number % 4095 + 1;\n    mui_obj_invalidate(parent);\n    return root;\n}\n\n");
         if (!m_muis) return;
-        QString add = QStringLiteral("int muis_add_%1(const char *parent_id)\n{\n    mui_obj_t *parent = ui_element(parent_id), *root = parent ? ui_%2_add(parent) : NULL;\n"
+        QString add = QStringLiteral("int muis_add_%1(const char *parent_id)\n{\n    mui_obj_t *parent = parent_id[0] ? ui_element(parent_id) : *g_current->root, *root = parent ? ui_add(parent, \"%1\") : NULL;\n"
                                      "    return root ? ui_copy_around(root)->number : 0;\n}\n\n").arg(name, tc.sid);
         m_addCode += add;
     }
@@ -1275,7 +1214,7 @@ private:
             "/* Forgets the copies and parts that are about to go: `gone`, unless `keep`, and all that it holds. */\n"
             "static void ui_copy_forget_one(mui_obj_t **p, const mui_obj_t *gone, bool keep)\n{\n"
             "    if (!*p || !mui_obj_valid(*p)) return;\n    for (const mui_obj_t *o = keep ? (*p)->parent : *p; o; o = o->parent)\n        if (o == gone) { *p = NULL; return; }\n}\n\n"
-            "void ui_copy_forget(const mui_obj_t *gone, bool keep)\n{\n    for (int i = 0; i < UI_COPIES; i++) {\n"
+            "static void ui_copy_forget(const mui_obj_t *gone, bool keep)\n{\n    for (int i = 0; i < UI_COPIES; i++) {\n"
             "        for (int k = 0; k < %1; k++) ui_copy_forget_one(&g_copies[i].parts[k], gone, keep);\n"
             "        ui_copy_forget_one(&g_copies[i].root, gone, keep);\n    }\n}\n\n"
             "mui_obj_t *ui_copy_of(mui_obj_t *o)\n{\n    const ui_copy_t *c = ui_copy_around(o);\n    return c ? c->root : NULL;\n}\n\n"
@@ -1397,14 +1336,6 @@ private:
             if (QFile::copy(m_assetsHeader, target)) m_r.files << QStringLiteral("assets.h");
         }
 
-        if (m_hasScripts) {
-            const QString muisH = readTemplate(QStringLiteral("muis.h")), muisC = readTemplate(QStringLiteral("muis.c"));
-            if (muisH.isEmpty() || muisC.isEmpty()) { m_r.errors << QObject::tr("Studio's script support files are missing from this build."); return false; }
-            if (!put(QStringLiteral("muis.h"), muisH) || !put(QStringLiteral("muis.c"), muisC) || !put(QStringLiteral("ui_script.h"), m_script.header) ||
-                !put(QStringLiteral("ui_script.c"), m_script.code))
-                return false;
-        }
-
         if (m_muis && (!put(QStringLiteral("muis_scripts.h"), m_muisHeader) || !put(QStringLiteral("muis_scripts.c"), m_muisSource))) return false;
 
         if (!put(QStringLiteral("config.h"), configH()) || !put(QStringLiteral("ui.h"), uiH()) || !put(QStringLiteral("ui.c"), uiC()) ||
@@ -1460,7 +1391,7 @@ private:
 
         c += QStringLiteral("\n/* Layout features. */\n#define MUI_CFG_FLEX_WRAP %1\n#define MUI_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
 
-        const bool anim = m_script.features.contains(QStringLiteral("anim"));
+        const bool anim = m_muisSource.contains(QLatin1String("MUIS_SYS_ANIMATE"));
         c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MUI_CFG_ANIM %1\n#define MUI_CFG_STATE_ANIM %1\n#define MUI_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
 
         bool argb = false, pal = false, alpha = false, rle = false, kern = false;
@@ -1480,22 +1411,7 @@ private:
         c += QStringLiteral("\n/* Flick scrolling, and the bounce at the ends, for lists and scroll views. */\n#define MUI_CFG_KINETIC 1\n#define MUI_CFG_BOUNCE 1\n\n/* Input features that the screens don't use. */\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n");
 
         c += QStringLiteral("\n/* Scripts. */\n");
-        if (m_hasScripts) {
-            int timers = m_o.scriptTimers;
-            if (timers < 0) timers = m_script.features.contains(QStringLiteral("timers")) ? 4 : 0;
-            const bool nav = m_script.features.contains(QStringLiteral("nav"));
-            c += QStringLiteral("#define MUI_SCRIPT_TIMERS %1\n#define MUI_SCRIPT_NAV %2\n").arg(timers).arg(nav ? 1 : 0);
-            // Room for the `on` statements of the screen that has the most, and a few more for a statement in a loop.
-            const int handlers = m_script.features.contains(QStringLiteral("on")) ? m_script.onHandlers + 4 : 0;
-            c += QStringLiteral("#define MUI_SCRIPT_ON %1\n").arg(handlers);
-            const int binds = m_script.features.contains(QStringLiteral("bind")) ? qMin(8, qMax(1, m_script.bindings)) : 0;
-            c += QStringLiteral("#define MUI_SCRIPT_BINDS %1\n#define MUI_SCRIPT_WATCH %2\n").arg(binds).arg(binds * 3);
-            c += QStringLiteral("#define MUI_SCRIPT_DYN %1\n").arg(m_script.features.contains(QStringLiteral("dyn")) ? 1 : 0);
-            c += QStringLiteral("#define MUI_SCRIPT_COPIES %1\n").arg(m_templates.empty() ? 0 : 1);
-            c += QStringLiteral("#define MUI_SCRIPT_STORE %1\n").arg(m_script.features.contains(QStringLiteral("store")) ? 1 : 0);
-        } else {
-            c += m_muis ? QStringLiteral("/* The scripts are in muis_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
-        }
+        c += m_muis ? QStringLiteral("/* The scripts are in muis_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
         c += QStringLiteral("\n#endif\n");
         return c;
     }
@@ -1507,11 +1423,11 @@ private:
         h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mui_display_t *display);\n\n");
         h += QStringLiteral("/* Shows a screen by name. Returns false if there is no such screen. */\nbool ui_show(const char *screen);\n\n");
         h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mui_refresh_step() or mui_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
-        if ((m_muis || m_usage.nav || m_script.features.contains(QStringLiteral("nav"))))
+        if (m_muis || m_usage.nav)
             h += QStringLiteral("/* Asks ui_tick() to show a screen, or to go back when the name is empty. The goto and\n * back attributes, and scripts, call it. */\nvoid ui_navigate_request(const char *name);\n\n");
         if (!m_templates.empty())
-            h += QStringLiteral("/* Adds a copy of a template as the last child of `parent`, and returns it, or NULL.\n * ui_part() returns the element of that name in a copy, and ui_copy_of() the copy\n * that an element is in. */\nmui_obj_t *ui_add(mui_obj_t *parent, const char *name);\n"
-                                "mui_obj_t *ui_part(mui_obj_t *copy, const char *name);\nmui_obj_t *ui_copy_of(mui_obj_t *o);\nvoid ui_copy_forget(const mui_obj_t *gone, bool keep);   /* for muis.c */\n\n");
+            h += QStringLiteral("/* Adds a copy of a template as the last child of `parent`, or of the current screen\n * when `parent` is NULL, and returns it. It returns NULL when UI_COPIES copies are\n * on the screen already, or memory runs out. ui_part() returns the element of that name in a copy, and ui_copy_of() the copy\n * that an element is in. */\nmui_obj_t *ui_add(mui_obj_t *parent, const char *name);\n"
+                                "mui_obj_t *ui_part(mui_obj_t *copy, const char *name);\nmui_obj_t *ui_copy_of(mui_obj_t *o);\n\n");
         h += QStringLiteral("/* The screens, in the order of the project. */\n");
         for (const ScreenCode &s : m_codes) h += QStringLiteral("#define UI_SCREEN_%1 \"%2\"\n").arg(s.sid.toUpper(), s.name);
         h += QStringLiteral("\n/* The elements that have an id. A pointer is NULL while its screen isn't shown. */\n");
@@ -1529,14 +1445,6 @@ private:
         h += QStringLiteral("/* Event handlers that a screen names and no script defines. The library calls each\n * one from mui_input_pointer() and the other input functions. */\n");
         for (const QString &n : m_hooks) h += QStringLiteral("void ui_on_%1(mui_obj_t *obj, mui_event_t event);\n").arg(n);
         if (m_hooks.isEmpty()) h += QStringLiteral("/* No handler needs your code. */\n");
-        h += QStringLiteral("\n/* Functions that scripts call with call(\"name\", argument). The argument is text, and\n * the return value goes back to the script as a number. */\n");
-        for (const QString &n : m_script.natives) h += QStringLiteral("int32_t %1(const char *argument);\n").arg(TsToC::nativeName(n));
-        if (m_script.natives.isEmpty()) h += QStringLiteral("/* No script calls your code. */\n");
-        if (m_script.features.contains(QStringLiteral("store")))
-            h += QStringLiteral("\n/* Where `store` keeps its numbers in the scripts. Write both over flash, EEPROM, or a file.\n"
-                                " * ui_store_get() returns false when the key isn\x27t there, and ui_store_set() returns false\n"
-                                " * when it can\x27t write. A key has at most 23 characters. */\n"
-                                "bool ui_store_get(const char *key, int32_t *value);\nbool ui_store_set(const char *key, int32_t value);\n");
         h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
         return h;
     }
@@ -1577,11 +1485,10 @@ private:
         r += QStringLiteral("Generated by mUI Studio.\n\nThis folder holds the user interface of the project as C code.\n\n"
                             "Build it\n  1. Compile the library: src/*.c and src/widgets/*.c, with the library's include/ folder on the include path.\n"
                             "  2. Add these files to your project: ui.c, ui_assets.c");
-        if (m_hasScripts) r += QStringLiteral(", ui_script.c, muis.c");
         if (m_muis) r += QStringLiteral(", muis_scripts.c");
         r += QStringLiteral(", and ui_port.c.\n  3. Compile everything with -DMUI_CONFIG_FILE=\\\"config.h\\\" and this folder on the include path.\n\n"
                             "Write\n  - ui_port.c: the display, and external memory if the project uses it. Studio never overwrites this file.\n");
-        if (!m_hooks.isEmpty() || !m_script.natives.isEmpty()) r += QStringLiteral("  - The functions in ui_hooks.h: handlers that your screens name, and functions that scripts call.\n");
+        if (!m_hooks.isEmpty()) r += QStringLiteral("  - The functions in ui_hooks.h: handlers that your screens name.\n");
         if (m_muis)
             r += QStringLiteral("  - The functions at the end of muis_scripts.h that your scripts use: board_<name>(), muis_print(),\n"
                                 "    muis_load(), and muis_save(). ui.c has muis_element_get() and muis_element_set().\n"
@@ -1602,8 +1509,7 @@ private:
     {
         QString c;
         c += QStringLiteral("/* Generated by mUI Studio. Do not edit. */\n#include \"ui.h\"\n\n#include <string.h>\n\n#include \"config.h\"\n#include \"ui_assets.h\"\n#include \"ui_hooks.h\"\n");
-        const bool nav = (m_muis || m_usage.nav || m_script.features.contains(QStringLiteral("nav")));
-        c += m_hasScripts ? QStringLiteral("#include \"ui_script.h\"\n#define UI_SCRIPTS 1\n") : QStringLiteral("#define UI_SCRIPTS 0\n");
+        const bool nav = m_muis || m_usage.nav;
         c += m_muis ? QStringLiteral("#include \"muis_scripts.h\"\n#define UI_MUIS 1\n\nstatic void ui_script_call(const char *name, const char *id);\nstatic void ui_timers_clear(void);\n") : QStringLiteral("#define UI_MUIS 0\n");
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
         const bool copies = !m_templates.empty() && m_muis;
@@ -1614,7 +1520,7 @@ private:
                             "static void ui_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
                             "#if UI_NAV\n    if (h->script[i][0] == '@') {\n#if MUI_CFG_CLICK_UP\n        mui_event_stop();             /* the innermost goto or back wins */\n#endif\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
-                            "#if UI_SCRIPTS\n    muis_dispatch(h->script[i], (muis_val)obj, (muis_val)i);\n#endif\n#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
+                            "#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
         if (copies)
             c.replace(QStringLiteral("    ui_script_call(h->script[i], h->id);\n"),
                       QStringLiteral("    {\n        mui_obj_t *const before = g_target;\n        g_target = obj;\n        ui_script_call(h->script[i], h->id);\n        g_target = before;\n    }\n"));
@@ -1656,23 +1562,24 @@ private:
             c += QStringLiteral("}\n\n");
         }
 
-        if (!m_templates.empty()) {
-            c += copyTable() + m_copyCode;
-            c += QStringLiteral("mui_obj_t *ui_add(mui_obj_t *parent, const char *name)\n{\n    if (!parent || !name) return NULL;\n") + m_addCases +
-                 QStringLiteral("    return NULL;\n}\n\n");
-        }
-        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    const void *script;\n#if UI_MUIS\n    uint8_t number;                  /* of the screen in muis_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
+        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    mui_obj_t **root;\n#if UI_MUIS\n    uint8_t number;                  /* of the screen in muis_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
                             "static const ui_screen_t k_screens[] = {\n");
         for (const ScreenCode &s : m_codes)
-            c += QStringLiteral("    { %1, %2_create, %2_destroy, %3%4 },\n").arg(cString(s.name), s.sid, m_hasScripts ? QStringLiteral("&%1").arg(TsToC::scriptSymbol(s.name)) : QStringLiteral("0"),
+            c += QStringLiteral("    { %1, %2_create, %2_destroy, &ui_%2_root%3 },\n").arg(cString(s.name), s.sid,
                                                                           m_muis ? QStringLiteral(", %1, k_%2_elements").arg(m_screenNumbers.value(s.name)).arg(s.sid) : QString());
         c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
                             "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
                             "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
                             "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
-                            "#ifdef UI_COPIES\n    memset(g_copies, 0, sizeof g_copies);\n#endif\n"
-                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_SCRIPTS\n    muis_load((const muis_script_t *)s->script);\n#endif\n#if UI_MUIS\n    ui_timers_clear();\n    muis_enter(s->number);\n    muis_bind();\n#endif\n    return true;\n}\n\n"
+                            "#ifdef UI_COPIES\n    /* a dialog of a template is not a child of the screen */\n    for (int i = 0; i < UI_COPIES; i++)\n        if (g_copies[i].root && mui_obj_valid(g_copies[i].root)) mui_obj_delete(g_copies[i].root);\n    memset(g_copies, 0, sizeof g_copies);\n#endif\n"
+                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_MUIS\n    ui_timers_clear();\n    muis_enter(s->number);\n    muis_bind();\n#endif\n    return true;\n}\n\n"
                             "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
+        if (!m_templates.empty()) {
+            c += copyTable() + m_copyCode;
+            c += QStringLiteral("mui_obj_t *ui_add(mui_obj_t *parent, const char *name)\n{\n    if (!parent) parent = g_current ? *g_current->root : NULL;\n    if (!parent || !name) return NULL;\n") +
+                 (m_muis ? QStringLiteral("    if (!ui_copy_slot()) muis_print(\"template(): no room for another copy. Build with a larger UI_COPIES.\");\n") : QString()) + m_addCases +
+                 QStringLiteral("    return NULL;\n}\n\n");
+        }
         if (m_muis) {
             QString elementGlue = QString::fromLatin1(kElementGlue), systemGlue = QString::fromLatin1(kSystemGlue);
             if (copies) {
@@ -1702,9 +1609,9 @@ private:
             c += QStringLiteral("#if UI_NAV\n/* A change of screen waits for the next ui_tick(), so that a handler never deletes its own element. */\n"
                                 "static char g_nav[24];\nstatic bool g_nav_set;\n\n"
                                 "void ui_navigate_request(const char *name)\n{\n    if (strlen(name) >= sizeof g_nav) return;\n    strcpy(g_nav, name);\n    g_nav_set = true;\n}\n#endif\n\n");
-        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mui_tick(ms);\n#if UI_SCRIPTS\n    muis_tick(ms);\n#endif\n#if UI_MUIS\n    ui_timers_run(ms);\n#endif\n"
+        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mui_tick(ms);\n#if UI_MUIS\n    ui_timers_run(ms);\n#endif\n"
                             "#if UI_NAV\n    if (g_nav_set) {\n        g_nav_set = false;\n        if (g_nav[0]) {\n            const ui_screen_t *s = ui_find(g_nav);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
-                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_SCRIPTS\n    muis_bind_run();                  /* bindings run after the timers and a change of screen */\n#endif\n#if UI_MUIS\n    muis_bind();\n#endif\n}\n");
+                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_MUIS\n    muis_bind();\n#endif\n}\n");
         return c;
     }
 
@@ -1717,9 +1624,6 @@ private:
     int m_maxParts = 0;
     QHash<QString, const Resource *> m_res;
     QSet<QString> m_usedRes;
-    QList<TsToC::ScriptSource> m_scripts;
-    TsToC::Result m_script;
-    bool m_hasScripts = false;
     bool m_muis = false;            // the scripts are in the typed language
     QString m_muisHeader, m_muisSource;
     QHash<QString, int> m_screenNumbers;

@@ -17,7 +17,8 @@ static int g_count, g_external_reads;
 static FILE *g_bin;
 
 void board_report(int32_t value) { if (g_count < 64) g_reports[g_count++] = value; }
-void muis_print(const char *text) { (void)text; }
+static int g_full;
+void muis_print(const char *text) { if (strstr(text, "UI_COPIES")) g_full++; }
 void ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
     (void)ctx; (void)area; (void)pixels; (void)len;
@@ -100,6 +101,27 @@ int main(void)
     ui_tick(20);
     CHECK(g_count == 1 && g_reports[0] == 60);
     CHECK(ui_main_list->child == first && !first->next);
+    /* A template with a dialog, added to the screen itself. Esc answers it, and its handler runs. */
+    mui_emit(ui_main_q, MUI_EV_CLICKED);
+    ui_tick(20);
+    g_count = 0;
+    mui_input_key(MUI_KEY_ESC);
+    ui_tick(20);
+    ui_tick(20);
+    CHECK(g_count == 1 && g_reports[0] == 77);
+
+    /* Without a parent, the copy goes to the screen. */
+    mui_obj_t *last = ui_main_one->parent->child;
+    while (last->next) last = last->next;
+    mui_emit(ui_main_one, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(last->next && !strcmp(mui_label_text(last->next->child), "loose"));
+
+    /* A screen holds 32 copies, and an add past that says so. */
+    CHECK(g_full == 0);
+    mui_emit(ui_main_more, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_full > 0);
     printf("OK\n");
     return 0;
 }

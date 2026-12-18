@@ -141,6 +141,8 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
         if (!parsed.ok()) continue;
         const QString name = Project::templateName(key);
         if (!program.addTemplate(name, typedScriptsOf(parsed.root.get()), project.screenXml(key).toUtf8(), error)) return false;
+        const QString old = tinyScriptProblem(parsed.root.get(), name);
+        if (!old.isEmpty()) { *error = old; return false; }
         m_templates.emplace(name, std::move(parsed.root));
     }
 
@@ -154,6 +156,8 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
             return false;
         }
         doc->reset(parsed.root.release(), parsed.device);
+        const QString old = tinyScriptProblem(doc->root(), name);
+        if (!old.isEmpty()) { *error = old; return false; }
         const int n = program.addScreen(name, typedScriptsOf(doc->root()), XmlIO::write(doc->root(), doc->device()).toUtf8(), error);
         if (n < 0) return false;
         if (name == screen) {
@@ -415,6 +419,11 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
     case MUI_SC_SYS_FIND:
         *result = t->element(QString::fromUtf8(texts[0])) != nullptr;
         return true;
+    case MUI_SC_SYS_ADD: {
+        Node *parent = texts[0][0] ? t->element(QString::fromUtf8(texts[0])) : t->m_doc->root();
+        *result = parent ? t->addCopy(parent, QString::fromUtf8(texts[1])) : 0;    // 0 if it isn't added, as on the device
+        return true;
+    }
     default:
         break;
     }
@@ -432,11 +441,6 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         n->children.clear();
         *result = 1;
         return true;
-    case MUI_SC_SYS_ADD: {
-        const int number = t->addCopy(n, QString::fromUtf8(texts[1]));
-        *result = number;                                   // 0 if it isn't added, as on the device
-        return true;
-    }
     case MUI_SC_SYS_ANIMATE:                                // a test shows where the animation ends
         *result = set(texts[0], texts[1], numbers[0], nullptr, user);
         return true;

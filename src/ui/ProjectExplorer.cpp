@@ -168,7 +168,7 @@ void ProjectExplorer::rebuild()
             script->setData(0, RoleOrdinal, i);
             script->setFlags(script->flags() | Qt::ItemIsEditable);
             if (scripts[i]->attr(QStringLiteral("type")) != QLatin1String("muis"))
-                script->setToolTip(0, tr("A TinyScript script"));
+                script->setToolTip(0, tr("A TinyScript script. Rewrite it in muis to build."));
         }
     }
     auto *res = folder(root, tr("Resources"), TResources);

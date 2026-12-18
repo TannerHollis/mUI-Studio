@@ -18,7 +18,6 @@ public:
 
     void setScope(const ScriptIntel::Scope &scope) { m_scope = scope; }
     // For a script of the typed language. It completes and hints from the typed language and the names of the scope.
-    void setTyped(bool typed) { if (typed != m_typed) { m_typed = typed; hideAll(); } }
     const ScriptIntel::Scope &scope() const { return m_scope; }
 
     bool listVisible() const;
@@ -64,5 +63,4 @@ private:
     QListWidget *m_rows;
     QLabel *m_doc;
     QLabel *m_hint;
-    bool m_typed = false;
 };

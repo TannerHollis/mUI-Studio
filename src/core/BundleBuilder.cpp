@@ -141,7 +141,6 @@ BundleReport run(const Project &project)
     std::array<quint32, MUI_BUNDLE_SECTIONS> align{ 4, 4, 4, 4, 4 };
     ScriptProgram program;
     program.setAssets(project.dataNames());
-    bool tinyScript = false;
     auto readText = [&](const QString &relative, QByteArray *out) {
         if (relative.isEmpty()) return;
         QFile f(project.resolve(relative));
@@ -170,7 +169,8 @@ BundleReport run(const Project &project)
         const QStringList links = Schema::linkProblems(xml.root.get(), screen);
         if (!links.isEmpty()) { rep.errors << links; continue; }
         const auto scripts = typedScriptsOf(xml.root.get());
-        tinyScript = tinyScript || (doc.contains("<script") && scripts.isEmpty());
+        const QString old = tinyScriptProblem(xml.root.get(), screen);
+        if (!old.isEmpty()) { rep.errors << old; continue; }
         QString why;
         const int number = program.addScreen(name, scripts, doc, &why);
         if (number < 0) {
@@ -198,6 +198,8 @@ BundleReport run(const Project &project)
             rep.errors << QObject::tr("The template %1, line %2: %3").arg(name).arg(xml.errorLine).arg(xml.error);
             continue;
         }
+        const QString old = tinyScriptProblem(xml.root.get(), name);
+        if (!old.isEmpty()) { rep.errors << old; continue; }
         QString why;
         if (!program.addTemplate(name, typedScriptsOf(xml.root.get()), doc, &why)) {
             rep.errors << why;
@@ -250,8 +252,6 @@ BundleReport run(const Project &project)
             items << Item{ screen ? QByteArray("@") + QByteArray::number(screen) : QByteArray("main"),
                            QByteArray(reinterpret_cast<const char *>(part), qsizetype(size)), MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS };
         }
-        if (tinyScript)
-            rep.warnings << QObject::tr("The runtime runs one script engine, so the scripts that aren't of type “muis” don't run.");
     }
     // The C that joins the firmware to the board declarations.
     QByteArray apiHeader, apiSource;

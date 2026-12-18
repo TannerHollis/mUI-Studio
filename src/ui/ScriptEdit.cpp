@@ -164,12 +164,6 @@ void ScriptEdit::applyTheme()
     m_gutter->update();
 }
 
-void ScriptEdit::setTyped(bool typed)
-{
-    m_assist->setTyped(typed);
-    m_highlighter->setTyped(typed);
-}
-
 void ScriptEdit::setProblems(const QList<ScriptCheck::Problem> &problems)
 {
     m_problems = problems;

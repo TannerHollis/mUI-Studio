@@ -29,7 +29,6 @@ public:
     // call this again. An `exportOnly` problem is a warning, in another color.
     void setProblems(const QList<ScriptCheck::Problem> &problems);
     // Switches the colors, the completion, and the signature hint to the typed script language.
-    void setTyped(bool typed);
     // The problems that `setProblems()` was given.
     QList<ScriptCheck::Problem> problems() const { return m_problems; }
     // The text of the problems on a line, counting from 1, or an empty string if it has none.

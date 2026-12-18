@@ -55,16 +55,4 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
                                            const QHash<int, QByteArray> &screenXml = {},
                                            const TemplateText &templates = {});
 
-// Checks a script. `ids` are the ids of the elements on the screen. `otherScreens` is what `idsOfOtherScreens()`
-// returned, and it lets the check tell an id on another screen from an id that no screen has. A problem comes with one
-// line, so a script with two problems on a line gives two entries. Every call runs the transpiler, so call it from the
-// GUI thread after the user stops typing.
-QList<Problem> check(const QString &script, const QStringList &ids,
-                    const QHash<QString, QString> &otherScreens = {},
-                     const QStringList &templates = {});
-
-// The ids of the elements of the other screens of the project, as id -> screen name. It reads the project, and
-// remembers what it read until a file changes. `currentPath` is the screen that you are editing, which it skips.
-QHash<QString, QString> idsOfOtherScreens(const Project &project, const QString &currentPath);
-
 }  // namespace ScriptCheck

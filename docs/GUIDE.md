@@ -389,39 +389,28 @@ a property that a rule can't set. The canvas applies your rules as you type.
 
 ## Write a script
 
-A screen's script is in one of two languages: TinyScript, which this section
-describes, or the typed language of
-[Write the global script](#write-the-global-script). The
-[script language reference](../../docs/RUNTIME_LANGUAGE.md) describes every
-TinyScript function and member.
+Scripts are in muis, a small language like C. The [script language
+reference](../../docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
 1. Choose **View > Script**, and then click **Add a script**.
-2. Write functions and statements. A function that an element names in
-   `onclick` takes two parameters: the element and the event.
+2. Write functions. A function that an element names in `onclick` takes nothing,
+   or the element, such as `button *who`.
 3. Press Ctrl+Space, or start typing, to see what you can write at the cursor.
-   Studio lists variables, functions, the elements of your screen with their
-   members, and events. Inside `find("`, it lists the ids of your screen.
+   Studio lists variables, functions, and the elements of your screen with their
+   members. Inside `template("`, it lists your templates.
 
 ![The script editor, with the script of the thermostat screen](images/script-editor.png)
 
-The editor underlines problems as you type. It reports mistakes in the script
-and the few things that the C export can't do, such as a template that the script
-builds at run time. [What the export doesn't do](../EXPORT.md#what-the-export-doesnt-do)
-lists them, with a way around each. A `find` for an id
-on another screen of the project is reported too, because a script finds only
-the elements of its own screen.
+The editor underlines problems as you type.
 
-A script can attach a handler with `on`, keep numbers with `store`, add or
-remove elements with `add`, `remove`, and `clear`, and keep a member in
-step with an expression with `bind`. The C export supports all of them. For the rules, see [Attach a handler with `on`](../EXPORT.md#attach-a-handler-with-on),
-[Keep numbers with `store`](../EXPORT.md#keep-numbers-with-store),
-[Add and remove elements](../EXPORT.md#add-and-remove-elements), and
-[Keep a member in step with `bind`](../EXPORT.md#keep-a-member-in-step-with-bind).
+An older project can have a TinyScript script, which mUI no longer has. The
+project opens, but **Build Bundle** and **Export C Code** name the screen and
+stop. Rewrite the script in muis. Editing it in Studio makes it a muis script.
 
 ## Write the global script
 
 **Project > Global Script** opens two files that all screens share, written in
-the new typed script language (see
+muis (see
 [the language design](../../docs/SCRIPT_LANGUAGE_DESIGN.md)):
 
 - **Global script** (`global.muis`): variables and functions for every screen.
@@ -431,8 +420,8 @@ the new typed script language (see
 Studio underlines errors as you type. Choose **Save** to write the files next
 to the project file, and then save the project so that it remembers them.
 
-**Build Bundle** and **Export C Code** use these files, with the screen scripts
-of type `muis`. The editor checks them as you type, and completes the names that
+**Build Bundle** and **Export C Code** use these files, with the screen
+scripts. The editor checks them as you type, and completes the names that
 they declare, the elements of your screen, and their members. It colors the
 language, and shows the parameters of the call that the cursor is in.
 
@@ -468,19 +457,20 @@ Undo brings a deleted template back. Studio saves templates in the project file.
 ### Add a copy of a template from a script
 
 ```c
-Row *r = list.add(Row);
+Row *r = template("Row", list);
 r.title.text = "Kitchen";
 r.remove();
 ```
 
-`list.add(Row)` adds a copy of the template `Row` as the last element of `list`.
-A name after the copy, such as `r.title`, is the element of that name in that
-copy. A template can have a script of its own. It holds functions only, and
-`title` there means the part of the copy where the event started. From your C
-code, add a copy with `mui_rt_add()`.
+`template("Row", list)` adds a copy of the template `Row` as the last element of
+`list`. Without `list`, the copy goes to the screen. A name after the copy, such
+as `r.title`, is the element of that name in that copy. A template can have a
+script of its own. It holds functions only, and `title` there means the part of
+the copy where the event started. From your C code, add a copy with
+`mui_rt_add()`.
 
-**Test Events** shows the copies that a script adds. **Export C Code** writes a
-function that builds each template.
+**Test Events** shows the copies that a script adds. For the exported C code and
+its limit of copies, see [Templates](../EXPORT.md#templates).
 
 ## Add fonts and images
 
@@ -724,4 +714,4 @@ the **Desktop development with C++** workload. `build.bat` finds it with
 
 **The export stops with an error about a script.** The message names the file
 and line. See
-[Scripts in C](../EXPORT.md#scripts-in-c) for what the export supports.
+[Scripts in C](../EXPORT.md#scripts) for what the export supports.

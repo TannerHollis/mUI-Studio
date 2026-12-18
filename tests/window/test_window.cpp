@@ -47,6 +47,7 @@
 #endif
 #include <QMimeData>
 #include <QDropEvent>
+#include <QInputDialog>
 #include <cmath>
 #include <functional>
 #include <QHelpEvent>
@@ -391,6 +392,8 @@ private slots:
         // The device point (x, y) as a point in the canvas widget.
         auto widgetPoint = [&](int x, int y) {
             DesignCanvas *c = m_win->m_canvas;
+            QCoreApplication::processEvents();
+            c->renderNow();
             for (int wy = 0; wy < c->height(); ++wy)
                 for (int wx = 0; wx < c->width(); ++wx)
                     if (c->toDevice(QPoint(wx, wy)) == QPoint(x, y)) return QPoint(wx, wy);
@@ -3443,6 +3446,130 @@ private slots:
 
     // ---- board events
 
+    // The whole way of a template, as a user goes it: a new project, a template designed on the canvas, a screen with a
+    // button whose script adds a copy, a test of the click, the bundle, and the C code. tests/e2e then compiles and runs
+    // what this leaves in E2E_DIR.
+    void aTemplateWorksFromNewProjectToTheDevice()
+    {
+        QDir(QStringLiteral(E2E_DIR)).removeRecursively();
+        QVERIFY(QDir().mkpath(QStringLiteral(E2E_DIR)));
+        m_win->newProject();
+        QVERIFY(m_win->saveProjectTo(QStringLiteral(E2E_DIR "/app.muiproj")));
+
+        auto drop = [&](const char *tag, int x, int y) -> Node * {
+            DesignCanvas *c = m_win->m_canvas;
+            QCoreApplication::processEvents();
+            c->renderNow();
+            for (int wy = 0; wy < c->height(); ++wy)
+                for (int wx = 0; wx < c->width(); ++wx) {
+                    if (c->toDevice(QPoint(wx, wy)) != QPoint(x, y)) continue;
+                    QMimeData mime;
+                    mime.setData("application/x-mui-tag", tag);
+                    QDropEvent ev(QPointF(wx, wy), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+                    c->dropEvent(&ev);
+                    c->renderNow();
+                    return m_win->m_session.selected();
+                }
+            return nullptr;
+        };
+        auto type = [&](const char *property, const QString &value) {
+            auto *edit = qobject_cast<QLineEdit *>(propertyEditor(property));
+            QVERIFY2(edit, property);
+            edit->setFocus();
+            edit->selectAll();
+            QTest::keyClicks(edit, value);
+            QTest::keyClick(edit, Qt::Key_Return);
+            QCoreApplication::processEvents();
+        };
+        auto pick = [&](const char *property, const QString &value) {
+            auto *combo = qobject_cast<QComboBox *>(propertyEditor(property));
+            QVERIFY2(combo, property);
+            const int at = combo->findText(value);
+            QVERIFY2(at >= 0, qPrintable(value + " is not offered"));
+            combo->setCurrentIndex(at);
+            emit combo->activated(at);
+            QCoreApplication::processEvents();
+        };
+        ScriptPanel *panel = m_win->m_scriptPanel;
+        m_win->findChild<QDockWidget *>("script")->show();
+        auto script = [&](const QString &text) {
+            QCoreApplication::processEvents();
+            if (!panel->script()) panel->findChild<QPushButton *>("addScript")->click();
+            QVERIFY(panel->script());
+            panel->editor()->setPlainText(text);
+            panel->checkNow();
+            QVERIFY2(panel->editor()->problems().isEmpty(), qPrintable(panel->editor()->problems().value(0).message));
+        };
+
+        // The template: a panel with a label and a button that removes the copy.
+        m_inputs = { "Row" };
+        emit m_win->m_explorer->addTemplate();
+        QCOMPARE(m_win->m_doc->path(), Project::templateKey("Row"));
+        Node *title = drop("label", 8, 8);
+        QVERIFY2(title && title->tag == "label" && title->parent->tag == "panel", qPrintable((title ? title->tag + " in " + title->parent->tag : QString("nothing")) + ": " + XmlIO::write(m_win->m_doc->root(), m_win->m_doc->device())));
+        type("Name", "title");
+        QCOMPARE(title->attr("id"), QString("title"));
+        Node *del = drop("button", 120, 8);
+        QVERIFY(del && del->tag == "button" && del->parent->tag == "panel");
+        script("void drop_row() {\n    Row.remove();\n}\n");
+        m_win->m_session.select(del);
+        pick("On click", "drop_row");
+        QCOMPARE(del->attr("onclick"), QString("drop_row"));
+
+        // The screen: a list and a button.
+        m_win->openScreen("main");
+        QVERIFY(!m_win->m_doc->path().startsWith('#'));
+        Node *list = drop("panel", 10, 10);
+        QVERIFY(list && list->tag == "panel");
+        type("Name", "list");
+        Node *go = drop("button", 10, 190);
+        QVERIFY(go && go->tag == "button");
+        type("Name", "go");
+        script("void add_row() {\n    Row *r = template(\"Row\", list);\n    r.title.text = \"hot\";\n}\n");
+        m_win->m_session.select(go);
+        pick("On click", "add_row");
+        m_win->aSave->trigger();
+        QVERIFY(!m_win->m_doc->isModified());
+
+        // Test the click: the copy appears with its parts, and its button removes it.
+        bool tested = false;
+        m_onTest = [&](EventTestDialog *dialog) {
+            auto *events = dialog->findChild<QComboBox *>("testEvent");
+            auto *raise = dialog->findChild<QPushButton *>("testRaise");
+            const int at = events->findText("click: go");
+            QVERIFY2(at >= 0, qPrintable(dialog->findChild<QLabel *>("testProblem")->text()));
+            events->setCurrentIndex(at);
+            QVERIFY(raise->isEnabled());
+            raise->click();
+            QCOMPARE(dialog->findChild<QLabel *>("testProblem")->text(), QString());
+            const Node *shown = nullptr;
+            for (const Node *n : dialog->tester()->screen().root()->children)
+                if (n->attr("id") == "list") shown = n;
+            QVERIFY(shown && shown->children.size() == 1);
+            const Node *row = shown->children.at(0);
+            QCOMPARE(row->attr("id"), QString("#1"));
+            QCOMPARE(row->children.at(0)->attr("id"), QString("#1.title"));
+            QCOMPARE(row->children.at(0)->attr("text"), QString("hot"));
+            int remove = -1;
+            for (int i = 0; i < events->count(); ++i)
+                if (events->itemText(i).contains("#1")) remove = i;
+            QVERIFY2(remove >= 0, "the button of the copy isn't offered");
+            events->setCurrentIndex(remove);
+            raise->click();
+            QCOMPARE(dialog->findChild<QLabel *>("testProblem")->text(), QString());
+            QCOMPARE(shown->children.size(), 0);
+            tested = true;
+        };
+        m_win->aTestEvents->trigger();
+        QVERIFY(tested);
+
+        m_win->aBundle->trigger();
+        QVERIFY2(QFile::exists(QStringLiteral(E2E_DIR "/build/bundle/c/ui_bundle_data.c")), "no bundle");
+        m_win->aExportC->trigger();
+        QVERIFY2(QFile::exists(QStringLiteral(E2E_DIR "/build/c/ui.c")), "no exported code");
+        for (Document *d : m_win->m_docs) d->markSaved();
+    }
+
     void aBoardEventAddsCopiesOfATemplate()
     {
         QTemporaryDir dir;
@@ -3940,6 +4067,19 @@ private:
 
     void pollDialogs()
     {
+        if (auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+            if (m_inputs.isEmpty()) input->reject();
+            else {
+                input->setTextValue(m_inputs.takeFirst());
+                input->accept();
+            }
+            return;
+        }
+        if (auto *test = qobject_cast<EventTestDialog *>(QApplication::activeModalWidget())) {
+            if (m_onTest) std::exchange(m_onTest, nullptr)(test);
+            test->reject();
+            return;
+        }
         auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         if (!box) return;
         ++m_asked;
@@ -3954,6 +4094,8 @@ private:
     std::unique_ptr<MainWindow> m_win;
     QTimer m_poll;
     QList<QMessageBox::StandardButton> m_answers;
+    QStringList m_inputs;                                   // what to type in the next input dialogs
+    std::function<void(EventTestDialog *)> m_onTest;        // what to do in the next event test
     int m_asked = 0, m_unexpected = 0;
 };
 

@@ -218,6 +218,8 @@ void ScriptPanel::checkTypedScript()
         if (relative.isEmpty() || !f.open(QIODevice::ReadOnly)) return QString();
         return QString::fromUtf8(f.readAll()).replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     };
+    // A template that is open and changed, but not saved, counts as it is on its canvas.
+    const_cast<Project *>(project)->collect();
     // Every template is known to the script. The one on show has its own functions too.
     QList<ScriptCheck::TypedBlock> blocks{ { read(project->globalScript) } };
     ScriptCheck::TemplateText templates;

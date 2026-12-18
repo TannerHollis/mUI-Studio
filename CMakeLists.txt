@@ -416,12 +416,20 @@ if(WIN32)
     add_dependencies(test_window studio_icon)
     target_compile_definitions(test_window PRIVATE STUDIO_ICO_FILE="${STUDIO_ICO}")
 endif()
-target_compile_definitions(test_window PRIVATE MUI_ROOT_DIR="${ROOT}")
+target_compile_definitions(test_window PRIVATE MUI_ROOT_DIR="${ROOT}" E2E_DIR="${CMAKE_CURRENT_BINARY_DIR}/e2e_project")
 target_link_libraries(test_window PRIVATE studio_core Qt6::Test Qt6::Svg)
 if(MSVC)
     target_compile_options(test_window PRIVATE /W3 /permissive- /utf-8)
 endif()
 add_test(NAME test_window COMMAND test_window)
+# What test_window made through the window is then compiled and run, as the export and as the bundle.
+add_test(NAME e2e_device COMMAND ${CMAKE_CTEST_COMMAND}
+    --build-and-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e ${CMAKE_CURRENT_BINARY_DIR}/e2e_build
+    --build-generator ${CMAKE_GENERATOR}
+    --build-options -DMUI_ROOT=${ROOT} -DPROJECT_DIR=${CMAKE_CURRENT_BINARY_DIR}/e2e_project -DCMAKE_BUILD_TYPE=Release
+    --test-command ${CMAKE_CTEST_COMMAND} --output-on-failure)
+set_tests_properties(test_window PROPERTIES FIXTURES_SETUP e2e)
+set_tests_properties(e2e_device PROPERTIES FIXTURES_REQUIRED e2e)
 studio_deploy(test_window offscreen)
 set_tests_properties(test_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 if(NOT STUDIO_WINDEPLOYQT AND WIN32)

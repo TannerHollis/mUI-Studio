@@ -46,6 +46,17 @@ public:
     // `error`, if a value is wrong or the script stopped.
     bool fire(const QString &event, const QStringList &values, QString *error);
 
+    // An element that has an On click script, as a test can click it.
+    struct Click {
+        quint64 uid = 0;
+        QString label;                  // its name, or its tag and text
+    };
+    // The elements to click, in the order of the screen. A script that adds or removes elements changes them.
+    QList<Click> clickable() const;
+    // Clicks one: runs the function that its `onclick` names. Returns false, and says why in `error`, if there is
+    // no such element or function, or the script stopped.
+    bool click(quint64 uid, QString *error);
+
     // What the script has done so far: prints, board calls, and requests such as a change of screen.
     const QStringList &log() const { return m_log; }
 
@@ -65,6 +76,7 @@ private:
     int addCopy(Node *parent, const QString &name);
     std::map<QString, std::unique_ptr<Node>> m_templates;     // the `mui` element of each template
     int m_copies = 0;
+    Node *m_target = nullptr;           // the element of the click that runs
     void runBindings();
 
     static bool get(const char *id, const char *property, int32_t *number, const char **text, void *user);

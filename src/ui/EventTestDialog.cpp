@@ -62,23 +62,32 @@ EventTestDialog::EventTestDialog(const Project &project, const QString &screen, 
 
 void EventTestDialog::restart()
 {
-    const QString was = m_event->currentText();
     m_tester = std::make_unique<EventTester>();
     QString error;
     const bool ok = m_tester->load(m_project, m_screen->currentText(), &error);
-    m_event->blockSignals(true);
-    m_event->clear();
-    if (ok)
-        for (const EventTester::Event &e : m_tester->events()) m_event->addItem(e.name);
-    m_event->setCurrentIndex(qMax(0, m_event->findText(was)));
-    m_event->blockSignals(false);
-    if (ok && !m_event->count()) error = tr("The board declarations list no events. Add one, such as: event void alarm(int code);");
+    if (!ok) m_tester.reset();
+    listEvents();
+    if (ok && !m_event->count())
+        error = tr("There is nothing to raise. Give an element an On click script, or add a board event, such as: event void alarm(int code);");
     m_problem->setText(error);
     m_problem->setVisible(!error.isEmpty());
-    if (!ok) m_tester.reset();
     chooseEvent();
     if (m_tester) m_tester->setRects(Renderer::instance().render(m_tester->screen()).rects);
     refresh();
+}
+
+// A board event has no data in the list, and a click has the element's uid.
+void EventTestDialog::listEvents()
+{
+    const QString was = m_event->currentText();
+    m_event->blockSignals(true);
+    m_event->clear();
+    if (m_tester) {
+        for (const EventTester::Event &e : m_tester->events()) m_event->addItem(e.name);
+        for (const EventTester::Click &c : m_tester->clickable()) m_event->addItem(tr("click: %1").arg(c.label), c.uid);
+    }
+    m_event->setCurrentIndex(qMax(0, m_event->findText(was)));
+    m_event->blockSignals(false);
 }
 
 void EventTestDialog::chooseEvent()
@@ -88,8 +97,8 @@ void EventTestDialog::chooseEvent()
     m_values.clear();
     auto *form = new QFormLayout(m_fields);
     form->setContentsMargins(0, 0, 0, 0);
-    bool can = false;
-    if (m_tester && m_event->currentIndex() >= 0) {
+    bool can = m_tester && m_event->currentData().isValid();       // a click takes no values
+    if (m_tester && !can && m_event->currentIndex() >= 0) {
         const EventTester::Event e = m_tester->events().at(m_event->currentIndex());
         can = e.testable;
         for (const EventTester::Param &p : e.params) {
@@ -113,7 +122,12 @@ void EventTestDialog::raise()
     QStringList values;
     for (const QLineEdit *e : std::as_const(m_values)) values << e->text();
     QString error;
-    m_tester->fire(m_event->currentText(), values, &error);
+    const QVariant clicked = m_event->currentData();
+    if (clicked.isValid()) m_tester->click(clicked.toULongLong(), &error);
+    else m_tester->fire(m_event->currentText(), values, &error);
+    m_tester->setRects(Renderer::instance().render(m_tester->screen()).rects);
+    listEvents();
+    chooseEvent();
     m_problem->setText(error);
     m_problem->setVisible(!error.isEmpty());
     refresh();

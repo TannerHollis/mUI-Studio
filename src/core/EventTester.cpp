@@ -5,6 +5,7 @@
 #include <QObject>
 #include <array>
 #include <cstring>
+#include <functional>
 #include <utility>
 
 #include "core/Project.h"
@@ -306,8 +307,80 @@ void EventTester::runBindings()
     if (status != MUI_SC_OK) m_log << QStringLiteral("bind: %1").arg(QString::fromUtf8(mui_sc_status_text(status)));
 }
 
+namespace {
+
+// The number of the copy of a template that an element is in, or 0.
+int copyOf(const Node *n)
+{
+    for (; n; n = n->parent) {
+        const QString id = n->attr(QStringLiteral("id"));
+        if (id.startsWith(QLatin1Char('#'))) return id.mid(1).section(QLatin1Char('.'), 0, 0).toInt();
+    }
+    return 0;
+}
+
+}  // namespace
+
+QList<EventTester::Click> EventTester::clickable() const
+{
+    QList<Click> out;
+    std::function<void(const Node *)> walk = [&](const Node *n) {
+        if (!n->isElement()) return;
+        if (!n->attr(QStringLiteral("onclick")).isEmpty()) {
+            QString label = n->attr(QStringLiteral("id"));
+            if (label.isEmpty()) {
+                label = QStringLiteral("%1 “%2”").arg(n->tag, n->has(QStringLiteral("text")) ? n->attr(QStringLiteral("text")) : n->text.trimmed());
+                if (const int copy = copyOf(n)) label += QStringLiteral(" in #%1").arg(copy);
+            }
+            out.append({ n->uid, label });
+        }
+        for (const Node *c : n->children) walk(c);
+    };
+    walk(m_doc->root());
+    return out;
+}
+
+bool EventTester::click(quint64 uid, QString *error)
+{
+    // The elements of a copy are not in the index of the document, so this walks the tree.
+    QList<Node *> todo{ m_doc->root() };
+    Node *n = nullptr;
+    while (!n && !todo.isEmpty()) {
+        Node *next = todo.takeFirst();
+        if (next->uid == uid) n = next;
+        todo << next->children;
+    }
+    const QByteArray name = n ? n->attr(QStringLiteral("onclick")).toUtf8() : QByteArray();
+    if (name.isEmpty()) {
+        *error = QObject::tr("That element has no On click script.");
+        return false;
+    }
+    const char *signature = mui_sc_signature(&m_vm, name.constData());
+    const QByteArray id = n->has(QStringLiteral("id")) ? n->attr(QStringLiteral("id")).toUtf8() : QByteArray("~self");
+    m_target = n;
+    m_vm.fault_line = 0;
+    mui_sc_status_t status = MUI_SC_E_NAME;
+    mui_sc_value_t self;
+    if (signature && !std::strcmp(signature, "v")) status = mui_sc_call(&m_vm, name.constData(), "v", nullptr, nullptr);
+    else if (signature && !std::strcmp(signature, "ve") && mui_sc_element(&m_vm, id.constData(), &self))
+        status = mui_sc_call(&m_vm, name.constData(), "ve", &self, nullptr);
+    m_target = nullptr;
+    if (status == MUI_SC_E_NAME) {
+        m_log << QObject::tr("%1: no script on this screen handles it.").arg(QString::fromUtf8(name));
+        return true;
+    }
+    if (status != MUI_SC_OK) {
+        *error = m_vm.fault_line ? QObject::tr("The script stopped on line %1: %2.").arg(m_vm.fault_line).arg(QString::fromUtf8(mui_sc_status_text(status)))
+                                 : QString::fromUtf8(mui_sc_status_text(status));
+        return false;
+    }
+    runBindings();
+    return true;
+}
+
 Node *EventTester::element(const QString &id) const
 {
+    if (id == QLatin1String("~self")) return m_target;
     QList<Node *> todo{ m_doc->root() };
     while (!todo.isEmpty()) {
         Node *n = todo.takeFirst();
@@ -411,8 +484,8 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         said(QObject::tr("asked to show the screen %1").arg(QString::fromUtf8(texts[0])));
         *result = 1;
         return true;
-    case MUI_SC_SYS_COPY:                                   // a test raises board events, which start on no element
-        *result = 0;
+    case MUI_SC_SYS_COPY:                                   // the copy of the element that was clicked
+        *result = copyOf(t->m_target);
         return true;
     case MUI_SC_SYS_MILLIS:                                 // no time passes in a test
         *result = 0;
@@ -465,11 +538,15 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         return true;
     case MUI_SC_SYS_REMOVE:
         if (!n->parent) return false;
+        for (const Node *p = t->m_target; p; p = p->parent)
+            if (p == n) t->m_target = nullptr;          // the clicked element goes with it
         n->parent->children.removeOne(n);
         delete n;
         *result = 1;
         return true;
     case MUI_SC_SYS_CLEAR:
+        for (const Node *p = t->m_target ? t->m_target->parent : nullptr; p; p = p->parent)
+            if (p == n) t->m_target = nullptr;
         qDeleteAll(n->children);
         n->children.clear();
         *result = 1;

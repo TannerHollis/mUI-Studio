@@ -598,6 +598,10 @@ To see what your scripts do when the firmware raises an event, choose
 each parameter, and click **Raise Event**. For an array of numbers, put commas
 between the values.
 
+To test an **On click** script, choose the element in the same list, such as
+**click: go**, and then click **Raise Event**. The list follows the screen, so
+it offers the buttons of a copy of a template that a script added.
+
 The window shows the screen as the script leaves it, and lists the calls to your
 board functions, the output of `print`, and each change of screen that the script
 asks for. Variables keep their values until you click **Restart Screen**.

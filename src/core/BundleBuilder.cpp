@@ -205,10 +205,14 @@ BundleReport run(const Project &project)
             rep.errors << why;
             continue;
         }
+        // The runtime takes no script in a copy. The functions are in the script image already.
+        for (qsizetype i = xml.root->children.size() - 1; i >= 0; --i)
+            if (xml.root->children[i]->tag == QLatin1String("script")) delete xml.root->children.takeAt(i);
+        const QByteArray bare = XmlIO::write(xml.root.get(), xml.device).toUtf8();
         uint8_t *compiled = nullptr;
         uint32_t compiledSize = 0;
         char error[96];
-        if (!mui_bundle_compile_screen(doc.constData(), size_t(doc.size()), &compiled, &compiledSize, error)) {
+        if (!mui_bundle_compile_screen(bare.constData(), size_t(bare.size()), &compiled, &compiledSize, error)) {
             rep.errors << QObject::tr("Could not compile the template %1: %2").arg(name, QString::fromUtf8(error));
             continue;
         }

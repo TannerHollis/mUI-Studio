@@ -2849,6 +2849,9 @@ private slots:
         // The float row and the Display tab's box are one setting.
         QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
+        auto *memoryMode = dialog.findChild<QComboBox *>("targetMemory");
+        QVERIFY(memoryMode && memoryMode->currentData().toString() == "pool");
+        memoryMode->setCurrentIndex(memoryMode->findData("stdlib"));
         // The runtime's limits are in a table with the default, and a value that you set is saved with the profile.
         auto *timers = dialog.findChild<QSpinBox *>("limit:MUI_RT_TIMER_MAX");
         QVERIFY(timers && dialog.findChild<QTableWidget *>("limitTable")->rowCount() >= 20);
@@ -2861,6 +2864,7 @@ private slots:
         QCOMPARE(p.target.preset, QString("standard"));
         QCOMPARE(p.target.limits.value("screens"), 3);
         QCOMPARE(p.target.limits.value("MUI_RT_TIMER_MAX"), 4);
+        QCOMPARE(p.target.memory, QString("stdlib"));
         QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
         p.undo()->undo();
         QVERIFY(p.target.isFull() && !p.noFloat);

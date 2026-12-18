@@ -61,6 +61,7 @@ PoolEstimate estimate(const Project &project)
             if (c->tag == QLatin1String("style")) rules << StyleRules::parse(c->text);
         PoolEstimate::Page page;
         page.key = key;
+        page.templ = project.templates.contains(key);
         page.bytes = block(24) + block(48);                          // the document and the root
         std::function<void(const Node *)> walk = [&](const Node *n) {
             if (n->tag == QLatin1String("script")) {
@@ -70,6 +71,7 @@ PoolEstimate estimate(const Project &project)
             if (!n->isElement() || n->tag == QLatin1String("style")) return;
             if (n->tag != QLatin1String("mui")) {
                 ++page.elements;
+                if (n->tag == QLatin1String("image")) out.imageRow = out.stride;
                 int b = block(widgetSize(n->tag));
                 const QString text = textOf(n);
                 if (n->tag == QLatin1String("label") || n->tag == QLatin1String("button")) b += block(utf8(text) + 1);
@@ -124,7 +126,12 @@ PoolEstimate estimate(const Project &project)
         };
         walk(xml.root.get());
         out.pages << page;
-        if (!Project::isTemplate(key) && page.bytes > out.largestBytes) {
+        if (page.templ && out.copyBytes == 0) {
+            // The copy has the elements of the template, and the runtime counts its page without the document and the root.
+            out.copyBytes = std::max(0, page.bytes - block(24) - block(48));
+            out.copyName = key;
+        }
+        if (!page.templ && page.bytes > out.largestBytes) {
             out.largestBytes = page.bytes;
             out.largestPage = key;
         }
@@ -143,16 +150,34 @@ PoolEstimate estimate(const Project &project)
 
 }  // namespace Pool
 
+int PoolEstimate::exported(int bandLines, int storage) const
+{
+    int sum = 0;
+    for (const Page &p : pages)
+        if (!p.templ) sum += p.bytes;
+    const int fixed = Pool::block(stride * bandLines) + (storage > 0 ? Pool::block(storage & ~7) : 0);
+    const int images = imageRow > 0 ? 2 * Pool::block(std::max(stride, 4 * 320)) : 0;     // the work buffer of an image that is scaled or compressed
+    return (fixed + sum + images + (sum + fixed) / 4 + 255) & ~7;
+}
+
 int PoolEstimate::total(int lines, bool doubleBuffer, int storage) const
 {
     const int band = Pool::block(stride * lines) * (doubleBuffer ? 2 : 1);
     return band + (storage > 0 ? Pool::block(storage & ~7) : 0) + largestBytes;
 }
 
-QStringList PoolEstimate::describe(int bandLines) const
+QStringList PoolEstimate::describe(int bandLines, const QString &memory) const
 {
     QStringList out;
     if (pages.isEmpty()) return out;
+    if (memory == QLatin1String("stdlib")) {
+        out << QObject::tr("Memory: the standard malloc() and free() (MUI_CFG_STDLIB_ALLOC=1). There is no pool to size. The largest screen takes about %1 bytes of the heap.").arg(largestBytes);
+        return out;
+    }
+    if (memory == QLatin1String("custom")) {
+        out << QObject::tr("Memory: your own allocator, from mui_set_allocator() or mui_rt_set_heap(). There is no pool to size. The largest screen takes about %1 bytes.").arg(largestBytes);
+        return out;
+    }
     out << QObject::tr("The pool (mui_rt_set_pool) for a 32-bit board, in bytes:");
     out << QObject::tr("  Largest screen: %1 needs %2 (%3 elements). Only one screen is loaded at a time, so this one counts, not the sum.")
                .arg(largestPage).arg(largestBytes).arg([&] { for (const Page &p : pages) if (p.key == largestPage) return p.elements; return 0; }());
@@ -160,7 +185,12 @@ QStringList PoolEstimate::describe(int bandLines) const
                .arg(stride).arg(Pool::block(stride * bandLines)).arg(bandLines);
     out << QObject::tr("  Storage buffer: a block of the buffer size that you give mui_storage_init(), rounded down to 8, if the bundle is in external storage.");
     out << QObject::tr("  Pool for the largest screen and a band of %1 lines: about %2 bytes, plus the storage buffer.").arg(bandLines).arg(total(bandLines, false, 0));
-    out << QObject::tr("  Add the page of each template for every copy that can be on a screen at once, and a row or two of an image that is scaled or compressed.");
+    if (copyBytes > 0)
+        out << QObject::tr("  Each copy of the template %1 that a script adds takes about %2 bytes more, so add that for each copy that can exist at once.").arg(copyName).arg(copyBytes);
+    else
+        out << QObject::tr("  No template adds copies to the pool.");
+    if (imageRow > 0)
+        out << QObject::tr("  An image that is scaled or compressed draws with a work buffer of one row: add about %1 bytes (twice, until the library takes it from the pool no more).").arg(2 * Pool::block(imageRow));
     out << QObject::tr("  The loader reads up to %1 bytes of strings of one element at a time.").arg(window);
     if (scripts) out << QObject::tr("  The script VM takes %1 bytes of its own, and the script memory is the size that you give mui_rt_sc_config_t.").arg(vmBytes);
     return out;

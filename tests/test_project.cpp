@@ -8,6 +8,7 @@
 #include "core/ScriptStarter.h"
 #include "core/PoolEstimate.h"
 #include "core/TargetProfile.h"
+#include "mui/mui_bundle.h"
 #include "mui/mui_rt_target.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
@@ -329,6 +330,34 @@ private slots:
         QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
     }
 
+    // The screen compiler takes Studio's profile, so that Studio and the mui_screen tool apply one rule.
+    void theCompilerChecksTheProfileOfTheTarget()
+    {
+        const QByteArray ok = "<mui><button text=\"B\"/></mui>", tabs = "<mui><tabview><tab/><tab/><tab/></tabview></mui>";
+        const auto compile = [](const QByteArray &xml) {
+            uint8_t *out = nullptr;
+            uint32_t size = 0;
+            char error[96] = {};
+            const bool good = mui_bundle_compile_screen(xml.constData(), size_t(xml.size()), &out, &size, error);
+            free(out);
+            return good ? QString() : QString::fromUtf8(error);
+        };
+        {
+            TargetProfile t = Targets::preset("minimal");
+            Targets::CompilerProfile scope(t, false);
+            QVERIFY2(scope.error.isEmpty(), qPrintable(scope.error));
+            QVERIFY(compile(ok).isEmpty());
+            QVERIFY2(compile(tabs).contains("MUI_USE_TABVIEW"), qPrintable(compile(tabs)));
+        }
+        QVERIFY(compile(tabs).isEmpty());                       // the profile ends with its scope
+        {
+            TargetProfile t;
+            t.limits.insert("MUI_CFG_TABS_MAX", 2);
+            Targets::CompilerProfile scope(t, false);
+            QVERIFY2(compile(tabs).contains("MUI_CFG_TABS_MAX"), qPrintable(compile(tabs)));
+        }
+    }
+
     // The pool follows the runtime's formula: its worked example is 280 bytes, and the largest screen counts.
     void thePoolOfAScreenFollowsTheRuntimesFormula()
     {
@@ -391,6 +420,21 @@ private slots:
         QVERIFY(config.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(config.readAll());
         QVERIFY(text.contains("The target of the project") && text.contains("#define MUI_CFG_KINETIC 0"));
+        // Where the library's memory comes from: a pool in ui.c by default, malloc() or your own allocator when you choose.
+        const auto exported = [&](const char *name) {
+            QFile f(QDir(StaticExporter::run(p, options).outputDir).filePath(name));
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        QCOMPARE(p.target.memory, QString("pool"));
+        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0"));
+        QVERIFY(exported("ui.c").contains("mui_set_allocator(ui_pool_alloc, ui_pool_free, NULL)") && exported("ui.c").contains("UI_POOL_SIZE"));
+        QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Largest screen"));
+        p.target.memory = "stdlib";
+        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1") && !exported("ui.c").contains("ui_pool_alloc"));
+        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("There is no pool to size"), "report");
+        p.target.memory = "custom";
+        QVERIFY(exported("config.h").contains("mui_set_allocator() with your own functions") && !exported("ui.c").contains("ui_pool_alloc"));
+        p.target.memory = "pool";
         // A script feature that the target turned off fails the build at its line.
         p.screenText.insert("a", "<mui><label id=\"t\"/><script type=\"muis\">void tick() { }\nvoid on_open() {\n    after(100, tick);\n}</script></mui>");
         p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", false);

@@ -9,6 +9,7 @@
 #include "core/XmlIO.h"
 
 #include <functional>
+#include "mui/mui_bundle.h"
 #include "mui/mui_rt_target.h"
 
 namespace Targets {
@@ -180,6 +181,33 @@ QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat)
     tags.remove(QStringLiteral("mui"));
     for (const QString &t : std::as_const(tags)) off.insert(tagKey(t));
     return off;
+}
+
+CompilerProfile::CompilerProfile(const TargetProfile &profile, bool noFloat)
+{
+    QStringList macros;
+    const QSet<QString> offSet = effectiveOff(profile, noFloat);
+    for (const Row &r : tagRows())
+        if (offSet.contains(tagKey(r.name)) && !r.macro.isEmpty() && !macros.contains(r.macro)) macros << r.macro;
+    for (const QString &s : offSet)
+        if (!s.startsWith(QLatin1Char('<')) && !macros.contains(s)) macros << s;
+    macros.sort();
+    off = macros.join(QLatin1Char(' ')).toLatin1();
+    QList<QByteArray> names;
+    QList<mui_bundle_limit_t> limits;
+    for (auto it = profile.limits.cbegin(); it != profile.limits.cend(); ++it)
+        if (it.key().startsWith(QLatin1String("MUI_")) && it.value() > 0) names << it.key().toLatin1();
+    for (const QByteArray &n : std::as_const(names)) limits.append({ n.constData(), profile.limits.value(QString::fromLatin1(n)) });
+    char err[96] = {};
+    if (off.isEmpty() && limits.isEmpty()) { mui_bundle_set_profile(nullptr, err); return; }
+    const mui_bundle_profile_t p{ off.constData(), limits.isEmpty() ? nullptr : limits.constData(), size_t(limits.size()) };
+    if (!mui_bundle_set_profile(&p, err)) error = QString::fromUtf8(err);
+}
+
+CompilerProfile::~CompilerProfile()
+{
+    char err[96];
+    mui_bundle_set_profile(nullptr, err);
 }
 
 bool tagAllowed(const TargetProfile &profile, const QString &tag)

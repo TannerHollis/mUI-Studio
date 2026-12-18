@@ -66,6 +66,7 @@ struct ProjectPropertiesDialog::Ui {
     QTreeWidget *targetTree;
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
+    QComboBox *memoryMode;
     QTableWidget *limitTable;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -269,6 +270,14 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     for (QSpinBox *s : { u->screensLimit, u->elementsLimit }) { s->setRange(0, 9999); s->setSpecialValueText(tr("No limit")); }
     u->screensLimit->setValue(project->target.limits.value("screens"));
     u->elementsLimit->setValue(project->target.limits.value("elements"));
+    u->memoryMode = new QComboBox;
+    u->memoryMode->setObjectName("targetMemory");
+    u->memoryMode->addItem(tr("Static pool (no malloc)"), "pool");
+    u->memoryMode->addItem(tr("Standard malloc and free"), "stdlib");
+    u->memoryMode->addItem(tr("My own allocator"), "custom");
+    u->memoryMode->setCurrentIndex(qMax(0, u->memoryMode->findData(project->target.memory)));
+    u->memoryMode->setToolTip(tr("Where the library's memory comes from. With a static pool the firmware links no malloc(), and the build report gives the size of the pool. With the other two there is nothing to size."));
+    limits->addRow(tr("Memory"), u->memoryMode);
     limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
@@ -339,6 +348,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     });
     connect(u->noFloat, &QCheckBox::toggled, this, [this] { refreshTarget(); });
     connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    connect(u->memoryMode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
     connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     refreshTarget();
     tabs->setCurrentIndex(qBound(0, page, 3));
@@ -388,6 +398,7 @@ void ProjectPropertiesDialog::refreshTarget()
             measured = tr("%1: %2. Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
+    p.memory = u->memoryMode->currentData().toString();
     p.limits.remove("screens");
     p.limits.remove("elements");
     for (int r = 0; r < u->limitTable->rowCount(); ++r)

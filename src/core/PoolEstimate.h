@@ -15,6 +15,7 @@ struct PoolEstimate {
         QString key;                // the screen name, or "#Name" for a template
         int bytes = 0;              // what its document, its elements, and their texts and records take
         int elements = 0;
+        bool templ = false;         // a template: its copies are added at run time
     };
     QList<Page> pages;              // every screen and template
     QString largestPage;            // the screen, not a template, that needs the most
@@ -25,9 +26,17 @@ struct PoolEstimate {
     int vmBytes = 456;              // the script VM, which is separate from the pool
     bool scripts = false;           // a screen has a script
     // Lines for a build report, with the pool for a band of `bandLines` lines (and twice that for double buffering).
-    QStringList describe(int bandLines = 8) const;
+    QStringList describe(int bandLines = 8, const QString &memory = QStringLiteral("pool")) const;
     // The pool for a display band of `lines` lines, one buffer or two, and a storage buffer of `storage` bytes (0 for none).
     int total(int lines, bool doubleBuffer, int storage) const;
+    // What a program of exported C needs: it creates every screen at once, so it is the sum of the screens, with a margin.
+    // `bandLines` is the band that ui_port_display() sets (16), and `storage` the buffer of mui_storage_init() (0 if the project has no
+    // external memory).
+    int exported(int bandLines = 16, int storage = 0) const;
+    // The bytes of one copy of a template, or 0 if there is none: the figure to add for each copy that can be on a screen.
+    int copyBytes = 0;
+    QString copyName;
+    int imageRow = 0;               // the bytes of a row of the widest image, which scaling or compression keeps twice
 };
 
 namespace Pool {

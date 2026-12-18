@@ -81,6 +81,16 @@ Past a limit, the call returns false and `muis_print()` names the macro to set
 when you compile, such as `-DUI_ON=16`. A script that uses `items()` needs
 `mui_malloc()`.
 
+## Memory
+
+The memory mode of the project (Project > Target) sets `MUI_CFG_STDLIB_ALLOC` in
+`config.h`. With the default, a static pool, `ui.c` has a pool of `UI_POOL_SIZE`
+bytes and gives it to `mui_set_allocator()` in `ui_init()`. The size is the display
+band (16 lines), the storage buffer, and all the screens, with a margin, for a
+32-bit board; a 64-bit host doubles it. You can define `UI_POOL_SIZE` yourself. With
+`stdlib`, `config.h` sets `MUI_CFG_STDLIB_ALLOC 1`. With `custom`, call
+`mui_set_allocator()` before `ui_init()`.
+
 ## The pool
 
 The build log of **Build Bundle** and **Export C Code** has the pool that

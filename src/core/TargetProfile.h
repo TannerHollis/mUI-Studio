@@ -21,9 +21,10 @@ struct TargetProfile {
     QSet<QString> offTags;                  // element names, such as "chart"
     QSet<QString> offSwitches;              // such as "MUI_CFG_SHADOW"
     QMap<QString, int> limits;              // "screens", "flash", ... : a limit that is set
+    QString memory = QStringLiteral("pool"); // where the library's memory comes from: "pool" (a static pool, the default), "stdlib" (malloc), or "custom" (your allocator)
 
     bool isFull() const { return offTags.isEmpty() && offSwitches.isEmpty() && limits.isEmpty(); }
-    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits; }
+    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory; }
 };
 
 namespace Targets {
@@ -41,6 +42,19 @@ TargetProfile preset(const QString &name);
 // What is off once what depends on it is off too, as names: a tag is its element name, a switch its macro. `noFloat` is
 // MUI_SC_FLOAT off.
 QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat);
+// Gives the screen compiler (mui_bundle_set_profile) this project's profile for as long as it lives, so that Studio and
+// the mui_screen tool apply one rule. Compiling then fails at the first element that the firmware would refuse, with its
+// line. A full profile sets nothing. `error` is not empty if the compiler refused the profile.
+class CompilerProfile {
+public:
+    CompilerProfile(const TargetProfile &profile, bool noFloat);
+    ~CompilerProfile();
+    CompilerProfile(const CompilerProfile &) = delete;
+    CompilerProfile &operator=(const CompilerProfile &) = delete;
+    QString error;
+    QByteArray off;                 // the switches, separated by spaces, as given to the compiler
+};
+
 bool tagAllowed(const TargetProfile &profile, const QString &tag);
 bool switchAllowed(const TargetProfile &profile, const QString &macro, bool noFloat = false);
 

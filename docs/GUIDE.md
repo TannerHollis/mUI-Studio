@@ -612,8 +612,10 @@ The bundle starts at the base address of its memory, so don't also program the
 `.bin` file that **Build Resources** (F7) writes for that memory.
 
 The bundle holds each screen in compiled form, so the device doesn't parse text.
-Studio compiles with the default limits of the runtime, so don't set lower ones
-on the board.
+Studio compiles each screen against the target (the switches that are off, and the
+limits that you set), through the compiler's own profile check, so a screen that the
+firmware would refuse fails the build with its line. A board with lower limits
+than the defaults needs them in the Target tab.
 
 To run the scripts, build `rt/sc/mui_rt_sc.c`, `rt/sc/mui_sc_vm.c`, and
 `rt/src/mui_rt_assets.c` into your firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
@@ -695,7 +697,12 @@ own, and **Target** is the last tab.
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.
-3. Set limits if you want them: the most screens, and the most elements on a
+3. Choose **Memory**: where the library gets its memory. **Static pool** is the
+   default: the firmware links no `malloc()`, and the build report gives the size of
+   the pool. **Standard malloc and free** and **My own allocator** have no pool to
+   size. The choice is saved in the project, and **Export C Code** writes it to
+   `config.h`.
+4. Set limits if you want them: the most screens, and the most elements on a
    screen. Below them is the table of the runtime's own limits (tabs of a tab view,
    tracks of a grid, how deep elements nest, timers, and more), each with its
    default. Type the value that your firmware is built with. Studio checks the ones
@@ -748,8 +755,10 @@ storage buffer, and the largest screen, not the sum of the screens. The log give
 - The storage buffer, which you size in `mui_storage_init()`.
 - The most bytes of strings that the loader reads of one element.
 
-The estimate does not count the copies of a template that scripts add at run time:
-add the page of a template for each copy that can be on a screen at once. To check
+The log says how many bytes each copy of a template takes, so add that for each
+copy that scripts can add at once, and how much to add for the work buffer of an
+image that is scaled or compressed. With **Memory** set to malloc or your own
+allocator, the log says that there is no pool to size. To check
 on the board, load the largest screen and read the peak of `mui_rt_pool_usage()`.
 A screen where one element has more than 288 bytes of strings fails to compile, and
 the build log shows the line.

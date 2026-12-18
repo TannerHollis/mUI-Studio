@@ -697,22 +697,19 @@ own, and **Target** is the last tab.
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.
-3. Choose **Memory**: where the library gets its memory. A **Static arena** is the
-   default: an array that the generated code declares, so the firmware links no
-   `malloc()`. Its size is what the build report computes, or the **Arena size** that
-   you type. A **Pool** is a block that your firmware gives (`ui_set_pool()` in the
-   exported code, `mui_rt_set_pool()` in the runtime): the report gives its size. A
-   **Heap** is `malloc()` or your own functions, and the report gives what the
-   largest screen asks of it. The choice is saved in the project, and **Export C
-   Code** writes it to `config.h` as `MUI_RT_MEM`.
-4. Set the **Image work buffer**: the bytes that the firmware gives
-   `mui_display_t` (`work` and `work_size`) for compressed images and images in
-   external storage that have a palette. With a buffer at least as large as the
-   build report says, images take nothing from the pool. With none, or one that is
-   too small, the report adds the need to the pool, and warns when the buffer is
-   too small. Studio does not know the factor of a scaled image, which is a call in
-   your code, so add one row at (width + 2) times the factor.
-5. Set limits if you want them: the most screens, and the most elements on a
+3. Choose the **Memory profile**: where the memory of each feature comes from. There
+   are five features: the screen (widgets, records, and template copies), the image
+   rows, the display band, the storage buffer, and the script block. A feature is
+   **Static**, a block of a size that you set when you build, or **Allocator**, from
+   your allocator (`malloc()` on a PC). **Standard**, the default, allocates the
+   screen and the image rows and makes the rest static. **Constrained** makes every
+   feature static, for a board with no heap. **Everything dynamic** allocates every
+   feature. Change a row of the table to differ from the profile, and type a size
+   to replace the one that the build report computes. The choice is saved in the
+   project, and **Export C Code** writes it to `config.h` (see
+   [Memory](../EXPORT.md#memory)). A project from an older Studio, with a Pool,
+   Heap, or Arena mode, opens as the closest profile, and the build report says so.
+4. Set limits if you want them: the most screens, and the most elements on a
    screen. Below them is the table of the runtime's own limits (tabs of a tab view,
    tracks of a grid, how deep elements nest, timers, and more), each with its
    default. Type the value that your firmware is built with. Studio checks the ones
@@ -756,26 +753,29 @@ runtime records when it compiles them, so it matches what the device checks at l
   more than 32 items.
 - The image formats of your resources, such as `MUI_CFG_IMG_RLE`.
 - Whether a script uses `float`.
-- The size of the pool (see below).
+- The memory of each feature (see below).
 
-The log also gives the memory pool that `mui_rt_set_pool()` needs, for a 32-bit
-board. The loader keeps one screen at a time, so the pool is the display band, the
-storage buffer, and the largest screen, not the sum of the screens. The log gives:
+The log also gives the memory of the five features, for a 32-bit board. For a
+feature that is **Static**, it gives the size to set in `MUI_RT_MEM_<FEATURE>_SIZE`.
+For one that is **Allocator**, there is nothing to size, and it gives what the
+project asks of your allocator.
 
-- The largest screen, and its bytes: the document, each element's widget, its text,
-  `id`, handlers, style, list rows, chart points, and the like.
-- The display band: one line of the display (`MUI_STRIDE`) times the lines of the
-  band, twice with double buffering, and none with a framebuffer.
-- The storage buffer, which you size in `mui_storage_init()`.
+- The screen: the largest screen counts, because the loader keeps one at a time. Its
+  bytes are the document, each element's widget, its text, `id`, handlers, style,
+  list rows, chart points, and the like, and 216 bytes of free list. The log says
+  how many bytes each copy of a template adds, so add that for each copy that
+  scripts can add at once.
+- The image rows: what the largest image takes while it draws, by the rules of the
+  library. A scaled image takes one more row, which Studio can't know, because the
+  factor is in your code.
+- The display band: the lines of the band times one line of the display, twice with
+  double buffering.
+- The storage buffer, if the project has external memory, and the script block.
 - The most bytes of strings that the loader reads of one element.
 
-The log says how many bytes each copy of a template takes, so add that for each
-copy that scripts can add at once. It gives the bytes that the largest image takes
-while it draws. With **Memory** set to malloc or your own
-allocator, the log says that there is no pool to size. To check
-on the board, load the largest screen and read the peak of `mui_rt_mem_usage()`.
-A screen where one element has more than 288 bytes of strings fails to compile, and
-the build log shows the line.
+To check on the board, load your largest screen with its template copies and read
+`mui_rt_mem_peak()`. A screen where one element has more than 288 bytes of strings
+fails to compile, and the build log shows the line.
 
 You choose what the firmware includes. Studio only tells you what the project
 needs (and the target above can keep the project inside what you chose), so that a tag you left out is not a load error on the device. Export C Code

@@ -1,7 +1,7 @@
-// How much of the runtime's memory pool a project needs. The loader allocates nothing else: the display band, the storage
-// buffer, and the page that is loaded all come from one pool that the firmware gives to mui_rt_set_pool(). This follows the
-// runtime's formula (docs/RUNTIME_SIZE_BREAKDOWN.md, "The pool") for a 32-bit board, with one page loaded at a time, so
-// the largest page counts and not the sum.
+// How much memory a project needs, for each feature that the runtime places (docs/MEMORY_DESIGN.md): the screen that is
+// loaded, the image rows, the display band, the storage buffer, and the script block. A feature is static, a block of a
+// size that you set when you build, or allocated, from your allocator. This follows the runtime's formula for a 32-bit
+// board (docs/RUNTIME_SIZE_BREAKDOWN.md), with one page loaded at a time, so the largest page counts and not the sum.
 #pragma once
 
 #include <QList>
@@ -9,6 +9,7 @@
 #include <QStringList>
 
 class Project;
+struct TargetProfile;
 
 struct PoolEstimate {
     struct Page {
@@ -21,18 +22,17 @@ struct PoolEstimate {
     QString largestPage;            // the screen, not a template, that needs the most
     int largestBytes = 0;
     int stride = 0;                 // bytes of one line of the display
-    int bandPerLine = 0;            // what each line of the band costs, with its block header, as a rule of thumb
+    bool external = false;          // the project has external memory, so assets are read through a storage buffer
+    bool doubleBuffer = true;       // the exported ui_port_display() double buffers, so the band is twice the lines
     int window = 0;                 // the most bytes the loader reads of one element's strings, from the compiled screens
     int vmBytes = 456;              // the script VM, which is separate from the pool
     bool scripts = false;           // a screen has a script
-    // Lines for a build report, with the pool for a band of `bandLines` lines (and twice that for double buffering).
-    QStringList describe(int bandLines = 8, const QString &memory = QStringLiteral("pool"), int workBuffer = 0, bool workOff = false) const;
-    // The pool for a display band of `lines` lines, one buffer or two, and a storage buffer of `storage` bytes (0 for none).
-    int total(int lines, bool doubleBuffer, int storage, int workBuffer = 0, bool workOff = false) const;
-    // What a program of exported C needs: it creates every screen at once, so it is the sum of the screens, with a margin.
-    // `bandLines` is the band that ui_port_display() sets (16), and `storage` the buffer of mui_storage_init() (0 if the project has no
-    // external memory).
-    int exported(int bandLines = 16, int storage = 0) const;
+    // What a feature needs, in bytes, or 0 if the project does not use it. `forExport` is for the exported C, where every screen
+    // exists at once (so it is the sum of the screens, with a margin) and a block has a header of 8 bytes. `bandLines` is the band
+    // that the firmware sets (16 in the exported ui_port_display()).
+    int need(const QString &feature, bool forExport, int bandLines = 16) const;
+    // Lines for a build report: each feature, static with the size to set, or allocated.
+    QStringList describe(const TargetProfile &target, int bandLines = 16) const;
     // The bytes of one copy of a template, or 0 if there is none: the figure to add for each copy that can be on a screen.
     int copyBytes = 0;
     QString copyName;

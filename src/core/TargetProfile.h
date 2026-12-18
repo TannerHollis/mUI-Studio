@@ -21,12 +21,15 @@ struct TargetProfile {
     QSet<QString> offTags;                  // element names, such as "chart"
     QSet<QString> offSwitches;              // such as "MUI_CFG_SHADOW"
     QMap<QString, int> limits;              // "screens", "flash", ... : a limit that is set
-    int imageWork = 0;                      // bytes of the image work buffer that the firmware gives mui_display_t (work, work_size); 0 for none
-    QString memory = QStringLiteral("static"); // where the library's memory comes from: "static" (an arena, the default), "pool" (a block that you give), or "heap" (malloc or your functions)
-    int memorySize = 0;                     // the bytes of the arena; 0 to use what the build report computes
+    // Where each feature's memory comes from. A profile of the runtime sets the five features, and a feature that you set
+    // yourself ("static" or "alloc") overrides it. A size that you set is in bytes; with none, the build report computes it.
+    QString memProfile = QStringLiteral("standard");     // "standard", "constrained", or "dynamic"
+    QMap<QString, QString> memMode;                      // feature -> "static" or "alloc"
+    QMap<QString, int> memSize;                          // feature -> bytes
+    QString legacyMemory;                                // set when an old project's Pool, Heap, or Arena mode was read; not saved
 
     bool isFull() const { return offTags.isEmpty() && offSwitches.isEmpty() && limits.isEmpty(); }
-    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory && memorySize == o.memorySize && imageWork == o.imageWork; }
+    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memProfile == o.memProfile && memMode == o.memMode && memSize == o.memSize; }
 };
 
 namespace Targets {
@@ -44,6 +47,22 @@ TargetProfile preset(const QString &name);
 // What is off once what depends on it is off too, as names: a tag is its element name, a switch its macro. `noFloat` is
 // MUI_SC_FLOAT off.
 QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat);
+// The memory profiles of the runtime (mui_rt_target_mem_profiles()), the default first, and the five features.
+struct MemProfile {
+    QString key, title, about, macro;
+    QMap<QString, bool> alloc;     // feature -> allocated
+};
+QList<MemProfile> memProfiles();
+struct MemFeature {
+    QString key, title, macro, holds;
+    int defaultSize = 0;
+};
+QList<MemFeature> memFeatures();         // screen, image, display, storage, script
+bool memAlloc(const TargetProfile &profile, const QString &feature);
+int memSizeSet(const TargetProfile &profile, const QString &feature);     // 0 if you have not set it
+// What an old project's memory mode becomes: "static" is constrained, "pool" is standard, and "heap" is dynamic.
+QString profileOfLegacyMemory(const QString &mode);
+
 // Gives the screen compiler (mui_bundle_set_profile) this project's profile for as long as it lives, so that Studio and
 // the mui_screen tool apply one rule. Compiling then fails at the first element that the firmware would refuse, with its
 // line. A full profile sets nothing. `error` is not empty if the compiler refused the profile.

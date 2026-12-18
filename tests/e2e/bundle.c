@@ -38,8 +38,7 @@ int main(void)
     d.height = 240;
     d.band_lines = 16;
     d.flush = flush;
-    static uint32_t pool[16384];            /* the library takes its memory from a static pool */
-    CHECK(mui_rt_set_pool(pool, sizeof pool));
+    CHECK(mui_rt_mem_setup(&d));            /* every feature is allocated: the build has MUI_RT_MEM_PROFILE=MUI_RT_MEM_DYNAMIC */
     CHECK(mui_init(&d));
     static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button };
     mui_rt_register(tags, 4);

@@ -66,8 +66,8 @@ struct ProjectPropertiesDialog::Ui {
     QTreeWidget *targetTree;
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
-    QComboBox *memoryMode;
-    QSpinBox *imageWork, *memorySize;
+    QComboBox *memoryProfile;
+    QTableWidget *memoryTable;
     QLabel *limitSaves;
     QTableWidget *limitTable;
     QLabel *mapNote;
@@ -272,30 +272,66 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     for (QSpinBox *s : { u->screensLimit, u->elementsLimit }) { s->setRange(0, 9999); s->setSpecialValueText(tr("No limit")); }
     u->screensLimit->setValue(project->target.limits.value("screens"));
     u->elementsLimit->setValue(project->target.limits.value("elements"));
-    u->memoryMode = new QComboBox;
-    u->memoryMode->setObjectName("targetMemory");
-    u->memoryMode->addItem(tr("Static arena"), "static");
-    u->memoryMode->addItem(tr("Pool"), "pool");
-    u->memoryMode->addItem(tr("Heap"), "heap");
-    u->memoryMode->setCurrentIndex(qMax(0, u->memoryMode->findData(project->target.memory)));
-    u->memoryMode->setToolTip(tr("Where the library's memory comes from. A static arena is an array that the runtime declares: the firmware links no malloc(). A pool is a block that your firmware gives. A heap is malloc() or your own functions. For the first two the build report gives the size; a heap has nothing to size."));
-    limits->addRow(tr("Memory:"), u->memoryMode);
-    u->memorySize = new QSpinBox;
-    u->memorySize->setObjectName("targetMemorySize");
-    u->memorySize->setRange(0, 16000000);
-    u->memorySize->setSpecialValueText(tr("What the build report computes"));
-    u->memorySize->setSuffix(tr(" bytes"));
-    u->memorySize->setValue(project->target.memorySize);
-    limits->addRow(tr("Arena size:"), u->memorySize);
-    u->imageWork = new QSpinBox;
-    u->imageWork->setObjectName("targetImageWork");
-    u->imageWork->setRange(0, 1000000);
-    u->imageWork->setSuffix(tr(" bytes"));
-    u->imageWork->setSpecialValueText(tr("None"));
-    u->imageWork->setValue(project->target.imageWork);
-    u->imageWork->setToolTip(tr("The buffer that the firmware gives mui_display_t (work and work_size) for compressed and scaled images. With one, images take nothing from the pool. The build report says the size that your images need."));
-    limits->addRow(tr("Image work buffer:"), u->imageWork);
-    limits->addRow(tr("Most screens"), u->screensLimit);
+    u->memoryProfile = new QComboBox;
+    u->memoryProfile->setObjectName("targetMemoryProfile");
+    for (const Targets::MemProfile &m : Targets::memProfiles()) {
+        u->memoryProfile->addItem(m.title, m.key);
+        u->memoryProfile->setItemData(u->memoryProfile->count() - 1, m.about, Qt::ToolTipRole);
+    }
+    u->memoryProfile->setCurrentIndex(qMax(0, u->memoryProfile->findData(project->target.memProfile)));
+    u->memoryProfile->setToolTip(tr("Where the memory of each feature comes from. A static feature is a block of a size that you set when you build, so nothing is allocated. An allocated feature uses your allocator (malloc on a PC). Change a row in the table to differ from the profile."));
+    limits->addRow(tr("Memory profile:"), u->memoryProfile);
+    // The five features: static with a size, or allocated.
+    u->memoryTable = new QTableWidget(0, 3);
+    u->memoryTable->setObjectName("memoryFeatures");
+    u->memoryTable->setHorizontalHeaderLabels({ tr("Feature"), tr("Memory"), tr("Size") });
+    u->memoryTable->verticalHeader()->hide();
+    u->memoryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    u->memoryTable->setSelectionMode(QAbstractItemView::NoSelection);
+    u->memoryTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    u->memoryTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    u->memoryTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    for (const Targets::MemFeature &f : Targets::memFeatures()) {
+        const int r = u->memoryTable->rowCount();
+        u->memoryTable->insertRow(r);
+        auto *name = new QTableWidgetItem(f.title);
+        name->setToolTip(f.holds + QStringLiteral("\n") + f.macro);
+        u->memoryTable->setItem(r, 0, name);
+        auto *mode = new QComboBox;
+        mode->setObjectName(QStringLiteral("memMode:") + f.key);
+        mode->addItem(tr("Static"), "static");
+        mode->addItem(tr("Allocator"), "alloc");
+        mode->setProperty("feature", f.key);
+        u->memoryTable->setCellWidget(r, 1, mode);
+        auto *size = new QSpinBox;
+        size->setObjectName(QStringLiteral("memSize:") + f.key);
+        size->setRange(0, 16000000);
+        size->setSuffix(tr(" bytes"));
+        size->setSpecialValueText(tr("What the report computes"));
+        size->setValue(project->target.memSize.value(f.key));
+        size->setProperty("feature", f.key);
+        u->memoryTable->setCellWidget(r, 2, size);
+        connect(mode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
+        connect(size, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    }
+    u->memoryTable->setMaximumHeight(190);
+    limits->addRow(u->memoryTable);
+    // The rows show the profile; a row that you change is kept as yours.
+    const auto syncRows = [this](const TargetProfile &t) {
+        for (const Targets::MemFeature &f : Targets::memFeatures())
+            if (auto *mode = u->memoryTable->findChild<QComboBox *>(QStringLiteral("memMode:") + f.key)) {
+                const QSignalBlocker quiet(mode);
+                mode->setCurrentIndex(mode->findData(Targets::memAlloc(t, f.key) ? "alloc" : "static"));
+            }
+    };
+    syncRows(project->target);
+    connect(u->memoryProfile, &QComboBox::activated, this, [this, syncRows] {
+        TargetProfile t;
+        t.memProfile = u->memoryProfile->currentData().toString();
+        syncRows(t);          // choosing a profile sets the five rows to it
+        refreshTarget();
+    });
+    limits->addRow(tr("Most screens"), u->screensLimit);    limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
     // The limits of the runtime. Set the ones that your firmware has, and Studio checks the ones that it can see in a screen.
@@ -371,9 +407,6 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     });
     connect(u->noFloat, &QCheckBox::toggled, this, [this] { refreshTarget(); });
     connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
-    connect(u->memoryMode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
-    connect(u->imageWork, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
-    connect(u->memorySize, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     refreshTarget();
     tabs->setCurrentIndex(qBound(0, page, 3));
@@ -423,10 +456,18 @@ void ProjectPropertiesDialog::refreshTarget()
             measured = tr("%1: %2. Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
-    p.memory = u->memoryMode->currentData().toString();
-    p.imageWork = u->imageWork->value();
-    p.memorySize = u->memorySize->value();
-    u->memorySize->setEnabled(p.memory == QLatin1String("static"));
+    p.memProfile = u->memoryProfile->currentData().toString();
+    p.memMode.clear();
+    p.memSize.clear();
+    for (const Targets::MemFeature &f : Targets::memFeatures()) {
+        auto *mode = u->memoryTable->findChild<QComboBox *>(QStringLiteral("memMode:") + f.key);
+        auto *size = u->memoryTable->findChild<QSpinBox *>(QStringLiteral("memSize:") + f.key);
+        TargetProfile base;
+        base.memProfile = p.memProfile;
+        if (mode && (mode->currentData().toString() == "alloc") != Targets::memAlloc(base, f.key)) p.memMode.insert(f.key, mode->currentData().toString());
+        if (size && size->value() > 0) p.memSize.insert(f.key, size->value());
+        if (size && mode) size->setEnabled(mode->currentData().toString() == "static");
+    }
     p.limits.remove("screens");
     p.limits.remove("elements");
     for (int r = 0; r < u->limitTable->rowCount(); ++r)

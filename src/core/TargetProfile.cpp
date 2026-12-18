@@ -193,6 +193,50 @@ QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat)
     return off;
 }
 
+QList<MemProfile> memProfiles()
+{
+    QList<MemProfile> out;
+    unsigned count = 0;
+    const mui_rt_target_mem_profile_t *p = mui_rt_target_mem_profiles(&count);
+    for (unsigned i = 0; i < count; ++i) {
+        MemProfile m;
+        m.key = QString::fromLatin1(p[i].name).toLower();
+        m.title = QObject::tr(p[i].name);
+        m.about = QObject::tr(p[i].about);
+        m.macro = QString::fromLatin1(p[i].macro);
+        m.alloc = { { "screen", p[i].screen != 0 }, { "image", p[i].image != 0 }, { "display", p[i].display != 0 }, { "storage", p[i].storage != 0 }, { "script", p[i].script != 0 } };
+        out.append(m);
+    }
+    return out;
+}
+
+QList<MemFeature> memFeatures()
+{
+    return {
+        { "screen", QObject::tr("Screen"), "MUI_RT_MEM_SCREEN", QObject::tr("The widgets, records, text, and template copies of the page that is shown"), 4096 },
+        { "image", QObject::tr("Image rows"), "MUI_RT_MEM_IMAGE", QObject::tr("The rows that a compressed or scaled image takes while it draws"), 640 },
+        { "display", QObject::tr("Display band"), "MUI_RT_MEM_DISPLAY", QObject::tr("The band buffers: the lines of a band times the bytes of a line, and twice with double buffering"), 4096 },
+        { "storage", QObject::tr("Storage buffer"), "MUI_RT_MEM_STORAGE", QObject::tr("The buffer that assets in external storage read through"), 512 },
+        { "script", QObject::tr("Script block"), "MUI_RT_MEM_SCRIPT", QObject::tr("The memory of the script engine, with the persist values inside it"), 1024 },
+    };
+}
+
+bool memAlloc(const TargetProfile &profile, const QString &feature)
+{
+    if (profile.memMode.contains(feature)) return profile.memMode.value(feature) == QLatin1String("alloc");
+    const QList<MemProfile> all = memProfiles();
+    for (const MemProfile &m : all)
+        if (m.key == profile.memProfile) return m.alloc.value(feature);
+    return all.isEmpty() ? false : all.first().alloc.value(feature);
+}
+
+int memSizeSet(const TargetProfile &profile, const QString &feature) { return profile.memSize.value(feature); }
+
+QString profileOfLegacyMemory(const QString &mode)
+{
+    return mode == QLatin1String("static") ? QStringLiteral("constrained") : mode == QLatin1String("heap") ? QStringLiteral("dynamic") : QStringLiteral("standard");
+}
+
 CompilerProfile::CompilerProfile(const TargetProfile &profile, bool noFloat)
 {
     QStringList macros;

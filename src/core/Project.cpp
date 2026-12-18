@@ -333,16 +333,14 @@ QString Project::toXml(const Project &p)
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
                   (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
-    if (p.noFloat || p.target.memory != QLatin1String("static") || p.target.memorySize > 0 || p.target.imageWork > 0 || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
+    if (p.noFloat || p.target.memProfile != QLatin1String("standard") || !p.target.memMode.isEmpty() || !p.target.memSize.isEmpty() || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
         o += QStringLiteral("  <target%1%2").arg(p.noFloat ? QStringLiteral(" float=\"false\"") : QString(),
                                                 p.target.preset.isEmpty() ? QString() : QStringLiteral(" preset=\"%1\"").arg(esc(p.target.preset)));
-        if (p.target.imageWork > 0) o += QStringLiteral(" image-work=\"%1\"").arg(p.target.imageWork);
-        if (p.target.memorySize > 0) o += QStringLiteral(" memory-size=\"%1\"").arg(p.target.memorySize);
-        if (p.target.memory != QLatin1String("static")) o += QStringLiteral(" memory=\"%1\"").arg(esc(p.target.memory));
+        if (p.target.memProfile != QLatin1String("standard")) o += QStringLiteral(" memory-profile=\"%1\"").arg(esc(p.target.memProfile));
         QStringList tags(p.target.offTags.begin(), p.target.offTags.end()), switches(p.target.offSwitches.begin(), p.target.offSwitches.end());
         tags.sort();
         switches.sort();
-        if (p.target.isFull()) {
+        if (p.target.isFull() && p.target.memMode.isEmpty() && p.target.memSize.isEmpty()) {
             o += QStringLiteral("/>\n");
         } else {
             o += QStringLiteral(">\n");
@@ -350,6 +348,12 @@ QString Project::toXml(const Project &p)
             for (const QString &s : std::as_const(switches)) o += QStringLiteral("    <off switch=\"%1\"/>\n").arg(esc(s));
             for (auto it = p.target.limits.begin(); it != p.target.limits.end(); ++it)
                 o += QStringLiteral("    <limit name=\"%1\" value=\"%2\"/>\n").arg(esc(it.key())).arg(it.value());
+            QStringList features = p.target.memMode.keys();
+            for (const QString &f : p.target.memSize.keys()) if (!features.contains(f)) features << f;
+            features.sort();
+            for (const QString &f : std::as_const(features))
+                o += QStringLiteral("    <mem feature=\"%1\"%2%3/>\n").arg(esc(f), p.target.memMode.contains(f) ? QStringLiteral(" mode=\"%1\"").arg(esc(p.target.memMode.value(f))) : QString(),
+                                                                     p.target.memSize.value(f) > 0 ? QStringLiteral(" size=\"%1\"").arg(p.target.memSize.value(f)) : QString());
             o += QStringLiteral("  </target>\n");
         }
     }
@@ -471,15 +475,22 @@ bool Project::load(const QString &path, QString *error)
         } else if (n->tag == "target") {
             noFloat = n->attr("float") == "false";
             target.preset = n->attr("preset");
-            target.memory = n->attr("memory", "static");
-            target.memorySize = qMax(0, n->attr("memory-size").toInt());
-            target.imageWork = qMax(0, n->attr("image-work").toInt());
-            if (target.memory == "stdlib" || target.memory == "custom") target.memory = "heap";
-            if (target.memory != "pool" && target.memory != "heap") target.memory = "static";
+            // An old project has Pool, Heap, or Arena: it opens as the closest profile, and the build report says so.
+            if (n->has("memory")) {
+                target.legacyMemory = n->attr("memory");
+                target.memProfile = Targets::profileOfLegacyMemory(target.legacyMemory);
+            } else {
+                target.memProfile = n->attr("memory-profile", "standard");
+            }
+            if (n->attr("memory-size").toInt() > 0) target.memSize.insert("screen", n->attr("memory-size").toInt());
+            if (n->attr("image-work").toInt() > 0) target.memSize.insert("image", n->attr("image-work").toInt());
             for (const Node *c : n->children) {
                 if (c->tag == "off" && c->has("tag")) target.offTags.insert(c->attr("tag"));
                 else if (c->tag == "off" && c->has("switch")) target.offSwitches.insert(c->attr("switch"));
-                else if (c->tag == "limit" && c->has("name")) target.limits.insert(c->attr("name"), c->attr("value").toInt());
+                else if (c->tag == "mem" && c->has("feature")) {
+                    if (c->has("mode")) target.memMode.insert(c->attr("feature"), c->attr("mode") == "alloc" ? "alloc" : "static");
+                    if (c->attr("size").toInt() > 0) target.memSize.insert(c->attr("feature"), c->attr("size").toInt());
+                } else if (c->tag == "limit" && c->has("name")) target.limits.insert(c->attr("name"), c->attr("value").toInt());
             }
         } else if (n->tag == "memory") {
             MemoryRegion m;

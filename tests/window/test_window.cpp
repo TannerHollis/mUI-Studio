@@ -2849,10 +2849,17 @@ private slots:
         // The float row and the Display tab's box are one setting.
         QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
-        auto *memoryMode = dialog.findChild<QComboBox *>("targetMemory");
-        QVERIFY(memoryMode && memoryMode->currentData().toString() == "static");
-        memoryMode->setCurrentIndex(memoryMode->findData("heap"));
-        dialog.findChild<QSpinBox *>("targetImageWork")->setValue(640);
+        // The memory profile sets the five features, and a row that you change is kept as yours.
+        auto *profile = dialog.findChild<QComboBox *>("targetMemoryProfile");
+        QVERIFY(profile && profile->currentData().toString() == "standard");
+        QCOMPARE(dialog.findChild<QComboBox *>("memMode:screen")->currentData().toString(), QString("alloc"));
+        QCOMPARE(dialog.findChild<QComboBox *>("memMode:display")->currentData().toString(), QString("static"));
+        profile->setCurrentIndex(profile->findData("constrained"));
+        emit profile->activated(profile->currentIndex());
+        QCOMPARE(dialog.findChild<QComboBox *>("memMode:screen")->currentData().toString(), QString("static"));
+        auto *screenMode = dialog.findChild<QComboBox *>("memMode:image");
+        screenMode->setCurrentIndex(screenMode->findData("alloc"));
+        dialog.findChild<QSpinBox *>("memSize:display")->setValue(5120);
         // The runtime's limits are in a table with the default, and a value that you set is saved with the profile.
         auto *timers = dialog.findChild<QSpinBox *>("limit:MUI_RT_TIMER_MAX");
         QVERIFY(timers && dialog.findChild<QTableWidget *>("limitTable")->rowCount() >= 20);
@@ -2865,8 +2872,10 @@ private slots:
         QCOMPARE(p.target.preset, QString("standard"));
         QCOMPARE(p.target.limits.value("screens"), 3);
         QCOMPARE(p.target.limits.value("MUI_RT_TIMER_MAX"), 4);
-        QCOMPARE(p.target.memory, QString("heap"));
-        QCOMPARE(p.target.imageWork, 640);
+        QCOMPARE(p.target.memProfile, QString("constrained"));
+        QCOMPARE(p.target.memMode.value("image"), QString("alloc"));
+        QCOMPARE(p.target.memMode.size(), 1);
+        QCOMPARE(p.target.memSize.value("display"), 5120);
         QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
         p.undo()->undo();
         QVERIFY(p.target.isFull() && !p.noFloat);

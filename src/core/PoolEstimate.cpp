@@ -10,6 +10,7 @@
 #include "core/Project.h"
 #include "core/ScriptStarter.h"
 #include "core/StyleRules.h"
+#include "core/TargetProfile.h"
 #include "core/XmlIO.h"
 #include "mui/mui_bundle.h"
 
@@ -75,7 +76,7 @@ PoolEstimate estimate(const Project &project)
         return f == "argb8888" ? 32 : f == "rgb888" ? 24 : f == "rgb565" ? 16 : f == "gray8" ? 8 : f == "gray4" ? 4 : 1;
     }();
     out.stride = (project.display.width * bits + 7) / 8;
-    out.bandPerLine = out.stride;
+    for (const MemoryRegion &m : project.memories) out.external = out.external || m.kind == MemoryRegion::Kind::External;
     // The work buffer of images, from the resources: the largest single image counts, as images draw one at a time.
     for (const Resource &r : project.resources) {
         if (r.kind != Resource::Kind::Image) continue;
@@ -187,53 +188,62 @@ PoolEstimate estimate(const Project &project)
 
 }  // namespace Pool
 
-int PoolEstimate::exported(int bandLines, int storage) const
+int PoolEstimate::need(const QString &feature, bool forExport, int bandLines) const
 {
-    int sum = 0;
-    for (const Page &p : pages)
-        if (!p.templ) sum += p.bytes;
-    const int fixed = Pool::block(stride * bandLines) + (storage > 0 ? Pool::block(storage & ~7) : 0);
-    const int images = imageWork > 0 ? Pool::block(imageWork + 7) : 0;     // the work buffer of an image, taken from the pool
-    return (fixed + sum + images + (sum + fixed) / 4 + 255) & ~7;
+    const auto round8 = [](int n) { return (n + 7) & ~7; };
+    const int header = forExport ? 8 : 4;
+    if (pages.isEmpty()) return 0;
+    if (feature == QLatin1String("screen")) {
+        int sum = 0;
+        for (const Page &p : pages)
+            if (!p.templ) sum += p.bytes;
+        // The runtime keeps a free list of 216 bytes in a static screen block, for the labels, rows, and template copies that
+        // are freed and made again inside one page. The export has every screen at once.
+        return forExport ? round8(sum + sum / 4 + 256) : round8(largestBytes + 216);
+    }
+    if (feature == QLatin1String("image")) return imageWork > 0 ? round8(imageWork + 7 + header) : 0;
+    if (feature == QLatin1String("display")) return round8(stride * bandLines * (doubleBuffer ? 2 : 1) + header);
+    if (feature == QLatin1String("storage")) return external ? 512 : 0;
+    if (feature == QLatin1String("script")) return scripts && !forExport ? 1024 : 0;
+    return 0;
 }
 
-int PoolEstimate::total(int lines, bool doubleBuffer, int storage, int workBuffer, bool workOff) const
-{
-    const int images = (imageWork > 0 && (workOff || workBuffer < imageWork)) ? Pool::block(imageWork + 7) : 0;
-    const int band = Pool::block(stride * lines) * (doubleBuffer ? 2 : 1);
-    return band + (storage > 0 ? Pool::block(storage & ~7) : 0) + largestBytes + images;
-}
-
-QStringList PoolEstimate::describe(int bandLines, const QString &memory, int workBuffer, bool workOff) const
+QStringList PoolEstimate::describe(const TargetProfile &target, int bandLines) const
 {
     QStringList out;
     if (pages.isEmpty()) return out;
-    if (memory == QLatin1String("heap")) {
-        out << QObject::tr("Memory: a heap (MUI_RT_MEM_HEAP): malloc() and free(), or your own functions. There is nothing to size. The largest screen needs about %1 bytes from the heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
-        return out;
-    }
-    const bool arena = memory == QLatin1String("static");
-    out << (arena ? QObject::tr("The arena (MUI_RT_MEM_STATIC, MUI_RT_MEM_SIZE) for a 32-bit board, in bytes:") : QObject::tr("The pool (MUI_RT_MEM_POOL, mui_rt_set_pool) for a 32-bit board, in bytes:"));
-    out << QObject::tr("  Largest screen: %1 needs %2 (%3 elements). Only one screen is loaded at a time, so this one counts, not the sum.")
-               .arg(largestPage).arg(largestBytes).arg([&] { for (const Page &p : pages) if (p.key == largestPage) return p.elements; return 0; }());
-    out << QObject::tr("  Display band: %1 bytes a line, so %2 for a band of %3 lines, and twice that with double buffering. None with a framebuffer.")
-               .arg(stride).arg(Pool::block(stride * bandLines)).arg(bandLines);
-    out << QObject::tr("  Storage buffer: a block of the buffer size that you give mui_storage_init(), rounded down to 8, if the bundle is in external storage.");
-    out << QObject::tr("  Pool for the largest screen and a band of %1 lines: about %2 bytes, plus the storage buffer.").arg(bandLines).arg(total(bandLines, false, 0, workBuffer, workOff));
-    if (copyBytes > 0)
-        out << QObject::tr("  Each copy of the template %1 that a script adds takes about %2 bytes more, so add that for each copy that can exist at once.").arg(copyName).arg(copyBytes);
-    else
-        out << QObject::tr("  No template adds copies to the pool.");
-    if (imageWork > 0) {
-        if (workBuffer >= imageWork && !workOff)
-            out << QObject::tr("  Images take nothing from the pool: the work buffer of %1 bytes covers the largest, %2 (%3 bytes).").arg(workBuffer).arg(imageName).arg(imageWork);
-        else if (workBuffer > 0 && !workOff)
-            out << QObject::tr("  WARNING: the work buffer of %1 bytes is too small for the image %2, which needs %3 bytes. The library skips the image and reports MUI_ERR_NO_MEMORY.").arg(workBuffer).arg(imageName).arg(imageWork);
-        else
-            out << QObject::tr("  While it draws, the image %1 takes %2 bytes (plus 7 to align). They are in the pool figure above. Give mui_display_t work and work_size %2 bytes to take them out.").arg(imageName).arg(imageWork);
-        out << QObject::tr("  A scaled image takes one more row, (width + 2) x the factor of mui_draw_image_scaled(), which Studio does not know.");
+    QString profileTitle = target.memProfile;
+    for (const Targets::MemProfile &m : Targets::memProfiles())
+        if (m.key == target.memProfile) profileTitle = m.title;
+    out << QObject::tr("Memory, profile %1 (MUI_RT_MEM_PROFILE), for a 32-bit board, in bytes:").arg(profileTitle);
+    if (!target.legacyMemory.isEmpty())
+        out << QObject::tr("  This project had the memory mode “%1” of an older Studio. It opens as the closest profile, %2. Check the table in the Target tab.").arg(target.legacyMemory, profileTitle);
+    for (const Targets::MemFeature &f : Targets::memFeatures()) {
+        const int needed = need(f.key, false, bandLines);
+        if (needed == 0 && (f.key == QLatin1String("image") || f.key == QLatin1String("storage") || f.key == QLatin1String("script"))) {
+            out << QObject::tr("  %1: not used by this project.").arg(f.title);
+            continue;
+        }
+        if (Targets::memAlloc(target, f.key)) {
+            out << QObject::tr("  %1: allocated. There is nothing to size. The project asks about %2 bytes of your allocator, plus 4 bytes for each block (8 on a 64-bit host).").arg(f.title).arg(needed);
+            continue;
+        }
+        const int set = Targets::memSizeSet(target, f.key);
+        QString line = QObject::tr("  %1: static. Set %2_SIZE to at least %3 bytes (the default is %4).").arg(f.title, f.macro).arg(needed).arg(f.defaultSize);
+        if (f.key == QLatin1String("screen"))
+            line += QObject::tr(" That is the largest screen, %1, and 216 bytes of free list.").arg(largestPage);
+        if (f.key == QLatin1String("display"))
+            line += QObject::tr(" It is %1 lines of %2 bytes, and twice that with double buffering.").arg(bandLines).arg(stride);
+        if (set > 0 && set < needed) line += QObject::tr(" WARNING: your size, %1 bytes, is too small.").arg(set);
+        out << line;
+        if (f.key == QLatin1String("screen") && copyBytes > 0)
+            out << QObject::tr("    Add %1 bytes for each copy of the template %2 that scripts can make at once.").arg(copyBytes).arg(copyName);
+        if (f.key == QLatin1String("image") && imageWork > 0)
+            out << QObject::tr("    The largest image is %1. A scaled image takes one more row, (width + 2) times the factor of mui_draw_image_scaled(), which Studio does not know.").arg(imageName);
+        if (f.key == QLatin1String("script"))
+            out << QObject::tr("    The VM takes %1 bytes of its own, outside this block.").arg(vmBytes);
     }
     out << QObject::tr("  The loader reads up to %1 bytes of strings of one element at a time.").arg(window);
-    if (scripts) out << QObject::tr("  The script VM takes %1 bytes of its own, and the script memory is the size that you give mui_rt_sc_config_t.").arg(vmBytes);
+    out << QObject::tr("  To size the screen on the board, load your largest page with its template copies and read mui_rt_mem_peak().");
     return out;
 }

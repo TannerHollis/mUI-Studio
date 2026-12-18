@@ -83,18 +83,19 @@ when you compile, such as `-DUI_ON=16`. A script that uses `items()` needs
 
 ## Memory
 
-The memory mode of the project (Project > Target) is `MUI_RT_MEM` in `config.h`: 0 for a
-static arena (the default), 1 for a pool, and 2 for a heap. With an arena, `ui.c` has
-a `UI_POOL_SIZE` array and `config.h` has `MUI_RT_MEM_SIZE`; `ui_init()` gives the
-array to the library. The size is the display band (16 lines), the storage buffer,
-and all the screens, with a margin, for a 32-bit board (a 64-bit host doubles it),
-or the **Arena size** that you set. With a pool, call `ui_set_pool(block, size)`
-before `ui_init()`. With a heap, `config.h` sets `MUI_CFG_STDLIB_ALLOC 1`, and you
-can call `mui_set_allocator()` with your own functions before `ui_init()`.
+The memory profile of the project (Project > Target) decides where the memory of
+each feature comes from. `config.h` has, for the screen, the image rows, the display
+band, the storage buffer, and the script block, `MUI_RT_MEM_<FEATURE>` (0 for a
+static block, 1 for your allocator) and `MUI_RT_MEM_<FEATURE>_SIZE`. The sizes are
+what the build report computes, or the ones that you set, for a 32-bit board. A
+64-bit host doubles them in `ui.c`. `MUI_CFG_STDLIB_ALLOC` is 1 if a feature is
+allocated.
 
-The **Image work buffer** of the Target tab is saved as `image-work`. It only changes
-the build report: the exported `ui_port_display()` leaves `work` empty, so the
-images of an exported project take their need from the pool.
+`ui.c` has a static block for each feature that is static, and routes the library's
+memory by its kind, through `mui_set_allocator()`. A feature that is allocated uses
+`UI_MALLOC()` and `UI_FREE()`, which are `malloc()` and `free()` until you define them
+(with a compiler option) to call your own heap. The default profile, Standard,
+allocates the screen and the image rows. Choose Constrained for a board with no heap.
 
 ## The pool
 

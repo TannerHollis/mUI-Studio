@@ -369,6 +369,35 @@ private slots:
         }
     }
 
+    // The memory modes of an older Studio open as the closest profile, and the new choice is saved and read back.
+    void anOldMemoryModeOpensAsTheClosestProfile()
+    {
+        QCOMPARE(Targets::profileOfLegacyMemory("static"), QString("constrained"));
+        QCOMPARE(Targets::profileOfLegacyMemory("pool"), QString("standard"));
+        QCOMPARE(Targets::profileOfLegacyMemory("heap"), QString("dynamic"));
+        QTemporaryDir dir;
+        QFile f(dir.filePath("old.muiproj"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<muiproj name=\"Old\" output=\"build\">\n  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n  <target memory=\"heap\" memory-size=\"9000\" image-work=\"640\"/>\n</muiproj>\n");
+        f.close();
+        Project p;
+        QString error;
+        QVERIFY2(p.load(dir.filePath("old.muiproj"), &error), qPrintable(error));
+        QCOMPARE(p.target.memProfile, QString("dynamic"));
+        QCOMPARE(p.target.legacyMemory, QString("heap"));
+        QCOMPARE(p.target.memSize.value("screen"), 9000);
+        QCOMPARE(p.target.memSize.value("image"), 640);
+        p.target.legacyMemory.clear();
+        p.target.memMode.insert("display", "alloc");
+        QVERIFY2(p.save(&error), qPrintable(error));
+        Project q;
+        QVERIFY2(q.load(p.path(), &error), qPrintable(error));
+        QCOMPARE(q.target.memProfile, QString("dynamic"));
+        QCOMPARE(q.target.memMode.value("display"), QString("alloc"));
+        QCOMPARE(q.target.memSize.value("screen"), 9000);
+        QVERIFY(q.target.legacyMemory.isEmpty());
+    }
+
     // The pool follows the runtime's formula: its worked example is 280 bytes, and the largest screen counts.
     void thePoolOfAScreenFollowsTheRuntimesFormula()
     {
@@ -394,11 +423,11 @@ private slots:
         QCOMPARE(e.largestBytes, e.pages.at(1).bytes);
         QVERIFY(e.largestBytes > 280);
         QCOMPARE(e.stride, 256);                                       // 128 pixels of 16 bits
-        QCOMPARE(e.total(8, false, 0), Pool::block(2048) + e.largestBytes);
-        QCOMPARE(e.total(8, true, 0), 2 * Pool::block(2048) + e.largestBytes);
-        QCOMPARE(e.total(8, false, 1024), Pool::block(2048) + e.largestBytes + Pool::block(1024));
+        QCOMPARE(e.need("screen", false), (e.largestBytes + 216 + 7) & ~7);       // the largest screen, and the free list of a static block
+        QCOMPARE(e.need("display", false), (e.stride * 16 * 2 + 4 + 7) & ~7);        // 16 lines of the display twice, with a header
+        QCOMPARE(e.need("storage", false), e.external ? 512 : 0);
         // It is in the build report.
-        QVERIFY2(StaticExporter::run(p, StaticExportOptions()).needs.join('\n').contains("Largest screen: big needs"), "report");
+        QVERIFY2(StaticExporter::run(p, StaticExportOptions()).needs.join('\n').contains("Screen: allocated"), "report");
     }
 
     // The build refuses what the target left out, and says so with the screen. The C export writes the target into config.h.
@@ -431,24 +460,29 @@ private slots:
         QVERIFY(config.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(config.readAll());
         QVERIFY(text.contains("The target of the project") && text.contains("#define MUI_CFG_KINETIC 0"));
-        // Where the library's memory comes from: a pool in ui.c by default, malloc() or your own allocator when you choose.
+        // Where the memory of each feature comes from: the standard profile allocates the screen and the image rows, and the
+        // display band, the storage buffer, and the script block are static blocks. The profile of the project changes it.
         const auto exported = [&](const char *name) {
             QFile f(QDir(StaticExporter::run(p, options).outputDir).filePath(name));
             return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
         };
-        QCOMPARE(p.target.memory, QString("static"));
-        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0") && exported("config.h").contains("#define MUI_RT_MEM 0") && exported("config.h").contains("MUI_RT_MEM_SIZE"));
-        QVERIFY(exported("ui.c").contains("mui_set_allocator(ui_pool_alloc, ui_pool_free, NULL)") && exported("ui.c").contains("UI_POOL_SIZE"));
-        QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Largest screen"));
-        p.target.memory = "heap";
-        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1") && exported("config.h").contains("#define MUI_RT_MEM 2") && !exported("ui.c").contains("ui_pool_alloc"));
-        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("There is nothing to size"), "report");
-        p.target.memory = "pool";
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM 1") && exported("ui.c").contains("bool ui_set_pool(") && !exported("ui.c").contains("g_arena"));
-        p.target.memory = "static";
-        p.target.memorySize = 9000;
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SIZE 9000"));
-        p.target.memorySize = 0;
+        QCOMPARE(p.target.memProfile, QString("standard"));
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 1") && exported("config.h").contains("#define MUI_RT_MEM_DISPLAY 0") && exported("config.h").contains("#define MUI_RT_MEM_DISPLAY_SIZE"));
+        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1"));
+        QVERIFY(exported("ui.c").contains("g_mem_display") && !exported("ui.c").contains("g_mem_screen") && exported("ui.c").contains("return UI_MALLOC(n)"));
+        QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Display band: static"));
+        p.target.memProfile = "constrained";
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 0") && exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0"));
+        QVERIFY(exported("ui.c").contains("g_mem_screen") && !exported("ui.c").contains("malloc"));
+        p.target.memProfile = "dynamic";
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_DISPLAY 1") && !exported("ui.c").contains("g_arena"));
+        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("allocated. There is nothing to size"), "report");
+        p.target.memProfile = "standard";
+        p.target.memMode.insert("screen", "static");
+        p.target.memSize.insert("screen", 9000);
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 0") && exported("config.h").contains("#define MUI_RT_MEM_SCREEN_SIZE 9000"));
+        p.target.memMode.clear();
+        p.target.memSize.clear();
         // A script feature that the target turned off fails the build at its line.
         p.screenText.insert("a", "<mui><label id=\"t\"/><script type=\"muis\">void tick() { }\nvoid on_open() {\n    after(100, tick);\n}</script></mui>");
         p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", false);

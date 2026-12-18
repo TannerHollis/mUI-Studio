@@ -1160,9 +1160,9 @@ private slots:
         QVERIFY(!StyleRules::valueFor(rules, "label", "", "bg"));
         // Several classes: the later rule wins, whatever the order in the attribute.
         QCOMPARE(StyleRules::valueFor(rules, "label", "danger primary", "radius").value_or("none"), QString("11"));
-        // Only eight declarations of a rule count, as in the runtime.
+        // Every declaration of a rule counts, as in the compiler.
         const auto many = StyleRules::parse("a { radius:1; border:1; shadow:1; bg:1; color:1; border-color:1; radius:2; radius:3; shadow:9 }");
-        QCOMPARE(many[0].decls.size(), 8);
+        QCOMPARE(many[0].decls.size(), 9);
     }
 
     void styleChecksNameWhatTheRuntimeSkips()
@@ -1181,8 +1181,7 @@ private slots:
     }
 
     // The fold gives the picture that the runtime gives from the rules. The cases are the edges: an empty value (which
-    // is a value, and beats the rules below it), a property that no rule sets, and a ninth declaration, which the
-    // runtime ignores.
+    // is a value, and beats the rules below it), a property that no rule sets.
     void foldingDrawsWhatTheRuntimeDrawsFromRules_data()
     {
         QTest::addColumn<QString>("style");
@@ -1191,8 +1190,6 @@ private slots:
         QTest::newRow("empty color is not a color") << "button { bg: #2255CC } .none { bg: }" << "class='none'";
         QTest::newRow("a property no rule sets") << "label { color: #00AA00 }" << "";
         QTest::newRow("no class, a tag rule") << "button { radius: 10; border: 2; bg: #AA2255 }" << "";
-        QTest::newRow("the ninth declaration is ignored")
-            << ".many { radius: 1; border: 1; shadow: 1; color: #FFFFFF; radius: 2; border: 2; shadow: 2; border-color: #FF00FF; bg: #00FF00 }" << "class='many'";
         QTest::newRow("a tag rule beaten by an attribute") << "button { radius: 14 } .a { bg: #CC3333 }" << "class='a' radius='3'";
         QTest::newRow("two classes") << ".a { bg: #CC3333; radius: 9 } .b { radius: 2 }" << "class='b a'";
     }

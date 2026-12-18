@@ -112,8 +112,6 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
         if (value > normal) needs.limits << QStringLiteral("%1 at least %2 (the default is %3)").arg(QLatin1String(macro)).arg(value).arg(normal);
     };
     limit("MUI_RT_ITEMS_MAX", items, 32);
-    limit("MUI_RT_TEXT_MAX", text, 256);
-    limit("MUI_RT_SCRIPT_MAX", script, 8192);
     limit("MUI_CFG_TABS_MAX", tabs, 6);
     // The image formats of the resources.
     for (const Resource &r : project.resources) {

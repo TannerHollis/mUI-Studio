@@ -119,9 +119,9 @@ the rules of its classes, then the rules of its tag, and later rules win). The
 canvas and the exported code draw the same picture. The exported code has no
 `class` attributes and no style rules.
 
-Two limits come from the runtime: it keeps the last 8 matching rules for an
-element, and it reads 8 declarations from a rule. Studio applies the same limits
-and reports a ninth declaration.
+The compiler that builds a bundle applies every matching rule and every
+declaration, with no limit, and so does Studio. A bundle is made by the compiler
+and holds the result, so a board does not read the rules at all.
 
 ## Find elements in scripts
 

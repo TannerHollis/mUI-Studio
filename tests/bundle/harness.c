@@ -110,7 +110,7 @@ int main(void)
         mui_rt_error_t error;
         CHECK(mui_bundle_find(other, screens[i], MUI_BUNDLE_SCREEN, &screen, &size));
         if (!mui_rt_load_screen(mui_screen(), &screen, size, &error)) {
-            printf("FAIL %s: status %d, line %u, <%s>\n", screens[i], (int)error.status, (unsigned)error.line, error.tag);
+            printf("FAIL %s: status %d, <%s>\n", screens[i], (int)error.status, error.tag);
             return 1;
         }
     }

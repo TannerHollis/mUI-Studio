@@ -9,9 +9,6 @@ namespace StyleRules {
 
 namespace {
 
-constexpr int kMaxDecls = 8;            // MUI_RT_RULE_DECLS: the runtime keeps this many in one rule
-constexpr int kMaxHits = 8;             // and this many matching rules for one element and one pass
-
 int lineOf(const QString &text, int pos)
 {
     return 1 + int(text.left(pos).count(QLatin1Char('\n')));
@@ -39,7 +36,6 @@ QList<Rule> parse(const QString &text)
         if (close < 0) break;
         QList<QPair<QString, QString>> decls;
         for (const QString &part : text.mid(open + 1, close - open - 1).split(QLatin1Char(';'))) {
-            if (decls.size() >= kMaxDecls) break;
             const int colon = part.indexOf(QLatin1Char(':'));
             if (colon < 0) continue;
             const QString k = part.left(colon).trimmed(), v = part.mid(colon + 1).trimmed();
@@ -92,7 +88,7 @@ QList<Problem> check(const QString &text, const QStringList &tags)
             }
         }
         QStringList parts = text.mid(open + 1, close - open - 1).split(QLatin1Char(';'));
-        int decls = 0, at = open + 1;
+        int at = open + 1;
         for (const QString &part : parts) {
             const int colon = part.indexOf(QLatin1Char(':'));
             const QString k = colon < 0 ? QString() : part.left(colon).trimmed();
@@ -101,8 +97,6 @@ QList<Problem> check(const QString &text, const QStringList &tags)
                 if (colon < 0) {
                     out.append({ ln, QObject::tr("“%1” needs a colon, as in radius: 4.").arg(part.trimmed()) });
                 } else {
-                    if (++decls > kMaxDecls)
-                        out.append({ ln, QObject::tr("A rule keeps %1 declarations, and the runtime ignores this one.").arg(kMaxDecls) });
                     if (!allowed.contains(k))
                         out.append({ ln, QObject::tr("A rule can't set “%1”. It can set %2.").arg(k, allowed.join(QStringLiteral(", "))) });
                 }
@@ -117,15 +111,14 @@ QList<Problem> check(const QString &text, const QStringList &tags)
 std::optional<QString> valueFor(const QList<Rule> &rules, const QString &tag, const QString &classes, const QString &key)
 {
     const QStringList names = classes.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    // The class rules come first and the tag rules last, and in each the later rule wins. The runtime keeps the last
-    // few matches of a pass, and the first declaration of a key in a rule wins.
+    // The class rules come first and the tag rules last, and in each the later rule wins. The compiler applies every
+    // matching rule, and the first declaration of a key in a rule wins.
     for (int pass = 0; pass < 2; ++pass) {
         QList<const Rule *> hit;
         for (const Rule &r : rules) {
             const bool match = pass == 0 ? (r.selector.startsWith(QLatin1Char('.')) && names.contains(r.selector.mid(1)))
                                          : (!r.selector.startsWith(QLatin1Char('.')) && r.selector == tag);
             if (!match) continue;
-            if (hit.size() == kMaxHits) hit.removeFirst();
             hit.append(&r);
         }
         for (int h = int(hit.size()) - 1; h >= 0; --h)

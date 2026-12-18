@@ -35,8 +35,8 @@ class BundleTest : public QObject {
     // A project with two screens and two memories, and no resources, so it needs no baker.
     void make(Project &p)
     {
-        file("main.screen", "<screen><label text=\"Hi\"/></screen>");
-        file("menu.screen", "<screen/>");
+        file("main.screen", "<mui><label text=\"Hi\"/></mui>");
+        file("menu.screen", "<mui/>");
         p.create(m_dir.filePath("t.muiproj"), "T");
         p.screens = QStringList{ "main.screen", "menu.screen" };
         QVERIFY2(p.inlineScreenFiles(nullptr), "the screens of the test");
@@ -156,8 +156,8 @@ private slots:
         make(p);
         file("global.muis", "int base() { return 40; }\n");
         file("board.muis", "board int adc_read(int channel);\n");
-        file("menu.screen", "<screen><label id=\"status\"/><script type=\"muis\" name=\"logic\">"
-                         "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></screen>");
+        file("menu.screen", "<mui><label id=\"status\"/><script type=\"muis\" name=\"logic\">"
+                         "int answer() { return base() + 2; }\nvoid show() { status->text = \"x\"; }</script></mui>");
         p.globalScript = "global.muis";
         p.boardFile = "board.muis";
         reread(p);
@@ -297,7 +297,7 @@ private slots:
     {
         Project p;
         make(p);
-        file("menu.screen", "<screen><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></screen>");
+        file("menu.screen", "<mui><script type=\"muis\" name=\"logic\">\nvoid f() { nothing(); }</script></mui>");
         reread(p);
         const BundleReport r = BundleBuilder::run(p);
         QVERIFY(!r.ok);

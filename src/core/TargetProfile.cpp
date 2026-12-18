@@ -83,6 +83,26 @@ TargetProfile preset(const QString &name)
     return p;
 }
 
+QList<Item> items()
+{
+    QList<Item> out;
+    unsigned count = 0;
+    const mui_rt_target_tag_t *tags = mui_rt_target_tags(&count);
+    for (unsigned i = 0; i < count; ++i)
+        if (QLatin1String(tags[i].name) != QLatin1String("mui") && tags[i].flash)
+            out.append({ QString::fromLatin1(tags[i].name), true, QObject::tr("Widgets"), QString(), int(tags[i].flash) });
+    const mui_rt_target_switch_t *sw = mui_rt_target_switches(&count);
+    for (unsigned i = 0; i < count; ++i) {
+        if (sw[i].engine) continue;         // the muis engine cannot be left out of a build that has scripts
+        const QString group = QLatin1String(sw[i].group) == QLatin1String("display") ? QObject::tr("Drawing")
+                              : QLatin1String(sw[i].group) == QLatin1String("script") ? QObject::tr("Scripts") : QObject::tr("Runtime");
+        QString about = QString::fromLatin1(sw[i].enables);
+        about.remove(QLatin1Char('`'));
+        out.append({ QString::fromLatin1(sw[i].macro), false, group, about, int(sw[i].flash) });
+    }
+    return out;
+}
+
 QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat)
 {
     QSet<QString> off = profile.offSwitches;
@@ -184,14 +204,15 @@ TargetProfile withSwitch(const TargetProfile &profile, const QString &macro, boo
     return p;
 }
 
-QList<Violation> violations(const Project &project)
+QList<Violation> violations(const Project &project) { return violations(project, project.target, project.noFloat); }
+
+QList<Violation> violations(const Project &project, const TargetProfile &profile, bool noFloat)
 {
     QList<Violation> out;
-    const TargetProfile &profile = project.target;
-    if (profile.isFull() && !project.noFloat) return out;
+    if (profile.isFull() && !noFloat) return out;
     if (const int lim = profile.limits.value(QStringLiteral("screens")); lim > 0 && project.screens.size() > lim)
         out.append({ QString(), QStringLiteral("screens"), QObject::tr("The project has %1 screens, and the target allows %2.").arg(project.screens.size()).arg(lim) });
-    const QSet<QString> off = effectiveOff(profile, project.noFloat);
+    const QSet<QString> off = effectiveOff(profile, noFloat);
     QStringList keys = project.screens;
     keys << project.templates;
     for (const QString &key : std::as_const(keys)) {
@@ -210,8 +231,8 @@ QList<Violation> violations(const Project &project)
             if (off.contains(tagKey(t)))
                 out.append({ key, t, QObject::tr("%1 uses <%2>. %3").arg(key, t, whyTagOff(profile, t)) });
         for (const QString &f : n.features)
-            if (off.contains(f)) out.append({ key, f, QObject::tr("%1 needs %2. %3").arg(key, f, whySwitchOff(profile, f, project.noFloat)) });
-        if (n.usesFloat && off.contains(kFloat)) out.append({ key, kFloat, QObject::tr("%1 uses float. %2").arg(key, whySwitchOff(profile, kFloat, project.noFloat)) });
+            if (off.contains(f)) out.append({ key, f, QObject::tr("%1 needs %2. %3").arg(key, f, whySwitchOff(profile, f, noFloat)) });
+        if (n.usesFloat && off.contains(kFloat)) out.append({ key, kFloat, QObject::tr("%1 uses float. %2").arg(key, whySwitchOff(profile, kFloat, noFloat)) });
     }
     return out;
 }

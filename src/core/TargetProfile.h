@@ -54,6 +54,17 @@ int savedFlash(const TargetProfile &profile, bool noFloat);
 TargetProfile withTag(const TargetProfile &profile, const QString &tag, bool on);
 TargetProfile withSwitch(const TargetProfile &profile, const QString &macro, bool on);
 
+// One row of the checklist: a widget or a switch, with the words for it.
+struct Item {
+    QString key;            // the element name of a widget, or the macro of a switch
+    bool isTag = false;
+    QString group;          // "Widgets", "Drawing", "Runtime", or "Scripts"
+    QString about;          // what it gives, in a phrase
+    int flash = 0;          // bytes of flash that leaving it out saves alone
+};
+// Every row, in the order of the runtime's tables, without the root element.
+QList<Item> items();
+
 // A place where a project uses what the profile turned off.
 struct Violation {
     QString screen;         // the screen or template key, or "" for the project
@@ -63,6 +74,8 @@ struct Violation {
 // What `project` uses that its profile turns off, and where it goes over a limit ("screens", "elements" per screen). It
 // changes nothing. A screen with bad XML is skipped.
 QList<Violation> violations(const Project &project);
+// The same for a profile that is not saved yet, such as the one in the Target page.
+QList<Violation> violations(const Project &project, const TargetProfile &profile, bool noFloat);
 
 // The switch that an attribute of an element needs, such as "MUI_CFG_SHADOW" for `shadow`, or "" for one that every build has.
 QString switchOfAttribute(const QString &attribute);

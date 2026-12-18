@@ -22,6 +22,8 @@
 #include <QVBoxLayout>
 
 #include "core/Exporter.h"
+#include "core/Schema.h"
+#include "core/TargetProfile.h"
 #include "render/Quantizer.h"
 
 namespace ProjectUi {
@@ -58,6 +60,11 @@ struct ProjectPropertiesDialog::Ui {
     QCheckBox *swap, *noFloat;
     QComboBox *bundleSplit, *bundleMemory, *sectionMemory[5];
     QTreeWidget *map;
+    TargetProfile target;                       // the profile that the Target tab edits
+    QComboBox *preset;
+    QTreeWidget *targetTree;
+    QLabel *targetNote;
+    QSpinBox *screensLimit, *elementsLimit;
     QLabel *mapNote;
     QTableWidget *memories;
 };
@@ -90,7 +97,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     : QDialog(parent), u(new Ui), m_project(project)
 {
     setWindowTitle(tr("Project Properties"));
-    resize(640, 420);
+    resize(640, 560);
     auto *tabs = new QTabWidget;
 
     // Display
@@ -199,6 +206,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *mh = new QLabel(tr("Memory map"));
     of->addRow(mh);
     u->map = new QTreeWidget;
+    u->map->setObjectName("memoryMap");
     u->map->setHeaderLabels({ tr("Name"), tr("Address"), tr("Size") });
     u->map->setRootIsDecorated(true);
     u->map->setMinimumHeight(150);
@@ -218,7 +226,73 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     connect(rem, &QPushButton::clicked, this, [this] { syncMemoryLists(); });
     connect(&MemoryMap::instance(), &MemoryMap::sizesChanged, this, [this] { refreshMap(); });
     refreshMap();
-    tabs->setCurrentIndex(qBound(0, page, 2));
+    // Target: what the board supports. The designer is kept inside it.
+    auto *target = new QWidget;
+    auto *tl = new QVBoxLayout(target);
+    u->target = project->target;
+    auto *intro = new QLabel(tr("What does your board support? Turn off what it can't do or what you don't want, and Studio keeps the screens and scripts inside that. Nothing is deleted: a screen that goes outside it is listed when you build."));
+    intro->setWordWrap(true);
+    intro->setObjectName("dockHint");
+    tl->addWidget(intro);
+    auto *presetRow = new QHBoxLayout;
+    presetRow->addWidget(new QLabel(tr("Start from")));
+    u->preset = new QComboBox;
+    u->preset->setObjectName("targetPreset");
+    for (const Targets::Preset &p : Targets::presets()) u->preset->addItem(p.title, p.name);
+    u->preset->addItem(tr("Custom"), QString());
+    presetRow->addWidget(u->preset, 1);
+    tl->addLayout(presetRow);
+    u->targetTree = new QTreeWidget;
+    u->targetTree->setObjectName("targetTree");
+    u->targetTree->setHeaderLabels({ tr("Supported"), tr("Saves if left out") });
+    u->targetTree->header()->setStretchLastSection(false);
+    u->targetTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tl->addWidget(u->targetTree, 1);
+    auto *limits = new QFormLayout;
+    u->screensLimit = new QSpinBox;
+    u->screensLimit->setObjectName("limitScreens");
+    u->elementsLimit = new QSpinBox;
+    u->elementsLimit->setObjectName("limitElements");
+    for (QSpinBox *s : { u->screensLimit, u->elementsLimit }) { s->setRange(0, 9999); s->setSpecialValueText(tr("No limit")); }
+    u->screensLimit->setValue(project->target.limits.value("screens"));
+    u->elementsLimit->setValue(project->target.limits.value("elements"));
+    limits->addRow(tr("Most screens"), u->screensLimit);
+    limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
+    tl->addLayout(limits);
+    u->targetNote = new QLabel;
+    u->targetNote->setObjectName("targetNote");
+    u->targetNote->setWordWrap(true);
+    tl->addWidget(u->targetNote);
+    tabs->addTab(target, tr("Target"));
+    {
+        QString current = u->target.preset.isEmpty() ? QString() : u->target.preset;
+        if (u->target.isFull()) current = QStringLiteral("full");
+        u->preset->setCurrentIndex(qMax(0, u->preset->findData(current)));
+        if (u->preset->currentData().toString().isEmpty()) u->preset->setCurrentIndex(u->preset->count() - 1);
+    }
+    connect(u->preset, &QComboBox::activated, this, [this] {
+        const QString name = u->preset->currentData().toString();
+        if (name.isEmpty()) return;
+        u->target = Targets::preset(name);
+        u->noFloat->setChecked(!u->target.offSwitches.contains("MUI_SC_FLOAT"));     // float has its own setting
+        u->target.offSwitches.remove("MUI_SC_FLOAT");
+        refreshTarget();
+    });
+    connect(u->targetTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *it, int) {
+        const QString key = it->data(0, Qt::UserRole).toString();
+        if (key.isEmpty() || it->flags() == Qt::NoItemFlags) return;
+        const bool on = it->checkState(0) == Qt::Checked;
+        if (key == QLatin1String("MUI_SC_FLOAT")) { u->noFloat->setChecked(on); }
+        u->target = it->data(0, Qt::UserRole + 1).toBool() ? Targets::withTag(u->target, key, on) : Targets::withSwitch(u->target, key, on);
+        if (key == QLatin1String("MUI_SC_FLOAT")) u->target.offSwitches.remove(key);       // float has its own setting
+        u->preset->setCurrentIndex(u->preset->count() - 1);
+        refreshTarget();
+    });
+    connect(u->noFloat, &QCheckBox::toggled, this, [this] { refreshTarget(); });
+    connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    refreshTarget();
+    tabs->setCurrentIndex(qBound(0, page, 3));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setDefault(true);
@@ -227,6 +301,68 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *l = new QVBoxLayout(this);
     l->addWidget(tabs);
     l->addWidget(buttons);
+}
+
+void ProjectPropertiesDialog::refreshTarget()
+{
+    static bool busy = false;
+    if (busy) return;
+    busy = true;
+    TargetProfile p = u->target;
+    p.limits.clear();
+    if (u->screensLimit->value() > 0) p.limits.insert("screens", u->screensLimit->value());
+    if (u->elementsLimit->value() > 0) p.limits.insert("elements", u->elementsLimit->value());
+    u->target = p;
+    const bool noFloat = !u->noFloat->isChecked();
+    const QSet<QString> off = Targets::effectiveOff(p, noFloat);
+    {
+        const QSignalBlocker quiet(u->targetTree);
+        // The rows are made once, and later only their checks change: this runs while an item reports its own change.
+        const bool fresh = u->targetTree->topLevelItemCount() == 0;
+        QHash<QString, QTreeWidgetItem *> groups;
+        QHash<QString, QTreeWidgetItem *> existing;
+        for (int g = 0; g < u->targetTree->topLevelItemCount(); ++g)
+            for (int k = 0; k < u->targetTree->topLevelItem(g)->childCount(); ++k)
+                existing.insert(u->targetTree->topLevelItem(g)->child(k)->data(0, Qt::UserRole).toString(), u->targetTree->topLevelItem(g)->child(k));
+        for (const Targets::Item &it : Targets::items()) {
+            if (!fresh) {
+                const bool isOff = it.isTag ? off.contains(QStringLiteral("<%1>").arg(it.key)) : off.contains(it.key);
+                if (QTreeWidgetItem *row = existing.value(it.key)) row->setCheckState(0, isOff ? Qt::Unchecked : Qt::Checked);
+                continue;
+            }
+            QTreeWidgetItem *&group = groups[it.group];
+            if (!group) {
+                group = new QTreeWidgetItem(u->targetTree, { it.group });
+                QFont f = group->font(0);
+                f.setBold(true);
+                group->setFont(0, f);
+                group->setFlags(Qt::ItemIsEnabled);
+                group->setExpanded(true);
+            }
+            const QString key = it.key;
+            const bool isOff = it.isTag ? off.contains(QStringLiteral("<%1>").arg(key)) : off.contains(key);
+            const TagDef *def = it.isTag ? Schema::find(key) : nullptr;
+            const QString title = it.isTag ? (def ? def->title : key) : (it.about.isEmpty() ? key : it.about);
+            auto *row = new QTreeWidgetItem(group, { title, it.flash ? tr("%1 bytes").arg(it.flash) : QString() });
+            row->setData(0, Qt::UserRole, key);
+            row->setData(0, Qt::UserRole + 1, it.isTag);
+            row->setCheckState(0, isOff ? Qt::Unchecked : Qt::Checked);
+            row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+            row->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+            row->setToolTip(0, it.isTag ? (def ? def->help : key) : key);
+        }
+    }
+    const int saved = Targets::savedFlash(p, noFloat);
+    const QList<Targets::Violation> v = Targets::violations(*m_project, p, noFloat);
+    QString text = tr("Leaving these out saves about %1 bytes of flash. That is an estimate, because items that share code save a bit less.").arg(saved);
+    if (!v.isEmpty()) {
+        QStringList lines;
+        for (const Targets::Violation &x : v.mid(0, 4)) lines << x.text;
+        text += QStringLiteral("\n") + tr("The project uses what is off, so it will not build until you change it:") + QStringLiteral("\n") + lines.join(QLatin1Char('\n'));
+        if (v.size() > 4) text += tr("\n…and %n more", nullptr, int(v.size()) - 4);
+    }
+    u->targetNote->setText(text);
+    busy = false;
 }
 
 void ProjectPropertiesDialog::syncMemoryLists()
@@ -297,6 +433,7 @@ void ProjectPropertiesDialog::apply()
         p.display.swapBytes = u->swap->isChecked() && p.display.format == "rgb565";
         p.display.style = u->style->currentData().toString();
         p.noFloat = !u->noFloat->isChecked();
+        p.target = u->target;
         p.memories = mems;
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
         p.bundle.split = u->bundleSplit->currentIndex() == 1;

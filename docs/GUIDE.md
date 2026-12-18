@@ -671,6 +671,42 @@ with `MUI_SC_FLOAT=0`. A script that uses `float` then fails in the editor, in
 line of the first `float`. The setting saves in the project file as
 `<target float="false"/>`.
 
+## Set what your board supports
+
+Say what your board can do, and Studio keeps your screens and scripts inside it.
+Choose **Project > Target**. A new project opens **Project Properties** on its
+own, and **Target** is the last tab.
+
+1. Choose a starting point: **Minimal** (panels, labels, buttons, and rows and
+   columns), **Standard** (the common widgets, timers, and navigation, with no
+   charts, arcs, rollers, shadows, or float), or **Full** (everything the runtime
+   has). A project that you never set is Full.
+2. Clear what your board does not have or what you do not want. The list has
+   widgets, drawing features, runtime features, and script features, with the
+   flash that leaving each one out saves. Clearing an item also clears what needs
+   it, such as the border when you clear styles, and a combo box when you clear
+   list boxes. The total is an estimate, because items that share code save a bit
+   less.
+3. Set limits if you want them: the most screens, and the most elements on a
+   screen.
+
+What is cleared is out of reach. The Toolbox shows the widget dimmed, and its tooltip
+says why. The Properties panel has no row for an attribute that needs a cleared
+feature, such as `shadow`. A style rule that sets one is a problem. **Build
+Bundle** and **Export C Code** stop with the screen and the widget or feature that
+the target leaves out, and with a limit that the project passes. The tab lists these
+places before you accept. Nothing is deleted: the file keeps the values, and you
+can turn the item on again.
+
+The build log says what the target is and how much it saves. In the C export,
+`config.h` repeats it in a comment, and sets the switches for what the screens use.
+The target saves in the project file as `<target>`. Studio does not write the
+firmware's list of tags. It only keeps you inside what you chose.
+
+The script rules for the target, such as strings or arrays, are checked in a later
+version. The float setting works now, and it is the same box as on the **Display**
+tab.
+
 ## See what the firmware needs
 
 After **Build Bundle** or **Export C Code** succeeds, the build log lists what the
@@ -687,7 +723,7 @@ runtime records when it compiles them, so it matches what the device checks at l
 - Whether a script uses `float`.
 
 You choose what the firmware includes. Studio only tells you what the project
-needs, so that a tag you left out is not a load error on the device. Export C Code
+needs (and the target above can keep the project inside what you chose), so that a tag you left out is not a load error on the device. Export C Code
 has no script image, so it finds the features of scripts by reading their text,
 which can name one that a script does not use.
 

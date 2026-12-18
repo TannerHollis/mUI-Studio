@@ -1263,7 +1263,7 @@ private slots:
         res.memory = "flash";
         p.resources = { res };
         ProjectPropertiesDialog dialog(&p, 2);
-        auto *tree = dialog.findChild<QTreeWidget *>();
+        auto *tree = dialog.findChild<QTreeWidget *>("memoryMap");
         auto *table = dialog.findChild<QTableWidget *>();
         QVERIFY(tree && table);
         // The map lists what the memory holds, with sizes, without a build.
@@ -2806,6 +2806,58 @@ private slots:
         QVERIFY(p.noFloat);
         ProjectPropertiesDialog again(&p, 0);
         QVERIFY(!again.findChild<QCheckBox *>("scriptFloat")->isChecked());
+    }
+
+    // The Target tab: a preset, a checklist with what each item saves, limits, and what the project uses that is off.
+    void theTargetTabSetsWhatTheBoardSupports()
+    {
+        Project p;
+        p.create(m_dir->filePath("tg.muiproj"), "tg");
+        p.screens = QStringList{ "a" };
+        p.screenText.insert("a", "<mui><chart/></mui>");
+        ProjectPropertiesDialog dialog(&p, 3);
+        auto *tree = dialog.findChild<QTreeWidget *>("targetTree");
+        auto *preset = dialog.findChild<QComboBox *>("targetPreset");
+        auto *note = dialog.findChild<QLabel *>("targetNote");
+        QVERIFY(tree && preset && note);
+        const auto rowOf = [&](const QString &key) -> QTreeWidgetItem * {
+            QTreeWidgetItem *found = nullptr;
+            for (int g = 0; g < tree->topLevelItemCount(); ++g)
+                for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k)
+                    if (tree->topLevelItem(g)->child(k)->data(0, Qt::UserRole).toString() == key) found = tree->topLevelItem(g)->child(k);
+            return found;
+        };
+        QVERIFY(rowOf("chart") && rowOf("chart")->checkState(0) == Qt::Checked);
+        QVERIFY(rowOf("chart")->text(1).contains("bytes"));                         // what leaving it out saves
+        QVERIFY(note->text().contains("saves about 0 bytes"));
+        // Unchecking the chart saves flash and, since the screen uses one, the note names the problem.
+        rowOf("chart")->setCheckState(0, Qt::Unchecked);
+        QVERIFY(note->text().contains("a uses <chart>"));
+        QVERIFY(!note->text().contains("saves about 0 bytes"));
+        QCOMPARE(preset->currentText(), QString("Custom"));
+        // A preset turns off a whole set, and a checked row that another one needs follows it.
+        preset->setCurrentIndex(preset->findData("minimal"));
+        emit preset->activated(preset->currentIndex());
+        QVERIFY(rowOf("textarea")->checkState(0) == Qt::Unchecked);
+        QVERIFY(rowOf("label")->checkState(0) == Qt::Checked);
+        QVERIFY(rowOf("MUI_CFG_BORDER")->checkState(0) == Qt::Checked);
+        // The float row and the Display tab's box are one setting.
+        QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
+        QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
+        // Limits are numbers, and Ok writes the profile into the project, as one undo step.
+        dialog.findChild<QSpinBox *>("limitScreens")->setValue(3);
+        const int steps = p.undo()->index();
+        dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(p.undo()->index() - steps, 1);
+        QCOMPARE(p.target.preset, QString("minimal"));
+        QCOMPARE(p.target.limits.value("screens"), 3);
+        QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
+        p.undo()->undo();
+        QVERIFY(p.target.isFull() && !p.noFloat);
+        // It opens as it was saved.
+        p.edit("Target", [](Project &x) { x.target = Targets::preset("standard"); });
+        ProjectPropertiesDialog again(&p, 3);
+        QCOMPARE(again.findChild<QComboBox *>("targetPreset")->currentText(), QString("Standard"));
     }
 
     // A template is made in the tree, designed on the canvas like a screen, and deleted and brought back.

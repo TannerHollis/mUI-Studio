@@ -233,7 +233,7 @@ void MainWindow::createActions()
     connect(aNew, &QAction::triggered, this, [this] {
         Document *before = m_doc;
         newProject();
-        if (m_doc != before) projectProperties(0);          // set up the hardware first
+        if (m_doc != before) projectProperties(0);          // set up the hardware first, and the Target tab says what it supports
     });
     connect(aOpen, &QAction::triggered, this, &MainWindow::open);
     connect(aSave, &QAction::triggered, this, [this] {
@@ -436,6 +436,10 @@ void MainWindow::createActions()
     aTestEvents = act(tr("&Test Board Events..."));
     aTestEvents->setObjectName("testEvents");
     connect(aProjectProps, &QAction::triggered, this, [this] { projectProperties(0); });
+    aTarget = act(tr("&Target…"));
+    aTarget->setObjectName("aTarget");
+    aTarget->setToolTip(tr("What your board supports. Studio keeps the screens and scripts inside it."));
+    connect(aTarget, &QAction::triggered, this, [this] { projectProperties(3); });
     connect(aSharedScripts, &QAction::triggered, this, &MainWindow::sharedScripts);
     connect(aBoardScript, &QAction::triggered, this, [this] { openSharedTab(true); });
     connect(aSwitchScript, &QAction::triggered, this, &MainWindow::toggleScript);
@@ -544,6 +548,7 @@ void MainWindow::createMenus()
     project->addAction(aBoardScript);
     project->addAction(aSwitchScript);
     project->addAction(aProjectProps);
+    project->addAction(aTarget);
 
     QMenu *design = menus()->addMenu(tr("&Design"));
     design->addAction(aDevice);

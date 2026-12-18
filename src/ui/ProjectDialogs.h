@@ -11,12 +11,14 @@
 class ProjectPropertiesDialog : public QDialog {
     Q_OBJECT
 public:
-    // `page` is 0 for the display, 1 for the memories, and 2 for the output.
+    // `page` is 0 for the display, 1 for the memories, 2 for the output, and 3 for the target: what the board supports.
     ProjectPropertiesDialog(Project *project, int page, QWidget *parent = nullptr);
 
 private:
     void apply();
     void refreshMap();
+    // Shows the working profile of the Target tab in its checklist and its totals.
+    void refreshTarget();
     // Fills the memory lists of the Output tab from the rows of the Memories tab, and keeps each choice.
     void syncMemoryLists();
     struct Ui;

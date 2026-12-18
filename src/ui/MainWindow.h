@@ -262,5 +262,5 @@ private:
     QAction *aSnap = nullptr, *aGrid = nullptr, *aRulers = nullptr, *aClearGuides = nullptr;
     QList<QAction *> m_gridSizeActions;
     QAction *aThemeSystem, *aThemeDark, *aThemeLight, *aThemeMuiDark, *aThemeMuiLight;
-    QAction *aProjectProps, *aSharedScripts, *aBoardScript, *aSwitchScript, *aNewScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
+    QAction *aProjectProps, *aTarget, *aSharedScripts, *aBoardScript, *aSwitchScript, *aNewScreen, *aAddResource, *aBuild, *aBundle, *aExportC, *aTestEvents;
 };

@@ -331,7 +331,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
         syncRows(t);          // choosing a profile sets the five rows to it
         refreshTarget();
     });
-    limits->addRow(tr("Most screens"), u->screensLimit);    limits->addRow(tr("Most screens"), u->screensLimit);
+    limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
     // The limits of the runtime. Set the ones that your firmware has, and Studio checks the ones that it can see in a screen.

@@ -110,6 +110,7 @@ public:
         QMap<QString, QList<ScreenGuide>> guides;
         QString globalScript, boardFile;
         BundleSettings bundle;
+        bool noFloat = false;
     };
     // Returns the current settings as one value.
     State state() const;
@@ -144,6 +145,8 @@ public:
     // The global script and the board declarations in the typed script language, relative to the project
     // file. Empty if the project has none.
     QString globalScript, boardFile;
+    // The firmware is built without `float` (`MUI_SC_FLOAT=0`), so a script that uses it is a build error.
+    bool noFloat = false;
 
     BundleSettings bundle;
 

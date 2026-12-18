@@ -141,6 +141,7 @@ BundleReport run(const Project &project)
     std::array<quint32, MUI_BUNDLE_SECTIONS> align{ 4, 4, 4, 4, 4 };
     ScriptProgram program;
     program.setAssets(project.dataNames());
+    program.setNoFloat(project.noFloat);
     auto readText = [&](const QString &relative, QByteArray *out) {
         if (relative.isEmpty()) return;
         QFile f(project.resolve(relative));

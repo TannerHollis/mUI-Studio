@@ -2507,6 +2507,22 @@ private slots:
         QCOMPARE(p.resources[0].memory, QString("qspi0"));             // the resource follows its memory
     }
 
+    // The Display tab has the switch for float, which is on, and the project keeps what you choose.
+    void theDisplayTabHasTheFloatSwitch()
+    {
+        Project p;
+        p.create(m_dir->filePath("fl.muiproj"), "fl");
+        ProjectPropertiesDialog dialog(&p, 0);
+        auto *box = dialog.findChild<QCheckBox *>("scriptFloat");
+        QVERIFY(box);
+        QVERIFY(box->isChecked() && !p.noFloat);
+        box->setChecked(false);
+        dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(p.noFloat);
+        ProjectPropertiesDialog again(&p, 0);
+        QVERIFY(!again.findChild<QCheckBox *>("scriptFloat")->isChecked());
+    }
+
     // A template is made in the tree, designed on the canvas like a screen, and deleted and brought back.
     void aTemplateIsDesignedOnTheCanvas()
     {

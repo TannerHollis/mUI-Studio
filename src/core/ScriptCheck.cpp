@@ -42,7 +42,7 @@ namespace {
 // Gives `use` the compiler's input for these blocks.
 template <class Use>
 void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
-               const TemplateText &templates, const Use &use)
+               const TemplateText &templates, bool noFloat, const Use &use)
 {
     QList<QByteArray> utf8;
     for (const TypedBlock &b : blocks) utf8 << b.text.toUtf8();
@@ -76,6 +76,7 @@ void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHas
     in.element_count = elements.count;
     in.templates = list.constData();
     in.template_count = size_t(list.size());
+    in.no_float = noFloat;
     use(in, utf8, boardUtf8);
     mui_sc_elements_free(&elements);
     for (mui_sc_elements_t &p : parts) mui_sc_elements_free(&p);
@@ -83,10 +84,10 @@ void withInput(const QList<TypedBlock> &blocks, const QString &board, const QHas
 }  // namespace
 
 QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
-                                           const TemplateText &templates)
+                                           const TemplateText &templates, bool noFloat)
 {
     QList<ScriptIntel::Scope::Name> out;
-    withInput(blocks, board, screenXml, templates, [&](const mui_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
+    withInput(blocks, board, screenXml, templates, noFloat, [&](const mui_sc_input_t &in, const QList<QByteArray> &, const QByteArray &) {
         mui_sc_symbols_t symbols{};
         mui_sc_symbols(&in, &symbols);
         for (size_t i = 0; i < symbols.count; ++i) {
@@ -101,10 +102,10 @@ QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, cons
 }
 
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board, const QHash<int, QByteArray> &screenXml,
-                          const QList<QByteArray> *assets, const TemplateText &templates)
+                          const QList<QByteArray> *assets, const TemplateText &templates, bool noFloat)
 {
     QList<Problem> out;
-    withInput(blocks, board, screenXml, templates, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
+    withInput(blocks, board, screenXml, templates, noFloat, [&](const mui_sc_input_t &input, const QList<QByteArray> &utf8, const QByteArray &boardUtf8) {
     mui_sc_input_t in = input;
     in.check_only = true;
     QList<const char *> names;

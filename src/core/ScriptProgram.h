@@ -30,6 +30,8 @@ public:
 
     void setGlobal(const QByteArray &text);
     void setBoard(const QByteArray &text) { m_board = text; }
+    // The firmware has no `float`, so the compiler refuses it.
+    void setNoFloat(bool on) { m_noFloat = on; }
     const QByteArray &board() const { return m_board; }
     // Adds the scripts of a screen, and the ids of its elements. Returns the screen's number, or 0 if it has no
     // script. Returns -1, and says why in `error`, if there are too many screens or the XML is wrong.
@@ -60,6 +62,7 @@ private:
     QList<Template *> m_templates;
     QList<mui_sc_template_t> m_templateList;
     QList<Unit> m_units;
+    bool m_noFloat = false;
     QByteArray m_board;
     QList<QByteArray> m_assets;
     QList<const char *> m_assetNames;

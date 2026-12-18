@@ -55,7 +55,7 @@ struct ProjectPropertiesDialog::Ui {
     QSpinBox *w, *h;
     QComboBox *format;
     QComboBox *style;
-    QCheckBox *swap;
+    QCheckBox *swap, *noFloat;
     QComboBox *bundleSplit, *bundleMemory, *sectionMemory[5];
     QTreeWidget *map;
     QLabel *mapNote;
@@ -115,6 +115,12 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     df->addRow(tr("Height"), u->h);
     df->addRow(tr("Color depth"), u->format);
     df->addRow(QString(), u->swap);
+    // The target of the scripts: a firmware that is built without float has no code for it.
+    u->noFloat = new QCheckBox(tr("Scripts can use float (the firmware has floating-point code)"));
+    u->noFloat->setObjectName("scriptFloat");
+    u->noFloat->setChecked(!project->noFloat);
+    u->noFloat->setToolTip(tr("Turn it off for firmware built with MUI_SC_FLOAT=0, which saves flash. A script that uses float then fails to build."));
+    df->addRow(QString(), u->noFloat);
     u->style = new QComboBox;
     u->style->setObjectName("screenStyle");
     const QStringList labels{ tr("Dark"), tr("Light"), tr("Black and white"), tr("mUI Light"), tr("mUI Dark") };   // as in DisplayConfig::styles()
@@ -290,6 +296,7 @@ void ProjectPropertiesDialog::apply()
         p.display.format = u->format->currentData().toString();
         p.display.swapBytes = u->swap->isChecked() && p.display.format == "rgb565";
         p.display.style = u->style->currentData().toString();
+        p.noFloat = !u->noFloat->isChecked();
         p.memories = mems;
         p.outputDir = u->output->text().trimmed().isEmpty() ? QStringLiteral("build") : u->output->text().trimmed();
         p.bundle.split = u->bundleSplit->currentIndex() == 1;

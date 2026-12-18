@@ -48,11 +48,11 @@ using TemplateText = QList<QPair<QByteArray, QByteArray>>;
 // With `assets`, the names of the data assets, `asset()` with another name is a mistake.
 QList<Problem> checkTyped(const QList<TypedBlock> &blocks, const QString &board = {}, const QHash<int, QByteArray> &screenXml = {},
                           const QList<QByteArray> *assets = nullptr,
-                          const TemplateText &templates = {});
+                          const TemplateText &templates = {}, bool noFloat = false);
 
 // What the same program declares, for completion. It lists what it can of a source with mistakes.
 QList<ScriptIntel::Scope::Name> typedNames(const QList<TypedBlock> &blocks, const QString &board = {},
                                            const QHash<int, QByteArray> &screenXml = {},
-                                           const TemplateText &templates = {});
+                                           const TemplateText &templates = {}, bool noFloat = false);
 
 }  // namespace ScriptCheck

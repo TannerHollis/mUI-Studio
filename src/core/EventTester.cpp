@@ -129,6 +129,7 @@ bool EventTester::load(const Project &project, const QString &screen, QString *e
     program.setGlobal(global);
     program.setBoard(board);
     program.setAssets(project.dataNames());
+    program.setNoFloat(project.noFloat);
     m_assets.clear();
     for (const Resource &r : project.resources) {
         if (r.kind != Resource::Kind::Data) continue;

@@ -622,6 +622,15 @@ Choose **Project > Project Properties**, open the **Display** tab, and set
 A program that loads a bundle sets the style itself, with the matching
 `mui_style_...()` function.
 
+## Build for firmware without float
+
+If your firmware has no floating-point code, clear **Scripts can use float** on
+the **Display** tab of **Project > Project Properties**, and build the firmware
+with `MUI_SC_FLOAT=0`. A script that uses `float` then fails in the editor, in
+**Test Board Events**, and in **Build Bundle** and **Export C Code**, with the
+line of the first `float`. The setting saves in the project file as
+`<target float="false"/>`.
+
 ## The title bar
 
 On Windows, Studio draws its own title bar, with the menus in it, in the colors of

@@ -1,6 +1,8 @@
 // Tests for the project file and the resource exporter.
 #include <QtTest>
 
+#include "core/BundleBuilder.h"
+#include "core/EventTester.h"
 #include "core/Exporter.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
@@ -125,6 +127,43 @@ private slots:
         const StaticExportReport clash = StaticExporter::run(p, options);
         QVERIFY(!clash.ok);
         QVERIFY2(clash.errors.join("\n").contains("Two screens"), qPrintable(clash.errors.join("\n")));
+    }
+
+    // A project for firmware without float: a script that uses it fails in the export, the bundle, and the event test.
+    void aProjectWithoutFloatRefusesAScriptThatUsesIt()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("f.muiproj"), "f");
+        p.screens = QStringList{ "a.screen" };
+        p.resources.clear();
+        QFile f(dir.filePath("a.screen"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mui><label id=\"x\"/><script type=\"muis\">float half(int n) { return n / 2.0; }\nvoid go() { x->text = \"a\"; }</script></mui>");
+        f.close();
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        StaticExportOptions options;
+        options.exportAssets = false;
+        QVERIFY2(StaticExporter::run(p, options).errors.isEmpty(), "float is allowed by default");
+        QVERIFY(BundleBuilder::run(p).errors.isEmpty());
+
+        p.edit("no float", [](Project &q) { q.noFloat = true; });
+        QVERIFY(p.noFloat);
+        QVERIFY2(StaticExporter::run(p, options).errors.join('\n').contains("float"), "the C export");
+        QVERIFY2(BundleBuilder::run(p).errors.join('\n').contains("float"), "the bundle");
+        EventTester t;
+        QString error;
+        QVERIFY(!t.load(p, "a", &error));
+        QVERIFY2(error.contains("float"), qPrintable(error));
+
+        // The setting is in the project file, comes back, and undoes.
+        QString err;
+        QVERIFY2(p.save(&err), qPrintable(err));
+        Project again;
+        QVERIFY2(again.load(p.path(), &err), qPrintable(err));
+        QVERIFY(again.noFloat);
+        p.undo()->undo();
+        QVERIFY(!p.noFloat);
     }
 
     void theCExportRefusesWhatItCannotRun()

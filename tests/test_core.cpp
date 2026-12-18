@@ -737,6 +737,16 @@ private slots:
 
     // ---- templates in the editor
 
+    void theTypedCheckRefusesFloatForFirmwareWithoutIt()
+    {
+        const QList<ScriptCheck::TypedBlock> blocks{ { "float half(int n) { return n / 2.0; }\n" } };
+        QVERIFY(ScriptCheck::checkTyped(blocks).isEmpty());
+        const QList<ScriptCheck::Problem> refused = ScriptCheck::checkTyped(blocks, {}, {}, nullptr, {}, true);
+        QVERIFY(!refused.isEmpty());
+        QVERIFY2(refused.first().message.contains("float"), qPrintable(refused.first().message));
+        QCOMPARE(refused.first().line, 1);
+    }
+
     void completionOffersTheMethodsOfAnElement()
     {
         ScriptIntel::Scope scope;

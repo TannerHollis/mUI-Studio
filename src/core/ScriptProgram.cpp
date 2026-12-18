@@ -97,6 +97,7 @@ mui_sc_input_t ScriptProgram::input()
     static const char *const none[] = { nullptr };
     in.assets = m_assetNames.isEmpty() ? none : m_assetNames.constData();
     in.asset_count = size_t(m_assetNames.size());
+    in.no_float = m_noFloat;
     return in;
 }
 

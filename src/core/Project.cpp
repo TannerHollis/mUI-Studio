@@ -114,7 +114,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, templates, screenText, outputDir, guides, globalScript, boardFile, bundle }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, templates, screenText, outputDir, guides, globalScript, boardFile, bundle, noFloat }; }
 
 void Project::restore(const State &s)
 {
@@ -132,6 +132,7 @@ void Project::restore(const State &s)
     bundle = s.bundle;
     guides = s.guides;
     globalScript = s.globalScript;
+    noFloat = s.noFloat;
     boardFile = s.boardFile;
     emit changed();
 }
@@ -158,6 +159,7 @@ void Project::create(const QString &path, const QString &name)
     m_savedText.clear();
     guides.clear();
     globalScript.clear();
+    noFloat = false;
     boardFile.clear();
     outputDir = QStringLiteral("build");
     bundle = BundleSettings();
@@ -181,6 +183,7 @@ void Project::close()
     m_savedText.clear();
     guides.clear();
     globalScript.clear();
+    noFloat = false;
     boardFile.clear();
     m_undo.clear();
     m_modified = false;
@@ -327,6 +330,7 @@ QString Project::toXml(const Project &p)
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
                   (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
+    if (p.noFloat) o += QStringLiteral("  <target float=\"false\"/>\n");
     for (const MemoryRegion &m : p.memories)
         o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
@@ -424,6 +428,7 @@ bool Project::load(const QString &path, QString *error)
     m_savedText.clear();
     guides.clear();
     globalScript.clear();
+    noFloat = false;
     boardFile.clear();
     for (const Node *n : r.root->children) {
         if (!n->isElement()) continue;
@@ -440,6 +445,8 @@ bool Project::load(const QString &path, QString *error)
             display.format = n->attr("format", "rgb565");
             display.swapBytes = n->attr("swap-bytes") == "true";
             display.style = n->attr("style", "dark");
+        } else if (n->tag == "target") {
+            noFloat = n->attr("float") == "false";
         } else if (n->tag == "memory") {
             MemoryRegion m;
             m.name = n->attr("name");

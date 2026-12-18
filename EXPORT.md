@@ -57,6 +57,16 @@ const int32_t code = 42;
 muis_call("alarm_raised", "vi", &code);
 ```
 
+## What the build log says about the firmware
+
+When a bundle or a C export succeeds, the log lists the tags to register, the
+switches to leave on, the limits that the project exceeds, the image formats, and
+whether a script uses `float`. If **Scripts can use float** is off in the project
+properties, a script with `float` fails the export and the bundle, and the project
+needs firmware built with `MUI_SC_FLOAT=0`. A bundle reads the needs that the
+compiler records. The C export reads the text of the scripts, so it can list a
+feature that a script does not use.
+
 ## Limits of what scripts attach
 
 The generated code keeps what `items()` and `on()` give it in two small tables,

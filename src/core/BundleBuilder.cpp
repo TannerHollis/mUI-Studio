@@ -415,7 +415,7 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.c"), apiSource);
     }
     mui_bundle_free(&image);
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Pool::estimate(project).describe() + Targets::describe(project);
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Pool::estimate(project).describe(8, project.target.memory, project.target.imageWork, !Targets::switchAllowed(project.target, "MUI_CFG_IMG_WORK")) + Targets::describe(project);
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

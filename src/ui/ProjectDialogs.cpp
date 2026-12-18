@@ -67,6 +67,7 @@ struct ProjectPropertiesDialog::Ui {
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
     QComboBox *memoryMode;
+    QSpinBox *imageWork;
     QTableWidget *limitTable;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -278,6 +279,14 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->memoryMode->setCurrentIndex(qMax(0, u->memoryMode->findData(project->target.memory)));
     u->memoryMode->setToolTip(tr("Where the library's memory comes from. With a static pool the firmware links no malloc(), and the build report gives the size of the pool. With the other two there is nothing to size."));
     limits->addRow(tr("Memory:"), u->memoryMode);
+    u->imageWork = new QSpinBox;
+    u->imageWork->setObjectName("targetImageWork");
+    u->imageWork->setRange(0, 1000000);
+    u->imageWork->setSuffix(tr(" bytes"));
+    u->imageWork->setSpecialValueText(tr("None"));
+    u->imageWork->setValue(project->target.imageWork);
+    u->imageWork->setToolTip(tr("The buffer that the firmware gives mui_display_t (work and work_size) for compressed and scaled images. With one, images take nothing from the pool. The build report says the size that your images need."));
+    limits->addRow(tr("Image work buffer:"), u->imageWork);
     limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
@@ -349,6 +358,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     connect(u->noFloat, &QCheckBox::toggled, this, [this] { refreshTarget(); });
     connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->memoryMode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
+    connect(u->imageWork, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     refreshTarget();
     tabs->setCurrentIndex(qBound(0, page, 3));
@@ -399,6 +409,7 @@ void ProjectPropertiesDialog::refreshTarget()
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
     p.memory = u->memoryMode->currentData().toString();
+    p.imageWork = u->imageWork->value();
     p.limits.remove("screens");
     p.limits.remove("elements");
     for (int r = 0; r < u->limitTable->rowCount(); ++r)

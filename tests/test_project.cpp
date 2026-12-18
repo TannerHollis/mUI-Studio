@@ -330,6 +330,17 @@ private slots:
         QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
     }
 
+    // What one draw of an image takes from the pool, by the rules of src/mui_image.c.
+    void theImageWorkBufferFollowsTheCoreRules()
+    {
+        QCOMPARE(PoolEstimate::imageNeed(100, "native", false, false, 16, 1), 0);       // a plain image from memory
+        QCOMPARE(PoolEstimate::imageNeed(100, "native", true, false, 16, 1), 200);      // the decoded row of a compressed image
+        QCOMPARE(PoolEstimate::imageNeed(10, "p4", false, true, 16, 1), 64);            // the palette copy: 16 colors of 4 bytes, even when plain
+        QCOMPARE(PoolEstimate::imageNeed(10, "p4", false, false, 16, 1), 0);            // not from external storage
+        QCOMPARE(PoolEstimate::imageNeed(10, "argb", true, false, 16, 2), 40 + 96);     // decoded row, and (10 + 2) x 2 pixels of 4 bytes
+        QCOMPARE(PoolEstimate::imageNeed(10, "native-alpha", true, false, 16, 1), 32);  // the stride and a byte for each pixel, rounded to 8
+    }
+
     // The screen compiler takes Studio's profile, so that Studio and the mui_screen tool apply one rule.
     void theCompilerChecksTheProfileOfTheTarget()
     {

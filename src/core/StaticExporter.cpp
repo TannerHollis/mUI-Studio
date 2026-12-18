@@ -699,7 +699,7 @@ public:
             m_assetsHeader = er.headerPath;
         }
         if (!writeAll()) return;
-        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe() + Pool::estimate(m_p).describe(8, m_p.target.memory) + Targets::describe(m_p);
+        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe() + Pool::estimate(m_p).describe(8, m_p.target.memory, m_p.target.imageWork, !Targets::switchAllowed(m_p.target, "MUI_CFG_IMG_WORK")) + Targets::describe(m_p);
         m_r.ok = m_r.errors.isEmpty();
     }
 

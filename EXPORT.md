@@ -91,6 +91,10 @@ band (16 lines), the storage buffer, and all the screens, with a margin, for a
 `stdlib`, `config.h` sets `MUI_CFG_STDLIB_ALLOC 1`. With `custom`, call
 `mui_set_allocator()` before `ui_init()`.
 
+The **Image work buffer** of the Target tab is saved as `image-work`. It only changes
+the build report: the exported `ui_port_display()` leaves `work` empty, so the
+images of an exported project take their need from the pool.
+
 ## The pool
 
 The build log of **Build Bundle** and **Export C Code** has the pool that

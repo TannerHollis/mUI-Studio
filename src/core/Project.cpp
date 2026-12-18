@@ -333,9 +333,10 @@ QString Project::toXml(const Project &p)
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
                   (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
-    if (p.noFloat || p.target.memory != QLatin1String("pool") || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
+    if (p.noFloat || p.target.memory != QLatin1String("pool") || p.target.imageWork > 0 || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
         o += QStringLiteral("  <target%1%2").arg(p.noFloat ? QStringLiteral(" float=\"false\"") : QString(),
                                                 p.target.preset.isEmpty() ? QString() : QStringLiteral(" preset=\"%1\"").arg(esc(p.target.preset)));
+        if (p.target.imageWork > 0) o += QStringLiteral(" image-work=\"%1\"").arg(p.target.imageWork);
         if (p.target.memory != QLatin1String("pool")) o += QStringLiteral(" memory=\"%1\"").arg(esc(p.target.memory));
         QStringList tags(p.target.offTags.begin(), p.target.offTags.end()), switches(p.target.offSwitches.begin(), p.target.offSwitches.end());
         tags.sort();
@@ -470,6 +471,7 @@ bool Project::load(const QString &path, QString *error)
             noFloat = n->attr("float") == "false";
             target.preset = n->attr("preset");
             target.memory = n->attr("memory", "pool");
+            target.imageWork = qMax(0, n->attr("image-work").toInt());
             if (target.memory != "stdlib" && target.memory != "custom") target.memory = "pool";
             for (const Node *c : n->children) {
                 if (c->tag == "off" && c->has("tag")) target.offTags.insert(c->attr("tag"));

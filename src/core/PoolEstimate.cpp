@@ -1,6 +1,7 @@
 #include "core/PoolEstimate.h"
 
 #include <QHash>
+#include <QImageReader>
 #include <QObject>
 #include <algorithm>
 #include <functional>
@@ -42,6 +43,30 @@ int tracks(const QString &list) { return list.trimmed().isEmpty() ? 0 : int(list
 
 }  // namespace
 
+}  // namespace Pool
+
+int PoolEstimate::imageNeed(int w, const QString &type, bool rle, bool external, int displayBits, int scale)
+{
+    const auto round8 = [](int n) { return (n + 7) & ~7; };
+    int bits = displayBits;
+    bool palette = false, nativeAlpha = false;
+    if (type == QLatin1String("argb")) bits = 32;
+    else if (type == QLatin1String("native-alpha")) nativeAlpha = true;
+    else if (type.size() == 2 && (type[0] == QLatin1Char('a') || type[0] == QLatin1Char('p'))) {
+        bits = type.mid(1).toInt();
+        palette = type[0] == QLatin1Char('p');
+    }
+    const auto stride = [&](int width) { return (width * displayBits + 7) / 8; };
+    const auto row = [&](int width) { return nativeAlpha ? stride(width) + width : (width * bits + 7) / 8; };
+    int need = 0;
+    if (palette && external) need += round8((1 << std::min(bits, 8)) * 4);
+    if (rle) need += round8(type == QLatin1String("native") ? stride(w) : row(w));
+    if (scale > 1) need += round8(row((w + 2) * scale));
+    return need;
+}
+
+namespace Pool {
+
 PoolEstimate estimate(const Project &project)
 {
     PoolEstimate out;
@@ -51,6 +76,19 @@ PoolEstimate estimate(const Project &project)
     }();
     out.stride = (project.display.width * bits + 7) / 8;
     out.bandPerLine = out.stride;
+    // The work buffer of images, from the resources: the largest single image counts, as images draw one at a time.
+    for (const Resource &r : project.resources) {
+        if (r.kind != Resource::Kind::Image) continue;
+        bool external = false;
+        for (const MemoryRegion &m : project.memories)
+            if (m.name == r.memory) external = m.kind == MemoryRegion::Kind::External;
+        const int w = QImageReader(project.resolve(r.source)).size().width();
+        const int need = PoolEstimate::imageNeed(w > 0 ? w : 0, r.imageType, r.rle, external, bits, 1);
+        if (need > out.imageWork) {
+            out.imageWork = need;
+            out.imageName = r.name;
+        }
+    }
     QStringList keys = project.screens;
     keys << project.templates;
     for (const QString &key : std::as_const(keys)) {
@@ -71,7 +109,6 @@ PoolEstimate estimate(const Project &project)
             if (!n->isElement() || n->tag == QLatin1String("style")) return;
             if (n->tag != QLatin1String("mui")) {
                 ++page.elements;
-                if (n->tag == QLatin1String("image")) out.imageRow = out.stride;
                 int b = block(widgetSize(n->tag));
                 const QString text = textOf(n);
                 if (n->tag == QLatin1String("label") || n->tag == QLatin1String("button")) b += block(utf8(text) + 1);
@@ -156,17 +193,18 @@ int PoolEstimate::exported(int bandLines, int storage) const
     for (const Page &p : pages)
         if (!p.templ) sum += p.bytes;
     const int fixed = Pool::block(stride * bandLines) + (storage > 0 ? Pool::block(storage & ~7) : 0);
-    const int images = imageRow > 0 ? 2 * Pool::block(std::max(stride, 4 * 320)) : 0;     // the work buffer of an image that is scaled or compressed
+    const int images = imageWork > 0 ? Pool::block(imageWork + 7) : 0;     // the work buffer of an image, taken from the pool
     return (fixed + sum + images + (sum + fixed) / 4 + 255) & ~7;
 }
 
-int PoolEstimate::total(int lines, bool doubleBuffer, int storage) const
+int PoolEstimate::total(int lines, bool doubleBuffer, int storage, int workBuffer, bool workOff) const
 {
+    const int images = (imageWork > 0 && (workOff || workBuffer < imageWork)) ? Pool::block(imageWork + 7) : 0;
     const int band = Pool::block(stride * lines) * (doubleBuffer ? 2 : 1);
-    return band + (storage > 0 ? Pool::block(storage & ~7) : 0) + largestBytes;
+    return band + (storage > 0 ? Pool::block(storage & ~7) : 0) + largestBytes + images;
 }
 
-QStringList PoolEstimate::describe(int bandLines, const QString &memory) const
+QStringList PoolEstimate::describe(int bandLines, const QString &memory, int workBuffer, bool workOff) const
 {
     QStringList out;
     if (pages.isEmpty()) return out;
@@ -184,13 +222,20 @@ QStringList PoolEstimate::describe(int bandLines, const QString &memory) const
     out << QObject::tr("  Display band: %1 bytes a line, so %2 for a band of %3 lines, and twice that with double buffering. None with a framebuffer.")
                .arg(stride).arg(Pool::block(stride * bandLines)).arg(bandLines);
     out << QObject::tr("  Storage buffer: a block of the buffer size that you give mui_storage_init(), rounded down to 8, if the bundle is in external storage.");
-    out << QObject::tr("  Pool for the largest screen and a band of %1 lines: about %2 bytes, plus the storage buffer.").arg(bandLines).arg(total(bandLines, false, 0));
+    out << QObject::tr("  Pool for the largest screen and a band of %1 lines: about %2 bytes, plus the storage buffer.").arg(bandLines).arg(total(bandLines, false, 0, workBuffer, workOff));
     if (copyBytes > 0)
         out << QObject::tr("  Each copy of the template %1 that a script adds takes about %2 bytes more, so add that for each copy that can exist at once.").arg(copyName).arg(copyBytes);
     else
         out << QObject::tr("  No template adds copies to the pool.");
-    if (imageRow > 0)
-        out << QObject::tr("  An image that is scaled or compressed draws with a work buffer of one row: add about %1 bytes (twice, until the library takes it from the pool no more).").arg(2 * Pool::block(imageRow));
+    if (imageWork > 0) {
+        if (workBuffer >= imageWork && !workOff)
+            out << QObject::tr("  Images take nothing from the pool: the work buffer of %1 bytes covers the largest, %2 (%3 bytes).").arg(workBuffer).arg(imageName).arg(imageWork);
+        else if (workBuffer > 0 && !workOff)
+            out << QObject::tr("  WARNING: the work buffer of %1 bytes is too small for the image %2, which needs %3 bytes. The library skips the image and reports MUI_ERR_NO_MEMORY.").arg(workBuffer).arg(imageName).arg(imageWork);
+        else
+            out << QObject::tr("  While it draws, the image %1 takes %2 bytes (plus 7 to align). They are in the pool figure above. Give mui_display_t work and work_size %2 bytes to take them out.").arg(imageName).arg(imageWork);
+        out << QObject::tr("  A scaled image takes one more row, (width + 2) x the factor of mui_draw_image_scaled(), which Studio does not know.");
+    }
     out << QObject::tr("  The loader reads up to %1 bytes of strings of one element at a time.").arg(window);
     if (scripts) out << QObject::tr("  The script VM takes %1 bytes of its own, and the script memory is the size that you give mui_rt_sc_config_t.").arg(vmBytes);
     return out;

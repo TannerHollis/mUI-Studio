@@ -21,10 +21,11 @@ struct TargetProfile {
     QSet<QString> offTags;                  // element names, such as "chart"
     QSet<QString> offSwitches;              // such as "MUI_CFG_SHADOW"
     QMap<QString, int> limits;              // "screens", "flash", ... : a limit that is set
+    int imageWork = 0;                      // bytes of the image work buffer that the firmware gives mui_display_t (work, work_size); 0 for none
     QString memory = QStringLiteral("pool"); // where the library's memory comes from: "pool" (a static pool, the default), "stdlib" (malloc), or "custom" (your allocator)
 
     bool isFull() const { return offTags.isEmpty() && offSwitches.isEmpty() && limits.isEmpty(); }
-    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory; }
+    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory && imageWork == o.imageWork; }
 };
 
 namespace Targets {

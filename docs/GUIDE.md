@@ -702,7 +702,14 @@ own, and **Target** is the last tab.
    gives the size of the pool. **C heap (malloc)** and **Your functions** have no
    pool to size: the report gives what the largest screen asks of the heap. The choice is saved in the project, and **Export C Code** writes it to
    `config.h`.
-4. Set limits if you want them: the most screens, and the most elements on a
+4. Set the **Image work buffer**: the bytes that the firmware gives
+   `mui_display_t` (`work` and `work_size`) for compressed images and images in
+   external storage that have a palette. With a buffer at least as large as the
+   build report says, images take nothing from the pool. With none, or one that is
+   too small, the report adds the need to the pool, and warns when the buffer is
+   too small. Studio does not know the factor of a scaled image, which is a call in
+   your code, so add one row at (width + 2) times the factor.
+5. Set limits if you want them: the most screens, and the most elements on a
    screen. Below them is the table of the runtime's own limits (tabs of a tab view,
    tracks of a grid, how deep elements nest, timers, and more), each with its
    default. Type the value that your firmware is built with. Studio checks the ones
@@ -756,8 +763,8 @@ storage buffer, and the largest screen, not the sum of the screens. The log give
 - The most bytes of strings that the loader reads of one element.
 
 The log says how many bytes each copy of a template takes, so add that for each
-copy that scripts can add at once, and how much to add for the work buffer of an
-image that is scaled or compressed. With **Memory** set to malloc or your own
+copy that scripts can add at once. It gives the bytes that the largest image takes
+while it draws. With **Memory** set to malloc or your own
 allocator, the log says that there is no pool to size. To check
 on the board, load the largest screen and read the peak of `mui_rt_pool_usage()`.
 A screen where one element has more than 288 bytes of strings fails to compile, and

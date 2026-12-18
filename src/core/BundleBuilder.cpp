@@ -243,8 +243,8 @@ BundleReport run(const Project &project)
         items << Item{ r.name.toUtf8(), data, raw ? MUI_BUNDLE_DATA : font ? MUI_BUNDLE_FONT : MUI_BUNDLE_IMAGE, section };
         if (const MemoryRegion *m = project.memory(r.memory)) align[section] = qMax(align[section], powerOfTwo(m->align));
     }
+    QByteArray code;
     if (!program.isEmpty() && rep.errors.isEmpty()) {
-        QByteArray code;
         compile(program, rep, &code);
         // The entry "main" holds what every screen shares, and "@<number>" the code of one screen, so that each is an asset.
         const uint8_t *image = reinterpret_cast<const uint8_t *>(code.constData());
@@ -397,7 +397,7 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.c"), apiSource);
     }
     mui_bundle_free(&image);
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project).describe();
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe();
     if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project).describe();
     rep.ok = rep.errors.isEmpty();
     return rep;

@@ -190,7 +190,10 @@ private slots:
         options.exportAssets = false;
         const StaticExportReport sr = StaticExporter::run(p, options);
         QVERIFY2(sr.needs.join('\n').contains("MUI_SC_FLOAT=0"), qPrintable(sr.errors.join('\n')));
-        QVERIFY(BundleBuilder::run(p).needs.join('\n').contains("mui_rt_tag_label"));
+        // The bundle knows the compiled screens and the script image, so it names what they record.
+        const QString bundled = BundleBuilder::run(p).needs.join('\n');
+        QVERIFY2(bundled.contains("mui_rt_tag_label") && bundled.contains("MUI_USE_SLIDER") && bundled.contains("MUI_RT_IDS") &&
+                 bundled.contains("MUI_CFG_ANIM") && bundled.contains("about"), qPrintable(bundled));
     }
 
     void theCExportRefusesWhatItCannotRun()

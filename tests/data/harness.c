@@ -142,6 +142,22 @@ int main(void)
     CHECK(ui_main_list->rect.x == 40);
     CHECK(!strcmp(mui_textarea_text(ui_main_note), "noted"));
 
+    /* The methods that reach lists, charts, focus, handlers, and members by name. */
+    g_count = 0;
+    mui_emit(ui_main_tool, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_count == 5);
+    CHECK(g_reports[0] == 1 && g_reports[1] == 1 && g_reports[2] == 2 && g_reports[3] == 9 && g_reports[4] == 1);
+    CHECK(mui_listbox_selected(ui_main_pick) == 2);
+    g_count = 0;
+    mui_emit(ui_main_hook, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_count == 1 && g_reports[0] == 40);          /* the handler that on() attached */
+    g_count = 0;
+    mui_emit(ui_main_hook, MUI_EV_CLICKED);           /* which it removed with off() */
+    ui_tick(20);
+    CHECK(g_count == 0);
+
     /* on_open runs when a screen shows, and on_close while its elements are still there. */
     g_count = 0;
     CHECK(ui_show("two"));

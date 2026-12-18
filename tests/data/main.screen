@@ -7,6 +7,10 @@
   <button id="move" x="200" y="60" w="40" h="30" text=">" onclick="slide"/>
   <button x="10" y="215" w="70" h="20" text="me" onclick="mine"/>
   <textarea id="note" x="220" y="100" w="90" h="60"/>
+  <button id="tool" x="100" y="215" w="60" h="20" text="t" onclick="tools"/>
+  <button id="hook" x="170" y="215" w="40" h="20" text="h"/>
+  <listbox id="pick" x="220" y="165" w="90" h="45" items="x"/>
+  <chart id="plot" x="220" y="10" w="90" h="45"/>
   <panel id="list" x="10" y="60" w="200" h="150"/>
   <script type="muis"><![CDATA[
 struct Item { char kind; bool on; int value; };
@@ -47,6 +51,21 @@ void slide() {
 }
 void mine(button *self) {
     report(self->w);
+}
+void hooked(button *self) {
+    hook->off("click");
+    report(self->w);
+}
+void tools() {
+    report(hook->on("click", hooked));
+    report(pick->items("one|two|three"));
+    pick->set("selected", 2);
+    report(pick->get("selected"));
+    plot->push(0, 7);
+    plot->set_point(0, 0, 9);
+    report(plot->point(0, 0));
+    report(millis() > 0);
+    pick->focus();
 }
 void make() {
     Row *first = template("Row", list);

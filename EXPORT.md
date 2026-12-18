@@ -57,6 +57,20 @@ const int32_t code = 42;
 muis_call("alarm_raised", "vi", &code);
 ```
 
+## Limits of what scripts attach
+
+The generated code keeps what `items()` and `on()` give it in two small tables,
+which a change of screen clears.
+
+| Table | Holds | Default |
+| --- | --- | --- |
+| `UI_ROWS` | List boxes, combo boxes, and rollers that have rows from `items()`. A list takes at most 32 rows. | 8 |
+| `UI_ON` | Elements that have a handler from `on()`. A handler name has at most 31 characters. | 8 |
+
+Past a limit, the call returns false and `muis_print()` names the macro to set
+when you compile, such as `-DUI_ON=16`. A script that uses `items()` needs
+`mui_malloc()`.
+
 ## Templates
 
 The C code has one function that builds each template of the project. A script

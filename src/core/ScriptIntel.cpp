@@ -243,6 +243,13 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
             add(QStringLiteral("remove"), QString(), ItemKind::Method, true);
             add(QStringLiteral("clear"), QString(), ItemKind::Method, true);
             add(QStringLiteral("animate"), QString(), ItemKind::Method, true, true);
+            for (const char *m : { "on", "off", "get", "set" }) add(QLatin1String(m), QString(), ItemKind::Method, true, true);
+            add(QStringLiteral("focus"), QString(), ItemKind::Method, true);
+            const QString tag = scope.elements.value(ctx.base);
+            if (tag == QLatin1String("listbox") || tag == QLatin1String("combobox") || tag == QLatin1String("roller"))
+                add(QStringLiteral("items"), QString(), ItemKind::Method, true, true);
+            if (tag == QLatin1String("chart"))
+                for (const char *m : { "push", "set_point", "point" }) add(QLatin1String(m), QString(), ItemKind::Method, true, true);
         }
     } else {
         QString function;
@@ -260,6 +267,7 @@ QList<Item> completeTyped(const QString &text, int position, const Scope &scope)
                                              "switch", "case", "default", "struct", "bind", "NULL" };
         for (const char *w : words) add(QLatin1String(w), QString(), ItemKind::Keyword);
         add(QStringLiteral("print"), QString(), ItemKind::Function, true, true);
+        add(QStringLiteral("millis"), QString(), ItemKind::Function, true);
         for (const char *f : { "after", "every", "cancel", "navigate", "find", "format", "parse_int", "asset", "asset_size", "asset_read",
                                 "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16", "asset_i32" }) add(QLatin1String(f), QString(), ItemKind::Function, true, true);
         add(QStringLiteral("template"), QString(), ItemKind::Function, true, true);
@@ -338,6 +346,11 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "strcmp", "const char a[], const char b[]", "int", false },
         { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
         { "remove", "", "", true },                    { "clear", "", "", true },
+        { "millis", "", "int", false },                { "focus", "", "bool", true },
+        { "on", "\"event\", f", "bool", true },         { "off", "\"event\"", "bool", true },
+        { "get", "\"member\"", "int", true },           { "set", "\"member\", int value", "bool", true },
+        { "items", "\"a|b|c\"", "bool", true },         { "push", "int series, int value", "bool", true },
+        { "set_point", "int series, int i, int value", "bool", true }, { "point", "int series, int i", "int", true },
         { "template", "\"Name\", element parent", "element", false },
         { "animate", "\"member\", int to, int ms, \"ease\"", "bool", true },
     };

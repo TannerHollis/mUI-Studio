@@ -414,6 +414,9 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
     case MUI_SC_SYS_COPY:                                   // a test raises board events, which start on no element
         *result = 0;
         return true;
+    case MUI_SC_SYS_MILLIS:                                 // no time passes in a test
+        *result = 0;
+        return true;
     case MUI_SC_SYS_BACK:
         said(QObject::tr("asked to go back"));
         *result = 1;
@@ -432,6 +435,34 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
     Node *n = t->element(QString::fromUtf8(texts[0]));
     if (!n) return false;
     switch (what) {
+    case MUI_SC_SYS_GET: {
+        int32_t number = 0;
+        const char *text = nullptr;
+        *result = get(texts[0], texts[1], &number, &text, user) && !text ? number : 0;
+        return true;
+    }
+    case MUI_SC_SYS_SET:
+        *result = set(texts[0], texts[1], numbers[0], nullptr, user);
+        return true;
+    case MUI_SC_SYS_ON:
+    case MUI_SC_SYS_OFF:                                    // a test raises board events, which no element handles
+        *result = 1;
+        return true;
+    case MUI_SC_SYS_ITEMS:
+        said(QObject::tr("rows of %1: %2").arg(QString::fromUtf8(texts[0]), QString::fromUtf8(texts[1])));
+        *result = 1;
+        return true;
+    case MUI_SC_SYS_POINT_SET:
+        said(QObject::tr("chart %1: series %2, value %3").arg(QString::fromUtf8(texts[0])).arg(numbers[0]).arg(numbers[2]));
+        *result = 1;
+        return true;
+    case MUI_SC_SYS_POINT:                                  // a test keeps no chart samples
+        *result = 0;
+        return true;
+    case MUI_SC_SYS_FOCUS:
+        said(QObject::tr("focus %1").arg(QString::fromUtf8(texts[0])));
+        *result = 1;
+        return true;
     case MUI_SC_SYS_REMOVE:
         if (!n->parent) return false;
         n->parent->children.removeOne(n);

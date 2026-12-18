@@ -737,6 +737,22 @@ private slots:
 
     // ---- templates in the editor
 
+    void completionOffersTheMethodsOfAnElement()
+    {
+        ScriptIntel::Scope scope;
+        scope.elements = { { "pick", "listbox" }, { "plot", "chart" } };
+        auto labels = [&](const QString &text) {
+            QStringList out;
+            for (const ScriptIntel::Item &i : ScriptIntel::completeTyped(text, int(text.size()), scope)) out << i.label;
+            return out;
+        };
+        const QStringList list = labels("void f() { pick->"), chart = labels("void f() { plot->");
+        for (const char *m : { "on", "off", "get", "set", "focus", "items" }) QVERIFY2(list.contains(m), m);
+        for (const char *m : { "push", "set_point", "point" }) QVERIFY2(chart.contains(m), m);
+        QVERIFY(!list.contains("push") && !chart.contains("items"));
+        QVERIFY(labels("void f() { mil").contains("millis"));
+    }
+
     void completionOffersTemplatesAndTheirParts()
     {
         ScriptIntel::Scope scope;

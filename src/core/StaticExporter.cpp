@@ -338,10 +338,131 @@ const char *const kSystemGlue = R"(/* ---- what else the scripts ask for */
 static struct { int id; uint32_t ms, left; bool every; char name[24]; } g_timers[UI_TIMERS];
 static int g_timer_id;
 
-static void ui_timers_clear(void) { memset(g_timers, 0, sizeof g_timers); }
+/* ---- rows that items() gave, and handlers that on() attached */
+
+#ifndef UI_ROWS
+#define UI_ROWS 8                 /* List boxes, combo boxes, and rollers with rows from a script. */
+#endif
+#ifndef UI_ON
+#define UI_ON 8                   /* Elements with a handler from a script. */
+#endif
+
+static struct { mui_obj_t *obj; void *block; } g_rows[UI_ROWS];
+static struct {
+    mui_obj_t *obj;
+    ui_handlers_t handlers;
+#ifdef UI_DIALOGS
+    ui_dialog_t dialog;
+#endif
+    char id[32], name[3][32];
+} g_on[UI_ON];
+static uint32_t g_millis;
+
+static bool ui_on_used(int i)
+{
+    const mui_obj_t *o = g_on[i].obj;
+    if (!o || !mui_obj_valid(o)) return false;
+#ifdef UI_DIALOGS
+    if (o->user == &g_on[i].dialog) return true;
+#endif
+    return o->user == &g_on[i].handlers;
+}
+
+/* Sets or, with no name, removes the handler of one event. */
+static bool ui_on(mui_obj_t *o, const char *id, int ev, const char *name)
+{
+    const ui_handlers_t *now = NULL;
+    if (o->cb == ui_dispatch) now = (const ui_handlers_t *)o->user;
+#ifdef UI_DIALOGS
+    if (o->cb == ui_dialog_dispatch) now = ((const ui_dialog_t *)o->user)->handlers;
+#endif
+    if (!name && !now) return true;
+    if (name && strlen(name) >= sizeof g_on[0].name[0]) return false;
+    int at = -1;
+    for (int i = 0; i < UI_ON; i++)
+        if (g_on[i].obj == o && ui_on_used(i)) at = i;
+    if (at < 0) {
+        for (int i = 0; at < 0 && i < UI_ON; i++)
+            if (!ui_on_used(i)) at = i;
+        if (at < 0) {
+            muis_print("on(): no room for another element. Build with a larger UI_ON.");
+            return false;
+        }
+        memset(&g_on[at], 0, sizeof g_on[at]);
+        if (now) g_on[at].handlers = *now;
+        else if (strcmp(id, "~self") && strlen(id) < sizeof g_on[at].id) strcpy(g_on[at].id, id);
+        if (!now) g_on[at].handlers.id = g_on[at].id;
+        g_on[at].obj = o;
+    }
+    g_on[at].handlers.hook[ev] = NULL;
+    g_on[at].handlers.script[ev] = name ? strcpy(g_on[at].name[ev], name) : NULL;
+#ifdef UI_DIALOGS
+    if (o->cb == ui_dialog_dispatch) {
+        if (o->user != &g_on[at].dialog) g_on[at].dialog = *(const ui_dialog_t *)o->user;
+        g_on[at].dialog.handlers = &g_on[at].handlers;
+        mui_obj_set_callback(o, ui_dialog_dispatch, &g_on[at].dialog);
+        return true;
+    }
+#endif
+    mui_obj_set_callback(o, ui_dispatch, &g_on[at].handlers);
+    return true;
+}
+
+/* Gives a list its rows from the text "a|b|c", and keeps a copy of them. */
+static bool ui_items(mui_obj_t *o, const char *text)
+{
+    void (*set)(mui_obj_t *, const char *const *, uint16_t) = NULL;
+#if MUI_USE_LISTBOX
+    if (mui_is_listbox(o)) set = mui_listbox_set_items;
+#endif
+#if MUI_USE_COMBOBOX
+    if (mui_is_combobox(o)) set = mui_combobox_set_items;
+#endif
+#if MUI_USE_ROLLER
+    if (mui_is_roller(o)) set = mui_roller_set_items;
+#endif
+    if (!set) return false;
+    int at = -1;
+    for (int i = 0; i < UI_ROWS; i++)
+        if (g_rows[i].obj == o) at = i;
+    for (int i = 0; at < 0 && i < UI_ROWS; i++)
+        if (!g_rows[i].obj || !mui_obj_valid(g_rows[i].obj)) at = i;
+    if (at < 0) {
+        muis_print("items(): no room for another list. Build with a larger UI_ROWS.");
+        return false;
+    }
+    const size_t len = strlen(text);
+    size_t count = len ? 1 : 0;
+    for (size_t i = 0; i < len; i++) count += text[i] == '|';
+    if (count > 32) count = 32;
+    const char **rows = (const char **)mui_malloc(count * sizeof *rows + len + 1);
+    if (!rows) return false;
+    char *p = (char *)(rows + count);
+    memcpy(p, text, len + 1);
+    for (size_t i = 0; i < count; i++) {
+        rows[i] = p;
+        p = strchr(p, '|');
+        if (p) *p++ = 0;
+    }
+    set(o, rows, (uint16_t)count);
+    mui_free(g_rows[at].block);
+    g_rows[at].block = (void *)rows;
+    g_rows[at].obj = o;
+    return true;
+}
+
+/* A screen that goes away takes its timers, rows, and handlers with it. */
+static void ui_timers_clear(void)
+{
+    for (int i = 0; i < UI_ROWS; i++) mui_free(g_rows[i].block);
+    memset(g_rows, 0, sizeof g_rows);
+    memset(g_on, 0, sizeof g_on);
+    memset(g_timers, 0, sizeof g_timers);
+}
 
 static void ui_timers_run(uint32_t ms)
 {
+    g_millis += ms;
     for (int i = 0; i < UI_TIMERS; i++) {
         if (!g_timers[i].id) continue;
         if (g_timers[i].left > ms) {
@@ -465,6 +586,9 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
 #endif
         return true;
     }
+    case MUIS_SYS_MILLIS:
+        *result = (int32_t)g_millis;
+        return true;
     case MUIS_SYS_STOP:
 #if MUI_CFG_CLICK_UP
         mui_event_stop();
@@ -476,6 +600,43 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
     mui_obj_t *o = ui_element(texts[0]);
     if (!o) return false;
     switch (what) {
+    case MUIS_SYS_ON:
+        *result = ui_on(o, texts[0], numbers[0] % 3, texts[1]);
+        return true;
+    case MUIS_SYS_OFF:
+        *result = ui_on(o, texts[0], numbers[0] % 3, NULL);
+        return true;
+    case MUIS_SYS_GET: {
+        int32_t n = 0;
+        const char *text = NULL;
+        *result = muis_element_get(texts[0], texts[1], &n, &text) && !text ? n : 0;
+        return true;
+    }
+    case MUIS_SYS_SET:
+        *result = muis_element_set(texts[0], texts[1], numbers[0], NULL);
+        return true;
+    case MUIS_SYS_ITEMS:
+        *result = ui_items(o, texts[1]);
+        return true;
+    case MUIS_SYS_FOCUS:
+        mui_focus(o);
+        *result = 1;
+        return true;
+    case MUIS_SYS_POINT_SET:        /* the series, the point or -1 to push, and the value */
+    case MUIS_SYS_POINT:
+#if MUI_USE_CHART
+        if (mui_is_chart(o) && (uint32_t)numbers[0] <= 255 && numbers[1] >= -1 && numbers[1] <= 0xFFFF) {
+            const uint8_t series = (uint8_t)numbers[0];
+            if (what == MUIS_SYS_POINT_SET) {
+                const int16_t v = (int16_t)(numbers[2] < -32768 ? -32768 : numbers[2] > 32767 ? 32767 : numbers[2]);
+                if (numbers[1] < 0) mui_chart_push(o, series, v);
+                else mui_chart_set(o, series, (uint16_t)numbers[1], v);
+                *result = 1;
+            } else *result = mui_chart_value(o, series, (uint16_t)numbers[1]);
+            return true;
+        }
+#endif
+        return false;
     case MUIS_SYS_REMOVE:
         mui_obj_delete(o);
         *result = 1;
@@ -1549,7 +1710,7 @@ private:
             c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
                                 " * exists, so that it can read `who->choice`, and then clears the pointers to it, so that\n"
                                 " * nothing reads a deleted dialog afterward. */\n"
-                                "typedef struct { const ui_handlers_t *handlers; mui_obj_t **id; mui_obj_t **popup; } ui_dialog_t;\n\n"
+                                "#define UI_DIALOGS 1\ntypedef struct { const ui_handlers_t *handlers; mui_obj_t **id; mui_obj_t **popup; } ui_dialog_t;\n\n"
                                 "static void ui_dialog_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
                                 "    ui_dispatch(obj, ev, (void *)d->handlers);\n    if (ev != MUI_EV_CLICKED) return;\n"
                                 "    if (d->id) *d->id = NULL;\n    *d->popup = NULL;\n}\n\n");

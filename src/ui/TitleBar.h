@@ -6,7 +6,9 @@
 #pragma once
 
 #include <QAbstractButton>
+#include <QList>
 #include <QMainWindow>
+#include <QRect>
 
 class QMenuBar;
 
@@ -80,7 +82,12 @@ public:
     void setMaximized(bool on);
     /// Instead of saveGeometry() and restoreGeometry(), for the same reason.
     [[nodiscard]] QByteArray savePlace() const;
+    /// Puts the window where `saved` says. A place that is smaller than kMinSize, larger than its screen, or off every screen is
+    /// not used: the window is centered on the first screen instead, at 80% of it, and at least 1280x800 where the screen allows.
     void restorePlace(const QByteArray& saved);
+    /// The place to use for `wanted`, given the rectangles of the screens: `wanted` itself, or the centered default.
+    [[nodiscard]] static QRect sanePlace(const QRect& wanted, const QList<QRect>& screens);
+    static constexpr QSize kMinSize{640, 400};
 
 protected:
     bool event(QEvent* event) override;

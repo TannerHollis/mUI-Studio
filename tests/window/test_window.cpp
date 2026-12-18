@@ -684,6 +684,35 @@ private slots:
         QCOMPARE(m_win->m_tabs->count(), before + 1);
     }
 
+    // A saved place that is too small, too big, or off every screen is not used. A good one is.
+    void aBogusSavedPlaceFallsBackAndAGoodOneIsRestored()
+    {
+        const QList<QRect> one{ QRect(0, 0, 1920, 1040) };
+        const QList<QRect> two{ QRect(0, 0, 1920, 1040), QRect(1920, 0, 1600, 900) };
+        const QRect centered(191, 103, 1536, 832);
+        QCOMPARE(chrome::Window::sanePlace(QRect(100, 100, 1200, 700), one), QRect(100, 100, 1200, 700));
+        QCOMPARE(chrome::Window::sanePlace(QRect(2000, 50, 1000, 600), two), QRect(2000, 50, 1000, 600));   // on the second screen
+        QCOMPARE(chrome::Window::sanePlace(QRect(100, 100, 2000, 150), one), centered);                      // the very short bar
+        QCOMPARE(chrome::Window::sanePlace(QRect(100, 100, 300, 900), one), centered);                       // too narrow
+        QCOMPARE(chrome::Window::sanePlace(QRect(-5000, 100, 1200, 700), one), centered);                    // off every screen
+        QCOMPARE(chrome::Window::sanePlace(QRect(0, 3000, 1200, 700), one), centered);
+        QCOMPARE(chrome::Window::sanePlace(QRect(0, 0, 5000, 4000), one), centered);                        // bigger than the screen
+        QCOMPARE(chrome::Window::sanePlace(QRect(), one), centered);
+        // The real window: a saved place of 2000x150 is not restored, and a good one is.
+        QWidget bad;
+        bad.setGeometry(100, 100, 2000, 150);
+        MainWindow w1;
+        w1.restorePlace(bad.saveGeometry());
+        QVERIFY(w1.height() >= chrome::Window::kMinSize.height() && w1.width() >= chrome::Window::kMinSize.width());
+        QWidget good;
+        good.setGeometry(20, 20, 700, 500);
+        MainWindow w2;
+        w2.restorePlace(good.saveGeometry());
+        // The test screen may be smaller than the window itself, and then the centered default is the answer. sanePlace()
+        // above has the good case.
+        QVERIFY(w2.width() >= chrome::Window::kMinSize.width());
+    }
+
     // A new script starts with comments for its place: a screen script and a template script differ.
     void aNewScriptStartsWithCommentSections()
     {

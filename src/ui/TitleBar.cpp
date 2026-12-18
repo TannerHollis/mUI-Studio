@@ -7,8 +7,10 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QMenuBar>
+#include <QGuiApplication>
 #include <QMessageBox>
 #include <QPainter>
+#include <QScreen>
 #include <QTimer>
 
 #include <algorithm>
@@ -290,8 +292,36 @@ QByteArray Window::savePlace() const {
     return saveGeometry();
 }
 
+QRect Window::sanePlace(const QRect& wanted, const QList<QRect>& screens) {
+    QRect area;
+    for (const QRect& s : screens) area = area.isNull() ? s : area.united(s);
+    if (area.isNull()) return wanted;
+    const QRect first = screens.first();
+    // The default is 80% of the first screen, and not under 1280x800 unless the screen is smaller.
+    const QSize size(qMin(first.width(), qMax(1280, first.width() * 8 / 10)), qMin(first.height(), qMax(800, first.height() * 8 / 10)));
+    const QRect fallback(QPoint(first.center().x() - size.width() / 2, first.center().y() - size.height() / 2), size);
+    if (!wanted.isValid() || wanted.width() < kMinSize.width() || wanted.height() < kMinSize.height()) return fallback;
+    // Bigger than every screen it is on, or with no part of its top edge on a screen, is no place to restore to.
+    QRect best;
+    for (const QRect& s : screens)
+        if (s.intersected(wanted).width() * s.intersected(wanted).height() > best.width() * best.height()) best = s;
+    const QRect shown = best.isNull() ? QRect() : best.intersected(wanted);
+    if (shown.isEmpty() || wanted.width() > best.width() + 16 || wanted.height() > best.height() + 16) return fallback;
+    const QRect title(wanted.left(), wanted.top(), wanted.width(), 40);
+    if (!best.intersects(title)) return fallback;
+    return wanted;
+}
+
 void Window::restorePlace(const QByteArray& saved) {
     if (!restoreGeometry(saved)) return;
+    QList<QRect> screens;
+    for (const QScreen* s : QGuiApplication::screens()) screens << s->availableGeometry();
+    const QRect place = sanePlace(geometry(), screens);
+    if (place != geometry()) {
+        setWindowState(windowState() & ~Qt::WindowMaximized);
+        setGeometry(place);
+        return;
+    }
     const bool maximized = isMaximized() || saved.endsWith(kMaximized);
     if (isMaximized()) setWindowState(windowState() & ~Qt::WindowMaximized);
     if (maximized) setMaximized(true);
@@ -313,7 +343,8 @@ bool Window::event(QEvent* event) {
         case QEvent::Resize:
             if (nativeWindows() && internalWinId()) {
                 const HWND handle = reinterpret_cast<HWND>(internalWinId());
-                if (!IsZoomed(handle) && !IsIconic(handle)) m_normal = geometry();
+                // Not while the window is still being made, when it is smaller than any window should be.
+                if (!IsZoomed(handle) && !IsIconic(handle) && width() >= kMinSize.width() && height() >= kMinSize.height()) m_normal = geometry();
             }
             break;
         case QEvent::Show:

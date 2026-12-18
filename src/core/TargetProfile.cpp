@@ -5,6 +5,10 @@
 
 #include "core/Project.h"
 #include "core/RuntimeNeeds.h"
+#include "core/Document.h"
+#include "core/XmlIO.h"
+
+#include <functional>
 #include "mui/mui_rt_target.h"
 
 namespace Targets {
@@ -185,10 +189,22 @@ QList<Violation> violations(const Project &project)
     QList<Violation> out;
     const TargetProfile &profile = project.target;
     if (profile.isFull() && !project.noFloat) return out;
+    if (const int lim = profile.limits.value(QStringLiteral("screens")); lim > 0 && project.screens.size() > lim)
+        out.append({ QString(), QStringLiteral("screens"), QObject::tr("The project has %1 screens, and the target allows %2.").arg(project.screens.size()).arg(lim) });
     const QSet<QString> off = effectiveOff(profile, project.noFloat);
     QStringList keys = project.screens;
     keys << project.templates;
     for (const QString &key : std::as_const(keys)) {
+        if (const int lim = profile.limits.value(QStringLiteral("elements")); lim > 0) {
+            const XmlResult xml = XmlIO::parse(project.screenXml(key));
+            int count = 0;
+            std::function<void(const Node *)> walk = [&](const Node *node) {
+                if (node->isElement() && node->tag != QLatin1String("style") && node->tag != QLatin1String("script") && node->tag != QLatin1String("mui")) ++count;
+                for (const Node *c : node->children) walk(c);
+            };
+            if (xml.ok()) walk(xml.root.get());
+            if (count > lim) out.append({ key, QStringLiteral("elements"), QObject::tr("%1 has %2 elements, and the target allows %3 on a screen.").arg(key).arg(count).arg(lim) });
+        }
         const RuntimeNeeds n = RuntimeNeedsOf::scan(project, {}, key);
         for (const QString &t : n.tags)
             if (off.contains(tagKey(t)))
@@ -197,6 +213,20 @@ QList<Violation> violations(const Project &project)
             if (off.contains(f)) out.append({ key, f, QObject::tr("%1 needs %2. %3").arg(key, f, whySwitchOff(profile, f, project.noFloat)) });
         if (n.usesFloat && off.contains(kFloat)) out.append({ key, kFloat, QObject::tr("%1 uses float. %2").arg(key, whySwitchOff(profile, kFloat, project.noFloat)) });
     }
+    return out;
+}
+
+QStringList describe(const Project &project)
+{
+    const TargetProfile &p = project.target;
+    if (p.isFull() && !project.noFloat) return {};
+    QStringList out;
+    QStringList off = QStringList(p.offTags.begin(), p.offTags.end()) + QStringList(p.offSwitches.begin(), p.offSwitches.end());
+    off.sort();
+    out << QObject::tr("The target of this project%1 leaves out: %2").arg(p.preset.isEmpty() ? QString() : QObject::tr(" (%1)").arg(p.preset), off.isEmpty() ? QObject::tr("nothing but float") : off.join(QStringLiteral(", ")));
+    out << QObject::tr("  That saves about %1 bytes of flash, which is an estimate: items that share code save a bit less.").arg(savedFlash(p, project.noFloat));
+    const QList<Violation> v = violations(project);
+    out << (v.isEmpty() ? QObject::tr("  The screens and scripts are inside it.") : QObject::tr("  %1 places are outside it.").arg(v.size()));
     return out;
 }
 

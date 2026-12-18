@@ -19,6 +19,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -675,6 +676,8 @@ public:
         if (!m_p.isOpen()) { m_r.errors << QObject::tr("Open a project first."); return; }
         m_r.outputDir = QDir(m_p.resolve(m_p.outputDir)).filePath(QStringLiteral("c"));
         if (m_p.screens.isEmpty()) { m_r.errors << QObject::tr("The project has no screens."); return; }
+        for (const Targets::Violation &v : Targets::violations(m_p)) m_r.errors << v.text;
+        if (!m_r.errors.isEmpty()) return;
         if (!loadScreens()) return;
         for (const Resource &res : m_p.resources) m_res.insert(res.name, &res);
 
@@ -695,7 +698,7 @@ public:
             m_assetsHeader = er.headerPath;
         }
         if (!writeAll()) return;
-        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe();
+        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe() + Targets::describe(m_p);
         m_r.ok = m_r.errors.isEmpty();
     }
 
@@ -1566,6 +1569,12 @@ private:
         if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MUI_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
         c += QStringLiteral("#define MUI_PROJECT_WIDTH %1\n#define MUI_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
 
+        const QStringList target = Targets::describe(m_p);
+        if (!target.isEmpty()) {
+            c += QStringLiteral("\n/* The target of the project, which Studio keeps the screens inside:\n");
+            for (const QString &line : target) c += QStringLiteral(" * %1\n").arg(line.trimmed());
+            c += QStringLiteral(" */\n");
+        }
         c += QStringLiteral("\n/* The widgets that the screens use. */\n");
         for (const QString &w : widgets) c += QStringLiteral("#define MUI_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
 
@@ -1594,7 +1603,7 @@ private:
                  .arg(argb ? 1 : 0).arg(pal ? 1 : 0).arg(alpha ? 1 : 0).arg(rle ? 1 : 0);
         c += QStringLiteral("#define MUI_CFG_IMG_SCALE 0\n#define MUI_CFG_IMG_NINE 0\n#define MUI_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
 
-        c += QStringLiteral("\n/* Flick scrolling, and the bounce at the ends, for lists and scroll views. */\n#define MUI_CFG_KINETIC 1\n#define MUI_CFG_BOUNCE 1\n\n/* Input features that the screens don't use. */\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n");
+        c += QStringLiteral("\n/* Flick scrolling, and the bounce at the ends, for lists and scroll views. */\n#define MUI_CFG_KINETIC %1\n#define MUI_CFG_BOUNCE %1\n\n/* Input features that the screens don't use. */\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n").arg(Targets::switchAllowed(m_p.target, "MUI_CFG_KINETIC") ? 1 : 0);
 
         c += QStringLiteral("\n/* Scripts. */\n");
         c += m_muis ? QStringLiteral("/* The scripts are in muis_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");

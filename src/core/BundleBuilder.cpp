@@ -14,6 +14,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -131,6 +132,7 @@ BundleReport run(const Project &project)
     BundleReport rep;
     if (!project.isOpen()) rep.errors << QObject::tr("There is no project open.");
     rep.errors << project.validate();
+    for (const Targets::Violation &v : Targets::violations(project)) rep.errors << v.text;
     if (!project.resources.isEmpty() && !QFileInfo::exists(Exporter::bakerPath()))
         rep.errors << QObject::tr("The baker isn't there: %1").arg(Exporter::bakerPath());
     if (!rep.errors.isEmpty()) return rep;
@@ -408,7 +410,7 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.c"), apiSource);
     }
     mui_bundle_free(&image);
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe();
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Targets::describe(project);
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

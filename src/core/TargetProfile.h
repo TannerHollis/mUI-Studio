@@ -60,7 +60,11 @@ struct Violation {
     QString what;           // the tag or switch
     QString text;           // a sentence
 };
-// What `project` uses that its profile turns off. It changes nothing. A screen with bad XML is skipped.
+// What `project` uses that its profile turns off, and where it goes over a limit ("screens", "elements" per screen). It
+// changes nothing. A screen with bad XML is skipped.
 QList<Violation> violations(const Project &project);
+
+// Lines for a build report: the profile, what it saves, and that the project is inside it. Empty for a Full profile.
+QStringList describe(const Project &project);
 
 }  // namespace Targets

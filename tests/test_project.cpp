@@ -287,6 +287,48 @@ private slots:
         QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
     }
 
+    // The build refuses what the target left out, and says so with the screen. The C export writes the target into config.h.
+    void theBuildsRefuseWhatTheTargetLeavesOut()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("b.muiproj"), "b");
+        p.screens = QStringList{ "a" };
+        p.resources.clear();
+        p.screenText.clear();
+        p.screenText.insert("a", "<mui><label text=\"x\"/><chart/></mui>");
+        StaticExportOptions options;
+        options.exportAssets = false;
+        QVERIFY2(StaticExporter::run(p, options).errors.isEmpty(), "Full allows a chart");
+        p.target = Targets::withTag(p.target, "chart", false);
+        StaticExportReport r = StaticExporter::run(p, options);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.errors.join(' ').contains("a uses <chart>"), qPrintable(r.errors.join(' ')));
+        BundleReport b = BundleBuilder::run(p);
+        QVERIFY(!b.ok);
+        QVERIFY2(b.errors.join(' ').contains("a uses <chart>"), qPrintable(b.errors.join(' ')));
+        // Inside the profile, the build works and the report and config.h say what the target is.
+        p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
+        p.target = Targets::withSwitch(p.target, "MUI_CFG_KINETIC", false);
+        r = StaticExporter::run(p, options);
+        QVERIFY2(r.ok, qPrintable(r.errors.join(' ')));
+        QVERIFY(r.needs.join('\n').contains("The target of this project"));
+        QFile config(QDir(r.outputDir).filePath("config.h"));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(config.readAll());
+        QVERIFY(text.contains("The target of the project") && text.contains("#define MUI_CFG_KINETIC 0"));
+        // Limits: too many screens, or too many elements on one.
+        p.target.limits.insert("screens", 1);
+        p.screens << "b";
+        p.screenText.insert("b", "<mui/>");
+        QVERIFY(StaticExporter::run(p, options).errors.join(' ').contains("2 screens"));
+        p.screens.removeLast();
+        p.target.limits.remove("screens");
+        p.target.limits.insert("elements", 1);
+        p.screenText.insert("a", "<mui><label/><label/></mui>");
+        QVERIFY(StaticExporter::run(p, options).errors.join(' ').contains("2 elements"));
+    }
+
     // A script that Studio just started has comments only. It adds no script engine to the build.
     void aScriptOfCommentsOnlyAddsNothingToTheBuild()
     {

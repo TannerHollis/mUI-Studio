@@ -692,7 +692,7 @@ own, and **Target** is the last tab.
    widgets, drawing features, runtime features, and script features, with the
    flash that leaving each one out saves. A preset is the runtime's own, and the tab
    shows what the runtime measured for it (flash and RAM of a test firmware on a
-   Cortex-M0+, without the pool). The sizes next to the items, and the total of a
+   Cortex-M0+, without the memory blocks). The sizes next to the items, and the total of a
    profile of your own, are sums, so they are estimates. Clearing an item also clears what needs
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit

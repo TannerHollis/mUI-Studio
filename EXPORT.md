@@ -99,12 +99,13 @@ is too small for most displays. It counts 16 lines and double buffering, as the
 `ui_port_display()` that Studio writes sets them. The default profile, Standard,
 allocates the screen and the image rows. Choose Constrained for a board with no heap.
 
-## The pool
+## The build report
 
-The build log of **Build Bundle** and **Export C Code** has the pool that
-`mui_rt_set_pool()` needs. It follows the runtime's formula for a 32-bit board:
-`block(n)` is 4 plus `n` rounded up to 4, and the pool is the display band, the
-storage buffer, and the largest screen. The code is in `src/core/PoolEstimate.cpp`.
+The build log of **Build Bundle** and **Export C Code** gives the memory of each
+feature (see [Memory](#memory)): for a static feature, the size to set, and for an
+allocated one, what the project asks of your allocator. It follows the runtime's
+formula for a 32-bit board, where a block takes 4 bytes of header and its size
+rounded up to 4. The code is in `src/core/PoolEstimate.cpp`.
 
 ## Templates
 

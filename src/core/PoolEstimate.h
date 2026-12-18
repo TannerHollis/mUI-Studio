@@ -25,7 +25,7 @@ struct PoolEstimate {
     bool external = false;          // the project has external memory, so assets are read through a storage buffer
     bool doubleBuffer = true;       // the exported ui_port_display() double buffers, so the band is twice the lines
     int window = 0;                 // the most bytes the loader reads of one element's strings, from the compiled screens
-    int vmBytes = 456;              // the script VM, which is separate from the pool
+    int vmBytes = 456;              // the script VM, which is separate from the memory blocks
     bool scripts = false;           // a screen has a script
     // What a feature needs, in bytes, or 0 if the project does not use it. `forExport` is for the exported C, where every screen
     // exists at once (so it is the sum of the screens, with a margin) and a block has a header of 8 bytes. `bandLines` is the band
@@ -47,7 +47,7 @@ struct PoolEstimate {
 
 namespace Pool {
 
-// Rounds a request up as the pool does on a 32-bit board: 4 bytes of header, and `n` rounded up to 4.
+// Rounds a request up as a static block does on a 32-bit board: 4 bytes of header, and `n` rounded up to 4.
 int block(int n);
 
 // What `project` needs. A screen with bad XML is skipped. Template copies that scripts add at run time are not counted:

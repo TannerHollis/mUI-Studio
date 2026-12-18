@@ -2836,11 +2836,14 @@ private slots:
         QVERIFY(!note->text().contains("saves about 0 bytes"));
         QCOMPARE(preset->currentText(), QString("Custom"));
         // A preset turns off a whole set, and a checked row that another one needs follows it.
-        preset->setCurrentIndex(preset->findData("minimal"));
+        preset->setCurrentIndex(preset->findData("standard"));
         emit preset->activated(preset->currentIndex());
         QVERIFY(rowOf("textarea")->checkState(0) == Qt::Unchecked);
         QVERIFY(rowOf("label")->checkState(0) == Qt::Checked);
         QVERIFY(rowOf("MUI_CFG_BORDER")->checkState(0) == Qt::Checked);
+        // A preset says what the runtime measured for it. Your own profile says that its sizes are estimates.
+        auto *presetNote = dialog.findChild<QLabel *>("presetNote");
+        QVERIFY2(presetNote->text().contains("50072 bytes of flash") && presetNote->text().contains("3300 bytes of RAM"), qPrintable(presetNote->text()));
         // The float row and the Display tab's box are one setting.
         QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
@@ -2849,7 +2852,7 @@ private slots:
         const int steps = p.undo()->index();
         dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         QCOMPARE(p.undo()->index() - steps, 1);
-        QCOMPARE(p.target.preset, QString("minimal"));
+        QCOMPARE(p.target.preset, QString("standard"));
         QCOMPARE(p.target.limits.value("screens"), 3);
         QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
         p.undo()->undo();

@@ -28,9 +28,11 @@ struct TargetProfile {
 
 namespace Targets {
 
-// The presets, in the order of the menu. `name` is the key in the file.
+// The presets, in the order of the menu. They are the runtime's (mui_rt_target_presets()), with the sizes that it measured.
 struct Preset {
-    QString name, title, about;
+    QString name, title, about;     // `name` is the key in the file, in lower case
+    bool engine = true;             // has the script engine
+    quint32 flash = 0, ram = 0;     // measured by the runtime on a Cortex-M0+ at -Os, without the pool
 };
 QList<Preset> presets();
 // The profile of a preset. An unknown name gives Full.

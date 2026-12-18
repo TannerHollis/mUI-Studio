@@ -1,6 +1,6 @@
 # Design: the target profile of a project
 
-Status: steps 1 to 4 are built (data and file, build and report and C export, Toolbox and Inspector and style rules, and the Target tab of Project Properties). The script rules use the runtime's `without` bits. The presets are Studio's own lists for now, until the runtime has a size matrix.
+Status: steps 1 to 4 are built (data and file, build and report and C export, Toolbox and Inspector and style rules, and the Target tab of Project Properties). The script rules use the runtime's `without` bits. The presets are the runtime's, with its measured sizes.
 
 A project can say what its board supports, and Studio then keeps the designer
 inside it. The profile is a contract for the designer. It is not a registration

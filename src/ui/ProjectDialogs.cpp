@@ -64,7 +64,7 @@ struct ProjectPropertiesDialog::Ui {
     TargetProfile target;                       // the profile that the Target tab edits
     QComboBox *preset;
     QTreeWidget *targetTree;
-    QLabel *targetNote;
+    QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -247,6 +247,10 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     match->setToolTip(tr("Read your firmware's config header, compiler options, or a report of its MUI_* settings. Studio only reads the file."));
     presetRow->addWidget(match);
     tl->addLayout(presetRow);
+    u->presetNote = new QLabel;
+    u->presetNote->setObjectName("presetNote");
+    u->presetNote->setWordWrap(true);
+    tl->addWidget(u->presetNote);
     u->targetTree = new QTreeWidget;
     u->targetTree->setObjectName("targetTree");
     u->targetTree->setHeaderLabels({ tr("Supported"), tr("Saves (estimate)") });
@@ -343,6 +347,13 @@ void ProjectPropertiesDialog::refreshTarget()
     if (busy) return;
     busy = true;
     TargetProfile p = u->target;
+    // What a preset measured covers a whole firmware. A profile of your own has only the sum of its items, an estimate.
+    QString measured;
+    for (const Targets::Preset &pr : Targets::presets())
+        if (pr.name == p.preset && !p.preset.isEmpty())
+            measured = tr("%1: %2 Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
+                           .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
+    u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
     p.limits.clear();
     if (u->screensLimit->value() > 0) p.limits.insert("screens", u->screensLimit->value());
     if (u->elementsLimit->value() > 0) p.limits.insert("elements", u->elementsLimit->value());

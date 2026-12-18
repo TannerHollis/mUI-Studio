@@ -54,32 +54,32 @@ QSet<QString> offTagsOf(const TargetProfile &profile)
 
 QList<Preset> presets()
 {
-    return {
-        { QStringLiteral("minimal"), QObject::tr("Minimal"), QObject::tr("Panels, labels, buttons, and rows and columns. No animation, shadows, images that scale, or float.") },
-        { QStringLiteral("standard"), QObject::tr("Standard"), QObject::tr("The common widgets, timers, and navigation. No charts, arcs, rollers, shadows, or float.") },
-        { QStringLiteral("full"), QObject::tr("Full"), QObject::tr("Everything that the runtime has.") },
-    };
+    QList<Preset> out;
+    unsigned count = 0;
+    const mui_rt_target_preset_t *p = mui_rt_target_presets(&count);
+    for (unsigned i = 0; i < count; ++i)
+        out.append({ QString::fromLatin1(p[i].name).toLower(), QObject::tr(p[i].name), QObject::tr(p[i].about), p[i].engine != 0, p[i].flash, p[i].ram });
+    return out;
 }
 
 TargetProfile preset(const QString &name)
 {
     TargetProfile p;
-    p.preset = name;
-    const auto offT = [&](std::initializer_list<const char *> l) { for (const char *t : l) p.offTags.insert(QLatin1String(t)); };
-    const auto offS = [&](std::initializer_list<const char *> l) { for (const char *s : l) p.offSwitches.insert(QLatin1String(s)); };
-    if (name == QLatin1String("minimal")) {
-        offT({ "image", "separator", "progress", "slider", "toggle", "checkbox", "radio", "textfield", "listbox", "combobox", "scrollbar",
-               "tooltip", "grid", "textarea", "arc", "spinner", "roller", "chart", "dialog", "tabview", "tab", "keyboard", "scrollview" });
-        offS({ "MUI_CFG_ANIM", "MUI_CFG_STATE_ANIM", "MUI_CFG_EASING_EXTRA", "MUI_CFG_SHADOW", "MUI_CFG_OPACITY", "MUI_CFG_TOUCH_THROUGH",
-               "MUI_CFG_IMG_NINE", "MUI_CFG_IMG_SCALE", "MUI_CFG_IMG_RLE", "MUI_CFG_KINETIC", "MUI_CFG_FLEX_WRAP", "MUI_RT_WATCH",
-               "MUI_RT_TIMERS", "MUI_RT_THEME", "MUI_SC_FLOAT", "MUI_SC_ASSETS", "MUI_SC_ARRAYS", "MUI_SC_STRINGS", "MUI_SC_TEMPLATES",
-               "MUI_SC_ATTACH", "MUI_SC_LISTS" });
-    } else if (name == QLatin1String("standard")) {
-        offT({ "textarea", "arc", "spinner", "roller", "chart", "keyboard", "tooltip", "scrollbar" });
-        offS({ "MUI_CFG_SHADOW", "MUI_CFG_EASING_EXTRA", "MUI_CFG_IMG_NINE", "MUI_CFG_KINETIC", "MUI_SC_FLOAT" });
-    } else {
-        p.preset = QStringLiteral("full");
+    unsigned count = 0;
+    const mui_rt_target_preset_t *table = mui_rt_target_presets(&count);
+    for (unsigned i = 0; i < count; ++i) {
+        if (QString::fromLatin1(table[i].name).toLower() != name) continue;
+        p.preset = name;
+        const QStringList macros = QString::fromLatin1(table[i].off).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const QString &m : macros) {
+            bool isTag = false;
+            for (const Row &t : tagRows())
+                if (t.macro == m) { p.offTags.insert(t.name); isTag = true; }
+            if (!isTag) p.offSwitches.insert(m);
+        }
+        return p;
     }
+    p.preset = QStringLiteral("full");
     return p;
 }
 

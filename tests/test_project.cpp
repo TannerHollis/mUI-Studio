@@ -7,6 +7,7 @@
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
 #include "core/TargetProfile.h"
+#include "mui/mui_rt_target.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
 #include "core/Document.h"
@@ -259,7 +260,23 @@ private slots:
         // The presets are real profiles: Full is nothing off, and Minimal turns off more than Standard.
         QVERIFY(Targets::preset("full").isFull());
         QVERIFY(Targets::savedFlash(Targets::preset("minimal"), false) > Targets::savedFlash(Targets::preset("standard"), false));
+        // Studio's presets are the runtime's: the same switches off, the same sizes.
+        unsigned count = 0;
+        const mui_rt_target_preset_t *rt = mui_rt_target_presets(&count);
+        QCOMPARE(unsigned(Targets::presets().size()), count);
+        for (unsigned i = 0; i < count; ++i) {
+            const QString name = QString::fromLatin1(rt[i].name).toLower();
+            const Targets::Preset s = Targets::presets().at(int(i));
+            QCOMPARE(s.name, name);
+            QCOMPARE(s.flash, quint32(rt[i].flash));
+            QCOMPARE(s.ram, quint32(rt[i].ram));
+            const TargetProfile profile = Targets::preset(name);
+            // Every switch of the runtime's list is off, and all the tags of a switch that is a widget's.
+            for (const QString &macro : QString::fromLatin1(rt[i].off).split(' ', Qt::SkipEmptyParts))
+                QVERIFY2(profile.offSwitches.contains(macro) || macro.startsWith("MUI_USE_"), qPrintable(name + " " + macro));
+        }
         QCOMPARE(Targets::presets().size(), 3);
+        QVERIFY(!Targets::preset("minimal").offTags.isEmpty() && !Targets::presets().first().engine);
         // Undo and Redo of a project edit keep the profile.
         p.edit("Target", [](Project &x) { x.target = Targets::preset("minimal"); });
         QCOMPARE(p.target.preset, QString("minimal"));

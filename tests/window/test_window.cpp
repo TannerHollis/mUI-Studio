@@ -805,6 +805,45 @@ private slots:
         QVERIFY(p.globalScript.isEmpty() && p.boardFile.isEmpty());
     }
 
+    // A new file starts with comments that compile clean and declare nothing. A file that exists is left as it is.
+    void aNewBoardFileStartsWithComments()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("starter.muiproj"), "starter");
+        SharedScriptPage board(&p, SharedScriptPage::Kind::Board), global(&p, SharedScriptPage::Kind::Global);
+        board.setPeer(&global);
+        global.setPeer(&board);
+        QVERIFY(board.text().contains("board int adc_read(int channel);"));
+        QVERIFY(board.text().contains("event void temperature_changed"));
+        QVERIFY(board.text().contains("build error"));
+        QVERIFY(!board.isModified() && !global.isModified());
+        QVERIFY(board.save() && global.save());                      // nothing changed, so no files
+        QVERIFY(!QFile::exists(dir.filePath("board.muis")) && !QFile::exists(dir.filePath("global.muis")));
+        // Every line is a comment, and the compiler finds no problem and no declaration.
+        for (const QString &line : board.text().split('\n'))
+            QVERIFY2(line.isEmpty() || line.startsWith("//"), qPrintable(line));
+        board.checkNow();
+        global.checkNow();
+        QVERIFY(board.editor()->problems().isEmpty() && global.editor()->problems().isEmpty());
+        QVERIFY(ScriptCheck::typedNames({ { global.text() } }, board.text()).isEmpty());
+        // The examples in the comments are real syntax: uncommented, they compile and declare three functions and an event.
+        QString live;
+        for (QString line : board.text().split('\n'))
+            if (line.startsWith("//   ")) live += line.mid(5) + "\n";
+        QVERIFY2(ScriptCheck::checkTyped({ { QString() } }, live).isEmpty(), qPrintable(live));
+        QVERIFY(!ScriptCheck::typedNames({ { QString() } }, live).isEmpty());
+        // A file that exists, which the project does not name yet, is not the starter, and it is never written over silently.
+        QFile f(dir.filePath("board.muis"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("board int mine();\n");
+        f.close();
+        SharedScriptPage again(&p, SharedScriptPage::Kind::Board);
+        QVERIFY(!again.text().contains("Board declarations:"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("board int mine();\n"));
+    }
+
     void savingAsksBeforeItReplacesAFileThatTheProjectDoesNotName()
     {
         QTemporaryDir dir;

@@ -427,6 +427,13 @@ that all screens share, each in a tab, written in muis (see
 - **Board declarations** (`board.muis`): the functions that your firmware
   provides to scripts.
 
+A new file starts with comments that say what it is. The board declarations
+have three examples to uncomment: a function with arguments and a return value,
+a struct, and an event. They also say that a call that does not match a
+declaration is a build error, and that Build Bundle and Export C Code write
+`board_api.h` and `board_api.c` for you to fill in. A file that already exists
+is not changed.
+
 Studio underlines errors as you type. These tabs have their own Undo and Redo.
 **Save** writes them next to the project file, and records their names in it.
 Build Bundle, Export C Code, and Test Board Events write them first.

@@ -23,6 +23,8 @@ public:
     ScriptFindBar *findBar() const { return m_find; }
     // The other file of the pair, whose text the check needs too.
     void setPeer(SharedScriptPage *peer) { m_peer = peer; }
+    // What a new file starts with: comments only, so that it declares and defines nothing.
+    static QString starterText(Kind kind);
     // The name that the tab shows.
     QString title() const;
     // The text in the editor.

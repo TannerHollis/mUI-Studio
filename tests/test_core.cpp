@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include "core/Exporter.h"
 #include "core/ScriptCheck.h"
+#include "core/ScriptStarter.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -736,6 +737,49 @@ private slots:
     }
 
     // ---- templates in the editor
+
+    // The comments that a new script starts with define nothing, and their examples are real syntax.
+    void theStartersAreCommentsWhoseExamplesCompile()
+    {
+        // The lines that start with "//   " are code. Remove the slashes to get it.
+        const auto examples = [](const QString &text) {
+            QString out;
+            for (const QString &line : text.split('\n'))
+                if (line.startsWith("//   ")) out += line.mid(5) + "\n";
+            return out;
+        };
+        const QByteArray screenXml = "<mui><button id=\"ok\"/><label id=\"title\"/><panel id=\"list\"/></mui>";
+        const QByteArray rowXml = "<mui><panel><label id=\"title\"/><button id=\"button1\"/></panel></mui>";
+        const ScriptCheck::TemplateText templates{ { "Row", rowXml } };
+        const QString global = ScriptStarter::global(), screen = ScriptStarter::screen(), row = ScriptStarter::templateScript("Row");
+        for (const QString &text : { global, ScriptStarter::board(), screen, row, ScriptStarter::another() }) {
+            QVERIFY(!text.isEmpty());
+            QVERIFY(!ScriptStarter::hasCode(text));                          // nothing but comments
+            for (const QString &line : text.split('\n')) QVERIFY2(line.isEmpty() || line.startsWith("//"), qPrintable(line));
+            QVERIFY(text.size() < 1900);                                      // short
+        }
+        // As they are, they compile clean and declare nothing.
+        QVERIFY(ScriptCheck::checkTyped({ { global } }, ScriptStarter::board(), {}, nullptr, templates).isEmpty());
+        QVERIFY(ScriptCheck::typedNames({ { global } }, ScriptStarter::board(), {}, templates).isEmpty());
+        // With the slashes removed, each compiles clean.
+        QVERIFY(!examples(global).isEmpty() && !examples(screen).isEmpty() && !examples(row).isEmpty());
+        const auto clean = [&](const QList<ScriptCheck::TypedBlock> &blocks, const QString &board, const QByteArray &xml) {
+            const QList<ScriptCheck::Problem> problems = ScriptCheck::checkTyped(blocks, board, xml.isEmpty() ? QHash<int, QByteArray>() : QHash<int, QByteArray>{ { 1, xml } }, nullptr, templates);
+            for (const ScriptCheck::Problem &p : problems) qWarning("%d: %s", p.line, qPrintable(p.message));
+            return problems.isEmpty();
+        };
+        QVERIFY(clean({ { examples(global) } }, {}, {}));
+        QVERIFY(clean({ { examples(global) }, { examples(screen), 1, 1, {} } }, {}, screenXml));
+        QVERIFY(clean({ { examples(row), 1, 0, "Row" } }, {}, {}));
+        QVERIFY(!clean({ { "int x = nothing;" } }, {}, {}));            // the check does find mistakes
+        QVERIFY(ScriptStarter::hasCode(global + "int x = 1;\n"));
+        QVERIFY(ScriptStarter::hasCode("/* a */ int x;"));
+        QVERIFY(!ScriptStarter::hasCode("/* a */ // b\n  \n"));
+        // A template gets its own name, and a second script of a screen gets the short one.
+        QVERIFY(ScriptStarter::forDocument("#Popup", true).contains("Popup.remove()"));
+        QCOMPARE(ScriptStarter::forDocument("main", true), screen);
+        QCOMPARE(ScriptStarter::forDocument("main", false), ScriptStarter::another());
+    }
 
     void theTypedCheckRefusesFloatForFirmwareWithoutIt()
     {

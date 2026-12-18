@@ -2,6 +2,7 @@
 
 #include "Document.h"
 #include "Project.h"
+#include "ScriptStarter.h"
 #include "XmlIO.h"
 
 #include "mui/mui_bundle.h"
@@ -53,8 +54,13 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
     QStringList keys = project.screens;
     keys << project.templates;
     for (const QString &key : std::as_const(keys)) {
-        const XmlResult xml = XmlIO::parse(project.screenXml(key));
+        XmlResult xml = XmlIO::parse(project.screenXml(key));
         if (!xml.ok()) continue;
+        // A script of comments only, such as the one that Studio starts with, needs nothing.
+        for (qsizetype i = xml.root->children.size() - 1; i >= 0; --i) {
+            const Node *s = xml.root->children[i];
+            if (s->tag == QLatin1String("script") && s->attr("type") == QLatin1String("muis") && !ScriptStarter::hasCode(s->text)) delete xml.root->children.takeAt(i);
+        }
         std::function<void(const Node *)> walk = [&](const Node *n) {
             if (n->tag == QLatin1String("script")) {
                 features.insert("MUI_RT_SCRIPTS");
@@ -80,7 +86,7 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
         };
         walk(xml.root.get());
         // What the compiled screen records in bytes 5 to 7 of its header.
-        const QByteArray text = project.screenXml(key).toUtf8();
+        const QByteArray text = XmlIO::write(xml.root.get(), xml.device).toUtf8();
         uint8_t *screen = nullptr;
         uint32_t size = 0;
         char error[96];

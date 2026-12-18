@@ -13,6 +13,7 @@
 
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
+#include "core/ScriptStarter.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -163,11 +164,21 @@ BundleReport run(const Project &project)
         }
         macros.insert(part, screen);
         QByteArray doc = project.screenXml(screen).toUtf8();
-        const XmlResult xml = XmlIO::parse(QString::fromUtf8(doc));
+        XmlResult xml = XmlIO::parse(QString::fromUtf8(doc));
         if (!xml.ok()) {
             rep.errors << QObject::tr("%1, line %2: %3").arg(screen).arg(xml.errorLine).arg(xml.error);
             continue;
         }
+        // A script of comments only, such as the one that Studio starts with, leaves the screen as it is without one.
+        bool bare = false;
+        for (qsizetype i = xml.root->children.size() - 1; i >= 0; --i) {
+            const Node *s = xml.root->children[i];
+            if (s->tag == QLatin1String("script") && s->attr(QStringLiteral("type")) == QLatin1String("muis") && !ScriptStarter::hasCode(s->text)) {
+                delete xml.root->children.takeAt(i);
+                bare = true;
+            }
+        }
+        if (bare) doc = XmlIO::write(xml.root.get(), xml.device).toUtf8();
         const QStringList links = Schema::linkProblems(xml.root.get(), screen);
         if (!links.isEmpty()) { rep.errors << links; continue; }
         const auto scripts = typedScriptsOf(xml.root.get());
@@ -398,7 +409,6 @@ BundleReport run(const Project &project)
     }
     mui_bundle_free(&image);
     if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe();
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project).describe();
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

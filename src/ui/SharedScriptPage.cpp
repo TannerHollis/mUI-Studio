@@ -8,6 +8,7 @@
 #include <QVBoxLayout>
 
 #include "core/Project.h"
+#include "core/ScriptStarter.h"
 #include "core/ScriptCheck.h"
 #include "ui/ScriptEdit.h"
 #include "ui/ScriptFindBar.h"
@@ -57,24 +58,7 @@ SharedScriptPage::SharedScriptPage(Project *project, Kind kind, QWidget *parent)
 
 QString SharedScriptPage::starterText(Kind kind)
 {
-    if (kind == Kind::Global)
-        return QStringLiteral("// Variables and functions that every screen can use. A script of a screen calls them by name.\n");
-    return QStringLiteral(
-        "// Board declarations: the functions that your firmware provides to scripts, and the events that it raises.\n"
-        "// Build Bundle and Export C Code write board_api.h and board_api.c from this file (in the bundle folder\n"
-        "// of the output folder). You write the board_<name>() functions in board_api.c, and call\n"
-        "// board_raise_<name>() from your main loop. A script that calls one of these with other arguments, or\n"
-        "// a function that is not declared here, is a build error.\n"
-        "//\n"
-        "// A function with arguments and a return value:\n"
-        "//   board int adc_read(int channel);\n"
-        "//\n"
-        "// A struct, and a function that takes a list of them (const means that the function only reads it):\n"
-        "//   struct Reading { int minute; float celsius; };\n"
-        "//   board void store_log(const Reading rows[]);\n"
-        "//\n"
-        "// An event that your firmware raises. A screen can define a function with the same name:\n"
-        "//   event void temperature_changed(float celsius);\n");
+    return kind == Kind::Global ? ScriptStarter::global() : ScriptStarter::board();
 }
 
 QString SharedScriptPage::fileName() const

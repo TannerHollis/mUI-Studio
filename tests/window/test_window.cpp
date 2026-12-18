@@ -89,6 +89,7 @@
 #include "ui/ProjectExplorer.h"
 #include <QStackedWidget>
 #include <QScrollArea>
+#include "core/ScriptStarter.h"
 #include "ui/SharedScriptPage.h"
 #include "ui/ScriptPanel.h"
 
@@ -681,6 +682,24 @@ private slots:
         m_win->aSwitchScript->trigger();
         QCOMPARE(m_win->scriptsOf(screen).size(), 1);
         QCOMPARE(m_win->m_tabs->count(), before + 1);
+    }
+
+    // A new script starts with comments for its place: a screen script and a template script differ.
+    void aNewScriptStartsWithCommentSections()
+    {
+        const QString screen = m_win->m_screen;
+        emit m_win->m_explorer->addScript(screen);
+        QCOMPARE(m_win->scriptsOf(screen).size(), 1);
+        QCOMPARE(m_win->scriptsOf(screen).first()->text, ScriptStarter::screen());
+        QCOMPARE(m_win->m_scriptPanel->editor()->toPlainText(), ScriptStarter::screen());
+        QVERIFY(m_win->m_scriptPanel->editor()->problems().isEmpty());
+        emit m_win->m_explorer->addScript(screen);                        // the second one is short
+        QCOMPARE(m_win->scriptsOf(screen).value(1)->text, ScriptStarter::another());
+        // A template names itself.
+        m_inputs = { "Card" };
+        emit m_win->m_explorer->addTemplate();
+        emit m_win->m_explorer->addScript(Project::templateKey("Card"));
+        QVERIFY(m_win->scriptsOf(Project::templateKey("Card")).first()->text.contains("Card.remove()"));
     }
 
     // The global script and the board declarations are tabs too, and Save writes them.

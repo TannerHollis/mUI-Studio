@@ -2,10 +2,13 @@
 
 #include <QObject>
 
+#include "core/ScriptStarter.h"
+
 namespace {
 void collect(const Node *n, QList<QPair<QString, QByteArray>> *out)
 {
-    if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("muis"))
+    // A script of comments only, such as the one that Studio starts with, adds nothing to the build.
+    if (n->tag == QLatin1String("script") && n->attr(QStringLiteral("type")) == QLatin1String("muis") && ScriptStarter::hasCode(n->text))
         out->append({ n->attr(QStringLiteral("name"), QStringLiteral("script %1").arg(out->size() + 1)), n->text.toUtf8() });
     for (const Node *c : n->children) collect(c, out);
 }

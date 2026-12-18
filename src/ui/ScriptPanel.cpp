@@ -10,6 +10,7 @@
 
 #include "core/Commands.h"
 #include "core/ScriptCheck.h"
+#include "core/ScriptStarter.h"
 #include "core/XmlIO.h"
 #include "core/Document.h"
 #include "core/Session.h"
@@ -163,6 +164,7 @@ void ScriptPanel::addScript()
     auto *n = new Node(QStringLiteral("script"));
     n->attrs.append({ "type", "muis", false });
     n->cdata = true;
+    n->text = ScriptStarter::forDocument(doc->path(), !firstScript(doc->root()));
     doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
     m_session->select(n);
     emit showRequested(n);         // the insert already made it the script on show, so the selection says nothing new

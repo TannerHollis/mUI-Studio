@@ -405,6 +405,15 @@ reference](../../docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
 The editor underlines problems as you type.
 
+A new script of a screen starts with comments in sections: Screen state, Open and
+close (`on_open()` and `on_close()`), Event handlers, Helpers, and Creating
+templates. A new script of a template says that it holds functions only, and how
+a part's `id` and the template's name work there. Each section has an example
+that compiles when you remove the two slashes. A second script of a screen starts
+with one line. A script that has only comments adds nothing to a build, so you
+can leave the sections as they are. A script that you already have is not
+changed.
+
 A script is a tab in the same strip as the screens. Its name has braces before
 it, such as `{ } script1 · main`, and a dot marks a change that you have not
 saved. Double-click a script in the Project Explorer to open its tab, or to show
@@ -427,12 +436,13 @@ that all screens share, each in a tab, written in muis (see
 - **Board declarations** (`board.muis`): the functions that your firmware
   provides to scripts.
 
-A new file starts with comments that say what it is. The board declarations
-have three examples to uncomment: a function with arguments and a return value,
-a struct, and an event. They also say that a call that does not match a
-declaration is a build error, and that Build Bundle and Export C Code write
-`board_api.h` and `board_api.c` for you to fill in. A file that already exists
-is not changed.
+A new file starts with comments in sections that say what goes where. The global
+script has Settings and constants, Variables shared by all screens, Shared
+functions, and Timers and startup helpers. The board declarations have three
+examples to uncomment: a function with arguments and a return value, a struct,
+and an event. They also say that a call that does not match a declaration is a
+build error, and that Build Bundle and Export C Code write `board_api.h` and
+`board_api.c` for you to fill in. A file that already exists is not changed.
 
 Studio underlines errors as you type. These tabs have their own Undo and Redo.
 **Save** writes them next to the project file, and records their names in it.

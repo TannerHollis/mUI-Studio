@@ -18,6 +18,7 @@
 #include "core/StyleRules.h"
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
+#include "core/ScriptStarter.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -739,7 +740,7 @@ private:
                 for (const Node *c : n->children) {
                     if (!c->isElement()) continue;
                     if (c->tag == QLatin1String("script")) {
-                        m_muis = m_muis || c->attr(QStringLiteral("type")) == QLatin1String("muis");
+                        m_muis = m_muis || (c->attr(QStringLiteral("type")) == QLatin1String("muis") && ScriptStarter::hasCode(c->text));
                     } else {
                         walk(c);
                     }
@@ -750,7 +751,7 @@ private:
             if (!old.isEmpty()) m_r.errors << old;
         }
         for (const auto &t : m_templates) {
-            for (const auto &script : typedScriptsOf(t->doc.root())) m_muis = m_muis || !script.second.trimmed().isEmpty();
+            for (const auto &script : typedScriptsOf(t->doc.root())) m_muis = m_muis || !script.second.trimmed().isEmpty();       // typedScriptsOf() leaves out comments only
             const QString old = tinyScriptProblem(t->doc.root(), Project::templateName(t->name));
             if (!old.isEmpty()) m_r.errors << old;
         }

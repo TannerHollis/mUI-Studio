@@ -5,6 +5,7 @@
 #include "core/EventTester.h"
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
+#include "core/ScriptStarter.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
 #include "core/Document.h"
@@ -214,6 +215,38 @@ private slots:
         const RuntimeNeeds n = RuntimeNeedsOf::scan(p);
         QCOMPARE(n.limits.size(), 1);
         QVERIFY2(n.limits.first().contains("MUI_RT_ITEMS_MAX at least 40"), qPrintable(n.limits.first()));
+    }
+
+    // A script that Studio just started has comments only. It adds no script engine to the build.
+    void aScriptOfCommentsOnlyAddsNothingToTheBuild()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("c.muiproj"), "c");
+        p.screens = QStringList{ "a.screen" };
+        p.resources.clear();
+        QFile f(dir.filePath("a.screen"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mui><label id=\"title\"/><script type=\"muis\"><![CDATA[" + ScriptStarter::screen().toUtf8() + "]]></script></mui>");
+        f.close();
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport r = StaticExporter::run(p, options);
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+        QVERIFY2(!r.files.join('\n').contains("muis_scripts"), qPrintable(r.files.join('\n')));
+        const BundleReport b = BundleBuilder::run(p);
+        QVERIFY2(b.errors.isEmpty(), qPrintable(b.errors.join('\n')));
+        QVERIFY(!b.needs.join('\n').contains("MUI_RT_HANDLERS"));
+        // With code in it, the script counts.
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mui><label id=\"title\"/><script type=\"muis\"><![CDATA[" + ScriptStarter::screen().toUtf8() + "void go() { title->text = \"x\"; }\n]]></script></mui>");
+        f.close();
+        p.screenText.clear();
+        p.screens = QStringList{ "a.screen" };
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        const StaticExportReport coded = StaticExporter::run(p, options);
+        QVERIFY2(coded.files.join('\n').contains("muis_scripts"), qPrintable(coded.errors.join('\n') + '|' + coded.files.join(',')));
     }
 
     void theCExportRefusesWhatItCannotRun()

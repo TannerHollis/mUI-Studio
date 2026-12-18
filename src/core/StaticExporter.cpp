@@ -1391,7 +1391,7 @@ private:
 
         c += QStringLiteral("\n/* Layout features. */\n#define MUI_CFG_FLEX_WRAP %1\n#define MUI_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
 
-        const bool anim = m_muisSource.contains(QLatin1String("MUIS_SYS_ANIMATE"));
+        const bool anim = m_muisSource.contains(QStringLiteral("sys_(%1u,").arg(int(MUI_SC_SYS_ANIMATE)));    // a call of animate()
         c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MUI_CFG_ANIM %1\n#define MUI_CFG_STATE_ANIM %1\n#define MUI_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
 
         bool argb = false, pal = false, alpha = false, rle = false, kern = false;

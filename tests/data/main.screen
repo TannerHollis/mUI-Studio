@@ -4,6 +4,7 @@
   <button id="more" x="200" y="10" w="40" h="30" text="+" onclick="fill"/>
   <button id="one" x="250" y="10" w="40" h="30" text="1" onclick="loose"/>
   <button id="q" x="250" y="60" w="40" h="30" text="?" onclick="ask"/>
+  <button id="move" x="200" y="60" w="40" h="30" text=">" onclick="slide"/>
   <panel id="list" x="10" y="60" w="200" h="150"/>
   <script type="muis"><![CDATA[
 struct Item { char kind; bool on; int value; };
@@ -37,6 +38,9 @@ void fill() {
 void loose() {
     Row *r = template("Row");
     r.title.text = "loose";
+}
+void slide() {
+    list->animate("x", 40, 100);
 }
 void make() {
     Row *first = template("Row", list);

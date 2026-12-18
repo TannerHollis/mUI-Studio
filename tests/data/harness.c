@@ -122,6 +122,12 @@ int main(void)
     mui_emit(ui_main_more, MUI_EV_CLICKED);
     ui_tick(20);
     CHECK(g_full > 0);
+    /* A script's animate() works, so the export turned animation on. */
+    CHECK(MUI_CFG_ANIM);
+    CHECK(ui_main_list->rect.x == 10);
+    mui_emit(ui_main_move, MUI_EV_CLICKED);
+    for (int i = 0; i < 20; i++) ui_tick(20);
+    CHECK(ui_main_list->rect.x == 40);
     printf("OK\n");
     return 0;
 }

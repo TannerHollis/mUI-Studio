@@ -717,7 +717,11 @@ own, and **Target** is the last tab.
    tracks of a grid, how deep elements nest, timers, and more), each with its
    default. Type the value that your firmware is built with. Studio checks the ones
    that it can see in a screen (tabs, grid tracks, nesting, bytes of an `id`, and
-   chart series), and the **Checked** column says where the others take effect.
+   chart series), and the **Checked** column says where the others take effect. The **RAM each**
+   column gives the bytes of RAM that one more unit of a limit takes on a 32-bit
+   board, such as 36 for a timer and 44 for an animation, so a small board can
+   lower the limits that cost the most. A line under the table adds up what the
+   limits that you lowered give back.
 
 What is cleared is out of reach. The Toolbox shows the widget dimmed, and its tooltip
 says why. The Properties panel has no row for an attribute that needs a cleared

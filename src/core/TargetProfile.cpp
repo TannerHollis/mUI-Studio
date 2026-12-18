@@ -130,9 +130,19 @@ QList<LimitRow> limitRows()
     for (unsigned i = 0; i < count; ++i) {
         if (QLatin1String(l[i].group) == QLatin1String("compiler")) continue;      // the compiler's own, fixed
         const QString key = *l[i].macro ? QString::fromLatin1(l[i].macro) : QString::fromLatin1(l[i].name);
-        out.append({ key, QString::fromLatin1(l[i].group), QString::fromLatin1(l[i].name), QString::fromLatin1(l[i].over), int(l[i].value), l[i].check, enforced.contains(key) });
+        out.append({ key, QString::fromLatin1(l[i].group), QString::fromLatin1(l[i].name), QString::fromLatin1(l[i].over), int(l[i].value), l[i].check, enforced.contains(key), int(l[i].cost), int(l[i].each) });
     }
     return out;
+}
+
+int limitRamSaved(const TargetProfile &profile)
+{
+    int saved = 0;
+    for (const LimitRow &row : limitRows()) {
+        const int set = profile.limits.value(row.key);
+        if (set > 0 && row.each > 0 && row.defaultValue > set) saved += (row.defaultValue - set) * row.each;
+    }
+    return saved;
 }
 
 QList<Item> items()

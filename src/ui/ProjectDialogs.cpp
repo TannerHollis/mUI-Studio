@@ -68,6 +68,7 @@ struct ProjectPropertiesDialog::Ui {
     QSpinBox *screensLimit, *elementsLimit;
     QComboBox *memoryMode;
     QSpinBox *imageWork, *memorySize;
+    QLabel *limitSaves;
     QTableWidget *limitTable;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -298,9 +299,9 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
     // The limits of the runtime. Set the ones that your firmware has, and Studio checks the ones that it can see in a screen.
-    u->limitTable = new QTableWidget(0, 4);
+    u->limitTable = new QTableWidget(0, 5);
     u->limitTable->setObjectName("limitTable");
-    u->limitTable->setHorizontalHeaderLabels({ tr("Limit of the runtime"), tr("Your board"), tr("Default"), tr("Checked") });
+    u->limitTable->setHorizontalHeaderLabels({ tr("Limit of the runtime"), tr("Your board"), tr("Default"), tr("RAM each"), tr("Checked") });
     u->limitTable->verticalHeader()->hide();
     u->limitTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     u->limitTable->setSelectionMode(QAbstractItemView::NoSelection);
@@ -309,6 +310,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->limitTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     u->limitTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     u->limitTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    u->limitTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     for (const Targets::LimitRow &row : Targets::limitRows()) {
         const int r = u->limitTable->rowCount();
         u->limitTable->insertRow(r);
@@ -325,10 +327,15 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
         u->limitTable->setItem(r, 2, new QTableWidgetItem(row.defaultValue ? QString::number(row.defaultValue) : tr("the firmware")));
         const QString where = row.enforced ? tr("In each screen, by Studio") : row.check == 1 ? tr("In a screen, by the compiler") : row.check == 2 ? tr("In a script") :
                               row.check == 3 ? tr("By the firmware at load") : tr("On the board");
-        u->limitTable->setItem(r, 3, new QTableWidgetItem(where));
+        const QString each = row.each <= 0 ? QString() : tr("%1 B, %2").arg(row.each).arg(row.cost == 1 ? tr("static") : row.cost == 2 ? tr("stack") : tr("memory"));
+        u->limitTable->setItem(r, 3, new QTableWidgetItem(each));
+        u->limitTable->setItem(r, 4, new QTableWidgetItem(where));
         connect(spin, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     }
     tl->addWidget(u->limitTable);
+    u->limitSaves = new QLabel;
+    u->limitSaves->setObjectName("limitSaves");
+    tl->addWidget(u->limitSaves);
     u->targetNote = new QLabel;
     u->targetNote->setObjectName("targetNote");
     u->targetNote->setWordWrap(true);
@@ -431,6 +438,7 @@ void ProjectPropertiesDialog::refreshTarget()
     if (u->screensLimit->value() > 0) p.limits.insert("screens", u->screensLimit->value());
     if (u->elementsLimit->value() > 0) p.limits.insert("elements", u->elementsLimit->value());
     u->target = p;
+    u->limitSaves->setText(Targets::limitRamSaved(p) > 0 ? tr("The limits that you lowered give back about %1 bytes of RAM.").arg(Targets::limitRamSaved(p)) : tr("Lower a limit to give back its RAM. Each unit costs the bytes in the RAM each column."));
     const bool noFloat = !u->noFloat->isChecked();
     const QSet<QString> off = Targets::effectiveOff(p, noFloat);
     {

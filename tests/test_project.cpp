@@ -464,6 +464,10 @@ private slots:
         bool tabsRow = false;
         for (const Targets::LimitRow &row : Targets::limitRows()) tabsRow = tabsRow || (row.key == "MUI_CFG_TABS_MAX" && row.defaultValue == 6 && row.enforced);
         QVERIFY(tabsRow);
+        TargetProfile lowered;
+        lowered.limits.insert("MUI_RT_TIMER_MAX", 2);        // 8 by default, 36 bytes each
+        QCOMPARE(Targets::limitRamSaved(lowered), 6 * 36);
+        QCOMPARE(Targets::limitRamSaved(TargetProfile()), 0);
         p.target.limits.insert("MUI_CFG_TABS_MAX", 2);
         p.target.limits.insert("MUI_RT_DEPTH_MAX", 2);
         p.target.limits.insert("MUI_SC_ID", 4);

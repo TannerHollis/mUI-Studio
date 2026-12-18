@@ -102,7 +102,11 @@ struct LimitRow {
     int defaultValue = 0;       // 0 for a value that only the firmware gives
     int check = 0;              // MUI_RT_CHECK_RUN, _SCREEN, _SCRIPT, or _PROJECT
     bool enforced = false;      // Studio checks it in the build
+    int cost = 0;               // MUI_RT_COST_NONE, _STATIC, _STACK, or _MEMORY: where one more unit takes RAM
+    int each = 0;               // the bytes of RAM of one more unit on a 32-bit board
 };
+// The RAM that the limits that are set give back, against the defaults, on a 32-bit board.
+int limitRamSaved(const TargetProfile &profile);
 QList<LimitRow> limitRows();
 
 // A place where a project uses what the profile turned off.

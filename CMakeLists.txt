@@ -218,7 +218,10 @@ target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}
 # The same project for other display formats. The canvas simulates a format by reducing
 # its 32-bit picture, and the device draws in the format itself, so these show where the two
 # differ. Each variant has its own folder, generated code, library, and program.
+# A variant with a fourth argument is a memory profile: its `<target>` is in the project, and the build gets nothing
+# from -D, so that config.h decides where the memory of each feature comes from.
 function(studio_export_variant tag format)
+    set(EXPORT_TARGET "${ARGV2}")
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/export_${tag})
     set(c ${dir}/build/c)
     file(MAKE_DIRECTORY ${dir})
@@ -234,7 +237,11 @@ function(studio_export_variant tag format)
         VERBATIM)
     add_library(export_mui_${tag} STATIC ${MUI_CORE})
     target_include_directories(export_mui_${tag} PUBLIC ${ROOT}/include ${c})
-    target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
+    if(ARGV2)
+        target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
+    else()
+        target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
+    endif()
     add_custom_target(export_c_${tag} DEPENDS ${files})
     add_dependencies(export_mui_${tag} export_c_${tag})
     add_executable(export_test_${tag} tests/export/harness.c ${files})
@@ -248,12 +255,19 @@ function(studio_export_variant tag format)
     endif()
     add_test(NAME export_render_${tag} COMMAND export_test_${tag} ${dir}/frame.raw ${dir}/widgets.raw ${dir}/settings.raw ${dir}/layout.raw)
     set_tests_properties(export_render_${tag} PROPERTIES FIXTURES_SETUP export_frame_${tag})
-    set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_DIRS "${tag}=${dir}")
-    set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_FIXTURES export_frame_${tag})
+    if(NOT ARGV2)
+        set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_DIRS "${tag}=${dir}")
+        set_property(GLOBAL APPEND PROPERTY STUDIO_VARIANT_FIXTURES export_frame_${tag})
+    endif()
 endfunction()
 
 studio_export_variant(rgb565 rgb565)
 studio_export_variant(mono1 mono1)
+# Each memory profile, and a mix, exported, compiled with no help from the build, and run: load and draw every screen.
+studio_export_variant(mem_standard rgb565 "  <target memory-profile=\"standard\"/>\n")
+studio_export_variant(mem_constrained rgb565 "  <target memory-profile=\"constrained\"/>\n")
+studio_export_variant(mem_dynamic rgb565 "  <target memory-profile=\"dynamic\"/>\n")
+studio_export_variant(mem_mixed rgb565 "  <target memory-profile=\"constrained\">\n    <mem feature=\"image\" mode=\"alloc\"/>\n  </target>\n")
 get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
 get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
 target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
@@ -384,6 +398,7 @@ function(studio_bundle_test tag flag)
     endif()
     add_custom_command(OUTPUT ${generated}
         BYPRODUCTS ${out}/bin/ui_bundle.h
+        COMMAND ${CMAKE_COMMAND} -E remove -f ${out}/bin/ui_storage.c
         COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${flag} ${dir}/fixture.muiproj
         DEPENDS studio_export_c studio_bake tests/export/main.screen tests/export/fixture.muiproj.in
         VERBATIM)

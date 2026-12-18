@@ -768,8 +768,9 @@ project asks of your allocator.
 - The image rows: what the largest image takes while it draws, by the rules of the
   library. A scaled image takes one more row, which Studio can't know, because the
   factor is in your code.
-- The display band: the lines of the band times one line of the display, twice with
-  double buffering.
+- The display band: the lines of the band times one line of the display. Studio
+  assumes 16 lines and double buffering, as the `ui_port_display()` that it writes
+  sets them, so the size is twice the band. With one buffer, halve it.
 - The storage buffer, if the project has external memory, and the script block.
 - The most bytes of strings that the loader reads of one element.
 

@@ -233,7 +233,7 @@ QStringList PoolEstimate::describe(const TargetProfile &target, int bandLines) c
         if (f.key == QLatin1String("screen"))
             line += QObject::tr(" That is the largest screen, %1, and 216 bytes of free list.").arg(largestPage);
         if (f.key == QLatin1String("display"))
-            line += QObject::tr(" It is %1 lines of %2 bytes, and twice that with double buffering.").arg(bandLines).arg(stride);
+            line += QObject::tr(" It is %1 lines of %2 bytes, twice over because the exported ui_port_display() sets double buffering. With one buffer, halve it.").arg(bandLines).arg(stride);
         if (set > 0 && set < needed) line += QObject::tr(" WARNING: your size, %1 bytes, is too small.").arg(set);
         out << line;
         if (f.key == QLatin1String("screen") && copyBytes > 0)

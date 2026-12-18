@@ -94,7 +94,9 @@ allocated.
 `ui.c` has a static block for each feature that is static, and routes the library's
 memory by its kind, through `mui_set_allocator()`. A feature that is allocated uses
 `UI_MALLOC()` and `UI_FREE()`, which are `malloc()` and `free()` until you define them
-(with a compiler option) to call your own heap. The default profile, Standard,
+(with a compiler option) to call your own heap. `config.h` always writes the display size, because the default of the runtime, 4096 bytes,
+is too small for most displays. It counts 16 lines and double buffering, as the
+`ui_port_display()` that Studio writes sets them. The default profile, Standard,
 allocates the screen and the image rows. Choose Constrained for a board with no heap.
 
 ## The pool

@@ -436,16 +436,19 @@ private slots:
             QFile f(QDir(StaticExporter::run(p, options).outputDir).filePath(name));
             return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
         };
-        QCOMPARE(p.target.memory, QString("pool"));
-        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0"));
+        QCOMPARE(p.target.memory, QString("static"));
+        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0") && exported("config.h").contains("#define MUI_RT_MEM 0") && exported("config.h").contains("MUI_RT_MEM_SIZE"));
         QVERIFY(exported("ui.c").contains("mui_set_allocator(ui_pool_alloc, ui_pool_free, NULL)") && exported("ui.c").contains("UI_POOL_SIZE"));
         QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Largest screen"));
-        p.target.memory = "stdlib";
-        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1") && !exported("ui.c").contains("ui_pool_alloc"));
-        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("There is no pool to size"), "report");
-        p.target.memory = "custom";
-        QVERIFY(exported("config.h").contains("mui_set_allocator() with your own functions") && !exported("ui.c").contains("ui_pool_alloc"));
+        p.target.memory = "heap";
+        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1") && exported("config.h").contains("#define MUI_RT_MEM 2") && !exported("ui.c").contains("ui_pool_alloc"));
+        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("There is nothing to size"), "report");
         p.target.memory = "pool";
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM 1") && exported("ui.c").contains("bool ui_set_pool(") && !exported("ui.c").contains("g_arena"));
+        p.target.memory = "static";
+        p.target.memorySize = 9000;
+        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SIZE 9000"));
+        p.target.memorySize = 0;
         // A script feature that the target turned off fails the build at its line.
         p.screenText.insert("a", "<mui><label id=\"t\"/><script type=\"muis\">void tick() { }\nvoid on_open() {\n    after(100, tick);\n}</script></mui>");
         p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", false);

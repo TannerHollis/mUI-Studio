@@ -208,15 +208,12 @@ QStringList PoolEstimate::describe(int bandLines, const QString &memory, int wor
 {
     QStringList out;
     if (pages.isEmpty()) return out;
-    if (memory == QLatin1String("stdlib")) {
-        out << QObject::tr("Memory: the standard malloc() and free() (MUI_CFG_STDLIB_ALLOC=1). There is no pool to size. The largest screen needs about %1 bytes from the heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
+    if (memory == QLatin1String("heap")) {
+        out << QObject::tr("Memory: a heap (MUI_RT_MEM_HEAP): malloc() and free(), or your own functions. There is nothing to size. The largest screen needs about %1 bytes from the heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
         return out;
     }
-    if (memory == QLatin1String("custom")) {
-        out << QObject::tr("Memory: your own allocator, from mui_set_allocator() or mui_rt_set_heap(). There is no pool to size. The largest screen needs about %1 bytes from your heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
-        return out;
-    }
-    out << QObject::tr("The pool (mui_rt_set_pool) for a 32-bit board, in bytes:");
+    const bool arena = memory == QLatin1String("static");
+    out << (arena ? QObject::tr("The arena (MUI_RT_MEM_STATIC, MUI_RT_MEM_SIZE) for a 32-bit board, in bytes:") : QObject::tr("The pool (MUI_RT_MEM_POOL, mui_rt_set_pool) for a 32-bit board, in bytes:"));
     out << QObject::tr("  Largest screen: %1 needs %2 (%3 elements). Only one screen is loaded at a time, so this one counts, not the sum.")
                .arg(largestPage).arg(largestBytes).arg([&] { for (const Page &p : pages) if (p.key == largestPage) return p.elements; return 0; }());
     out << QObject::tr("  Display band: %1 bytes a line, so %2 for a band of %3 lines, and twice that with double buffering. None with a framebuffer.")

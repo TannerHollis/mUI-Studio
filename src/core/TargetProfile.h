@@ -22,10 +22,11 @@ struct TargetProfile {
     QSet<QString> offSwitches;              // such as "MUI_CFG_SHADOW"
     QMap<QString, int> limits;              // "screens", "flash", ... : a limit that is set
     int imageWork = 0;                      // bytes of the image work buffer that the firmware gives mui_display_t (work, work_size); 0 for none
-    QString memory = QStringLiteral("pool"); // where the library's memory comes from: "pool" (a static pool, the default), "stdlib" (malloc), or "custom" (your allocator)
+    QString memory = QStringLiteral("static"); // where the library's memory comes from: "static" (an arena, the default), "pool" (a block that you give), or "heap" (malloc or your functions)
+    int memorySize = 0;                     // the bytes of the arena; 0 to use what the build report computes
 
     bool isFull() const { return offTags.isEmpty() && offSwitches.isEmpty() && limits.isEmpty(); }
-    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory && imageWork == o.imageWork; }
+    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits && memory == o.memory && memorySize == o.memorySize && imageWork == o.imageWork; }
 };
 
 namespace Targets {

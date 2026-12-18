@@ -697,11 +697,14 @@ own, and **Target** is the last tab.
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.
-3. Choose **Memory**: where the library gets its memory. **Pool** is the
-   default and the smallest: the firmware links no `malloc()`, and the build report
-   gives the size of the pool. **C heap (malloc)** and **Your functions** have no
-   pool to size: the report gives what the largest screen asks of the heap. The choice is saved in the project, and **Export C Code** writes it to
-   `config.h`.
+3. Choose **Memory**: where the library gets its memory. A **Static arena** is the
+   default: an array that the generated code declares, so the firmware links no
+   `malloc()`. Its size is what the build report computes, or the **Arena size** that
+   you type. A **Pool** is a block that your firmware gives (`ui_set_pool()` in the
+   exported code, `mui_rt_set_pool()` in the runtime): the report gives its size. A
+   **Heap** is `malloc()` or your own functions, and the report gives what the
+   largest screen asks of it. The choice is saved in the project, and **Export C
+   Code** writes it to `config.h` as `MUI_RT_MEM`.
 4. Set the **Image work buffer**: the bytes that the firmware gives
    `mui_display_t` (`work` and `work_size`) for compressed images and images in
    external storage that have a palette. With a buffer at least as large as the
@@ -766,7 +769,7 @@ The log says how many bytes each copy of a template takes, so add that for each
 copy that scripts can add at once. It gives the bytes that the largest image takes
 while it draws. With **Memory** set to malloc or your own
 allocator, the log says that there is no pool to size. To check
-on the board, load the largest screen and read the peak of `mui_rt_pool_usage()`.
+on the board, load the largest screen and read the peak of `mui_rt_mem_usage()`.
 A screen where one element has more than 288 bytes of strings fails to compile, and
 the build log shows the line.
 

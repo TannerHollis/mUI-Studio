@@ -1570,9 +1570,17 @@ private:
         c += QStringLiteral("#define MUI_CFG_FORMAT %1\n").arg(fmtMacro());
         if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MUI_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
         c += QStringLiteral("#define MUI_PROJECT_WIDTH %1\n#define MUI_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
-        if (m_p.target.memory == QLatin1String("stdlib")) c += QStringLiteral("\n/* The library takes its memory from malloc() and free(). */\n#define MUI_CFG_STDLIB_ALLOC 1\n");
-        else if (m_p.target.memory == QLatin1String("custom")) c += QStringLiteral("\n/* The library links no malloc(). Call mui_set_allocator() with your own functions before ui_init(). */\n#define MUI_CFG_STDLIB_ALLOC 0\n");
-        else c += QStringLiteral("\n/* The library links no malloc(): ui_init() gives it the pool of ui.c. Set UI_POOL_SIZE to change its size. */\n#define MUI_CFG_STDLIB_ALLOC 0\n");
+        {
+            const QString mem = m_p.target.memory;
+            const int size = m_p.target.memorySize > 0 ? m_p.target.memorySize : Pool::estimate(m_p).exported(16, hasExternal() ? 512 : 0);
+            c += QStringLiteral("\n/* Where the memory comes from: MUI_RT_MEM is 0 for a static arena, 1 for a pool that you give, and 2 for a heap. */\n");
+            if (mem == QLatin1String("heap"))
+                c += QStringLiteral("#define MUI_RT_MEM 2\n#define MUI_CFG_STDLIB_ALLOC 1   /* malloc() and free() until you call mui_set_allocator() with your own */\n");
+            else if (mem == QLatin1String("pool"))
+                c += QStringLiteral("#define MUI_RT_MEM 1\n#define MUI_CFG_STDLIB_ALLOC 0   /* no malloc(): call ui_set_pool() with a block before ui_init() */\n");
+            else
+                c += QStringLiteral("#define MUI_RT_MEM 0\n#define MUI_RT_MEM_SIZE %1   /* bytes of the arena in ui.c, for a 32-bit board */\n#define MUI_CFG_STDLIB_ALLOC 0   /* no malloc() */\n").arg(size);
+        }
 
         const QStringList target = Targets::describe(m_p);
         if (!target.isEmpty()) {
@@ -1800,16 +1808,22 @@ private:
         const QString font = defaultFont();
         if (hasExternal())
             c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mui_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
-        if (m_p.target.memory == QLatin1String("pool"))
-            c += QStringLiteral("#ifndef UI_POOL_SIZE\n#define UI_POOL_SIZE (%1 * (sizeof(void *) / 4))   /* Bytes of the pool of the library: Studio's estimate for a 32-bit board, with a margin. */\n#endif\n\n"
-                                "/* A pool for the library: blocks come from one array that is fixed when you build. A block has a header\n * of 8 bytes that keeps its size, and a freed block waits in a list to be used again. */\n"
+        const bool arena = m_p.target.memory == QLatin1String("static"), pool = m_p.target.memory == QLatin1String("pool");
+        if (arena || pool) {
+            if (arena)
+                c += QStringLiteral("#ifndef UI_POOL_SIZE\n#define UI_POOL_SIZE (%1 * (sizeof(void *) / 4))   /* Bytes of the arena of the library: Studio's estimate for a 32-bit board, with a margin. */\n#endif\n\n").arg(m_p.target.memorySize > 0 ? m_p.target.memorySize : Pool::estimate(m_p).exported(16, hasExternal() ? 512 : 0));
+            c += QStringLiteral("/* The memory of the library comes from one block that is fixed when you build. A block has a header\n * of 8 bytes that keeps its size, and a freed block waits in a list to be used again. */\n"
                                 "typedef union ui_block { struct { size_t size; union ui_block *next; } h; uint64_t align; } ui_block_t;\n\n"
-                                "static uint64_t g_pool[(UI_POOL_SIZE + 7) / 8];\nstatic size_t g_pool_used;\nstatic ui_block_t *g_pool_free;\n\n"
+                                "static uint8_t *g_pool;\nstatic size_t g_pool_size, g_pool_used;\nstatic ui_block_t *g_pool_free;\n\n"
+                                "/* Gives the library its block. For a pool, call this before ui_init(). */\nbool ui_set_pool(void *memory, size_t size)\n{\n    size_t skew = (size_t)(8 - ((uintptr_t)memory & 7)) & 7;\n"
+                                "    if (!memory || size < skew + 2 * sizeof(ui_block_t)) return false;\n    g_pool = (uint8_t *)memory + skew;\n    g_pool_size = size - skew;\n    g_pool_used = 0;\n    g_pool_free = NULL;\n    return true;\n}\n\n"
                                 "static void *ui_pool_alloc(size_t n, void *ctx)\n{\n    ui_block_t **link = &g_pool_free;\n    (void)ctx;\n    n = (n + 7) & ~(size_t)7;\n"
                                 "    for (; *link; link = &(*link)->h.next)\n        if ((*link)->h.size >= n) {\n            ui_block_t *b = *link;\n            *link = b->h.next;\n            return b + 1;\n        }\n"
-                                "    if (g_pool_used + sizeof(ui_block_t) + n > sizeof g_pool) return NULL;\n    {\n        ui_block_t *b = (ui_block_t *)((uint8_t *)g_pool + g_pool_used);\n        g_pool_used += sizeof(ui_block_t) + n;\n        b->h.size = n;\n        return b + 1;\n    }\n}\n\n"
-                                "static void ui_pool_free(void *p, void *ctx)\n{\n    ui_block_t *b = (ui_block_t *)p - 1;\n    (void)ctx;\n    if (!p) return;\n    b->h.next = g_pool_free;\n    g_pool_free = b;\n}\n\n").arg(Pool::estimate(m_p).exported(16, hasExternal() ? 512 : 0));
-        c += QStringLiteral("bool ui_init(const mui_display_t *display)\n{\n%2    if (!mui_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction(), m_p.target.memory == QLatin1String("pool") ? QStringLiteral("    mui_set_allocator(ui_pool_alloc, ui_pool_free, NULL);\n") : QString());
+                                "    if (!g_pool || g_pool_used + sizeof(ui_block_t) + n > g_pool_size) return NULL;\n    {\n        ui_block_t *b = (ui_block_t *)(g_pool + g_pool_used);\n        g_pool_used += sizeof(ui_block_t) + n;\n        b->h.size = n;\n        return b + 1;\n    }\n}\n\n"
+                                "static void ui_pool_free(void *p, void *ctx)\n{\n    ui_block_t *b = (ui_block_t *)p - 1;\n    (void)ctx;\n    if (!p) return;\n    b->h.next = g_pool_free;\n    g_pool_free = b;\n}\n\n");
+            if (arena) c += QStringLiteral("static uint64_t g_arena[(UI_POOL_SIZE + 7) / 8];\n\n");
+        }
+        c += QStringLiteral("bool ui_init(const mui_display_t *display)\n{\n%2    if (!mui_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction(), arena || pool ? QStringLiteral("%1    mui_set_allocator(ui_pool_alloc, ui_pool_free, NULL);\n").arg(arena ? QStringLiteral("    if (!ui_set_pool(g_arena, sizeof g_arena)) return false;\n") : QString()) : QString());
         if (hasExternal()) c += QStringLiteral("    if (!mui_storage_init(&k_storage, UI_STORAGE_BUFFER)) return false;\n");
         if (!font.isEmpty()) c += QStringLiteral("    mui_style()->font = &%1;\n").arg(font);
         if (m_muis) c += QStringLiteral("    if (!muis_init()) return false;\n");

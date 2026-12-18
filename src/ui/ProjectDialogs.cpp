@@ -67,7 +67,7 @@ struct ProjectPropertiesDialog::Ui {
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
     QComboBox *memoryMode;
-    QSpinBox *imageWork;
+    QSpinBox *imageWork, *memorySize;
     QTableWidget *limitTable;
     QLabel *mapNote;
     QTableWidget *memories;
@@ -273,12 +273,19 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->elementsLimit->setValue(project->target.limits.value("elements"));
     u->memoryMode = new QComboBox;
     u->memoryMode->setObjectName("targetMemory");
-    u->memoryMode->addItem(tr("Pool (no malloc)"), "pool");
-    u->memoryMode->addItem(tr("C heap (malloc)"), "stdlib");
-    u->memoryMode->addItem(tr("Your functions"), "custom");
+    u->memoryMode->addItem(tr("Static arena"), "static");
+    u->memoryMode->addItem(tr("Pool"), "pool");
+    u->memoryMode->addItem(tr("Heap"), "heap");
     u->memoryMode->setCurrentIndex(qMax(0, u->memoryMode->findData(project->target.memory)));
-    u->memoryMode->setToolTip(tr("Where the library's memory comes from. With a static pool the firmware links no malloc(), and the build report gives the size of the pool. With the other two there is nothing to size."));
+    u->memoryMode->setToolTip(tr("Where the library's memory comes from. A static arena is an array that the runtime declares: the firmware links no malloc(). A pool is a block that your firmware gives. A heap is malloc() or your own functions. For the first two the build report gives the size; a heap has nothing to size."));
     limits->addRow(tr("Memory:"), u->memoryMode);
+    u->memorySize = new QSpinBox;
+    u->memorySize->setObjectName("targetMemorySize");
+    u->memorySize->setRange(0, 16000000);
+    u->memorySize->setSpecialValueText(tr("What the build report computes"));
+    u->memorySize->setSuffix(tr(" bytes"));
+    u->memorySize->setValue(project->target.memorySize);
+    limits->addRow(tr("Arena size:"), u->memorySize);
     u->imageWork = new QSpinBox;
     u->imageWork->setObjectName("targetImageWork");
     u->imageWork->setRange(0, 1000000);
@@ -359,6 +366,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->memoryMode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
     connect(u->imageWork, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
+    connect(u->memorySize, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     refreshTarget();
     tabs->setCurrentIndex(qBound(0, page, 3));
@@ -410,6 +418,8 @@ void ProjectPropertiesDialog::refreshTarget()
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
     p.memory = u->memoryMode->currentData().toString();
     p.imageWork = u->imageWork->value();
+    p.memorySize = u->memorySize->value();
+    u->memorySize->setEnabled(p.memory == QLatin1String("static"));
     p.limits.remove("screens");
     p.limits.remove("elements");
     for (int r = 0; r < u->limitTable->rowCount(); ++r)

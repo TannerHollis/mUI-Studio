@@ -333,11 +333,12 @@ QString Project::toXml(const Project &p)
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
                   (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
-    if (p.noFloat || p.target.memory != QLatin1String("pool") || p.target.imageWork > 0 || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
+    if (p.noFloat || p.target.memory != QLatin1String("static") || p.target.memorySize > 0 || p.target.imageWork > 0 || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
         o += QStringLiteral("  <target%1%2").arg(p.noFloat ? QStringLiteral(" float=\"false\"") : QString(),
                                                 p.target.preset.isEmpty() ? QString() : QStringLiteral(" preset=\"%1\"").arg(esc(p.target.preset)));
         if (p.target.imageWork > 0) o += QStringLiteral(" image-work=\"%1\"").arg(p.target.imageWork);
-        if (p.target.memory != QLatin1String("pool")) o += QStringLiteral(" memory=\"%1\"").arg(esc(p.target.memory));
+        if (p.target.memorySize > 0) o += QStringLiteral(" memory-size=\"%1\"").arg(p.target.memorySize);
+        if (p.target.memory != QLatin1String("static")) o += QStringLiteral(" memory=\"%1\"").arg(esc(p.target.memory));
         QStringList tags(p.target.offTags.begin(), p.target.offTags.end()), switches(p.target.offSwitches.begin(), p.target.offSwitches.end());
         tags.sort();
         switches.sort();
@@ -470,9 +471,11 @@ bool Project::load(const QString &path, QString *error)
         } else if (n->tag == "target") {
             noFloat = n->attr("float") == "false";
             target.preset = n->attr("preset");
-            target.memory = n->attr("memory", "pool");
+            target.memory = n->attr("memory", "static");
+            target.memorySize = qMax(0, n->attr("memory-size").toInt());
             target.imageWork = qMax(0, n->attr("image-work").toInt());
-            if (target.memory != "stdlib" && target.memory != "custom") target.memory = "pool";
+            if (target.memory == "stdlib" || target.memory == "custom") target.memory = "heap";
+            if (target.memory != "pool" && target.memory != "heap") target.memory = "static";
             for (const Node *c : n->children) {
                 if (c->tag == "off" && c->has("tag")) target.offTags.insert(c->attr("tag"));
                 else if (c->tag == "off" && c->has("switch")) target.offSwitches.insert(c->attr("switch"));

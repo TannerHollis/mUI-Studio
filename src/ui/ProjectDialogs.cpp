@@ -272,12 +272,12 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->elementsLimit->setValue(project->target.limits.value("elements"));
     u->memoryMode = new QComboBox;
     u->memoryMode->setObjectName("targetMemory");
-    u->memoryMode->addItem(tr("Static pool (no malloc)"), "pool");
-    u->memoryMode->addItem(tr("Standard malloc and free"), "stdlib");
-    u->memoryMode->addItem(tr("My own allocator"), "custom");
+    u->memoryMode->addItem(tr("Pool (no malloc)"), "pool");
+    u->memoryMode->addItem(tr("C heap (malloc)"), "stdlib");
+    u->memoryMode->addItem(tr("Your functions"), "custom");
     u->memoryMode->setCurrentIndex(qMax(0, u->memoryMode->findData(project->target.memory)));
     u->memoryMode->setToolTip(tr("Where the library's memory comes from. With a static pool the firmware links no malloc(), and the build report gives the size of the pool. With the other two there is nothing to size."));
-    limits->addRow(tr("Memory"), u->memoryMode);
+    limits->addRow(tr("Memory:"), u->memoryMode);
     limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);

@@ -171,11 +171,11 @@ QStringList PoolEstimate::describe(int bandLines, const QString &memory) const
     QStringList out;
     if (pages.isEmpty()) return out;
     if (memory == QLatin1String("stdlib")) {
-        out << QObject::tr("Memory: the standard malloc() and free() (MUI_CFG_STDLIB_ALLOC=1). There is no pool to size. The largest screen takes about %1 bytes of the heap.").arg(largestBytes);
+        out << QObject::tr("Memory: the standard malloc() and free() (MUI_CFG_STDLIB_ALLOC=1). There is no pool to size. The largest screen needs about %1 bytes from the heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
         return out;
     }
     if (memory == QLatin1String("custom")) {
-        out << QObject::tr("Memory: your own allocator, from mui_set_allocator() or mui_rt_set_heap(). There is no pool to size. The largest screen takes about %1 bytes.").arg(largestBytes);
+        out << QObject::tr("Memory: your own allocator, from mui_set_allocator() or mui_rt_set_heap(). There is no pool to size. The largest screen needs about %1 bytes from your heap, plus 4 bytes for each block (8 on a 64-bit host).").arg(largestBytes);
         return out;
     }
     out << QObject::tr("The pool (mui_rt_set_pool) for a 32-bit board, in bytes:");

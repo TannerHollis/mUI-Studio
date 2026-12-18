@@ -697,10 +697,10 @@ own, and **Target** is the last tab.
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.
-3. Choose **Memory**: where the library gets its memory. **Static pool** is the
-   default: the firmware links no `malloc()`, and the build report gives the size of
-   the pool. **Standard malloc and free** and **My own allocator** have no pool to
-   size. The choice is saved in the project, and **Export C Code** writes it to
+3. Choose **Memory**: where the library gets its memory. **Pool** is the
+   default and the smallest: the firmware links no `malloc()`, and the build report
+   gives the size of the pool. **C heap (malloc)** and **Your functions** have no
+   pool to size: the report gives what the largest screen asks of the heap. The choice is saved in the project, and **Export C Code** writes it to
    `config.h`.
 4. Set limits if you want them: the most screens, and the most elements on a
    screen. Below them is the table of the runtime's own limits (tabs of a tab view,

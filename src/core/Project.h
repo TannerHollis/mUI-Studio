@@ -13,6 +13,7 @@
 #include <QStringList>
 
 #include "core/Document.h"
+#include "core/TargetProfile.h"
 
 // A memory of the device that holds assets, such as an internal flash or an external chip.
 struct MemoryRegion {
@@ -111,6 +112,7 @@ public:
         QString globalScript, boardFile;
         BundleSettings bundle;
         bool noFloat = false;
+        TargetProfile target;
     };
     // Returns the current settings as one value.
     State state() const;
@@ -147,6 +149,8 @@ public:
     QString globalScript, boardFile;
     // The firmware is built without `float` (`MUI_SC_FLOAT=0`), so a script that uses it is a build error.
     bool noFloat = false;
+    // What the board supports. Everything is on unless it says otherwise. See core/TargetProfile.h.
+    TargetProfile target;
 
     BundleSettings bundle;
 

@@ -26,6 +26,7 @@ namespace RuntimeNeedsOf {
 // Reads every screen and template of `project`. A screen with bad XML is skipped: its own check says what is wrong.
 // The screens say what they use in the header of their compiled form. `scriptImage` is the compiled script image,
 // which says the same of the scripts. Without it, a scan of the script text stands in.
-RuntimeNeeds scan(const Project &project, const QByteArray &scriptImage = {});
+// With `onlyKey`, only that screen or template.
+RuntimeNeeds scan(const Project &project, const QByteArray &scriptImage = {}, const QString &onlyKey = {});
 
 }  // namespace RuntimeNeedsOf

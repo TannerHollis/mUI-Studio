@@ -6,6 +6,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
 #include "core/Document.h"
@@ -215,6 +216,75 @@ private slots:
         const RuntimeNeeds n = RuntimeNeedsOf::scan(p);
         QCOMPARE(n.limits.size(), 1);
         QVERIFY2(n.limits.first().contains("MUI_RT_ITEMS_MAX at least 40"), qPrintable(n.limits.first()));
+    }
+
+    // The target profile: what is off is saved, what depends on it goes off too, and a full profile is not in the file.
+    void theTargetProfileIsSavedAndItsDependenciesFollow()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("t.muiproj"), "t");
+        QVERIFY(p.target.isFull());
+        QVERIFY(!Project::toXml(p).contains("<target"));
+        // Turning a switch off turns off what needs it, and a widget's tags when its switch is off.
+        p.target = Targets::withSwitch(p.target, "MUI_CFG_OBJ_STYLE", false);
+        QVERIFY(!Targets::switchAllowed(p.target, "MUI_CFG_BORDER"));            // requires OBJ_STYLE
+        QVERIFY(!Targets::switchAllowed(p.target, "MUI_RT_STYLE_ATTRS"));
+        QVERIFY(Targets::switchAllowed(p.target, "MUI_CFG_ANIM"));
+        QVERIFY(Targets::whySwitchOff(p.target, "MUI_CFG_BORDER").contains("MUI_CFG_OBJ_STYLE"));
+        p.target = Targets::withSwitch(p.target, "MUI_CFG_OBJ_STYLE", true);
+        QVERIFY(p.target.isFull());
+        p.target = Targets::withTag(p.target, "listbox", false);
+        QVERIFY(!Targets::tagAllowed(p.target, "combobox"));                     // a combobox needs a listbox
+        QVERIFY(Targets::tagAllowed(p.target, "label"));
+        p.target = Targets::withTag(p.target, "combobox", true);                 // turning it on brings the listbox back
+        QVERIFY(Targets::tagAllowed(p.target, "listbox"));
+        p.target = Targets::withTag(p.target, "tab", false);
+        QVERIFY(!Targets::tagAllowed(p.target, "tabview"));                      // the pair goes together
+        p.target = Targets::withTag(p.target, "panel", false);
+        QVERIFY(!Targets::switchAllowed(p.target, "MUI_CFG_PANEL_NONE"));        // needs MUI_USE_PANEL
+        p.target.limits.insert("screens", 6);
+        QVERIFY(Targets::savedFlash(p.target, false) > 0);
+        // It is in the file and comes back.
+        p.noFloat = true;
+        const QString xml = Project::toXml(p);
+        QVERIFY(xml.contains("<off tag=\"tab\"/>") && xml.contains("<limit name=\"screens\" value=\"6\"/>") && xml.contains("float=\"false\""));
+        QString error;
+        QVERIFY(p.save(&error));
+        Project q;
+        QVERIFY2(q.load(dir.filePath("t.muiproj"), &error), qPrintable(error));
+        QVERIFY(q.target == p.target);
+        QVERIFY(q.noFloat);
+        QVERIFY(!Targets::switchAllowed(q.target, "MUI_SC_FLOAT", q.noFloat));
+        // The presets are real profiles: Full is nothing off, and Minimal turns off more than Standard.
+        QVERIFY(Targets::preset("full").isFull());
+        QVERIFY(Targets::savedFlash(Targets::preset("minimal"), false) > Targets::savedFlash(Targets::preset("standard"), false));
+        QCOMPARE(Targets::presets().size(), 3);
+        // Undo and Redo of a project edit keep the profile.
+        p.edit("Target", [](Project &x) { x.target = Targets::preset("minimal"); });
+        QCOMPARE(p.target.preset, QString("minimal"));
+        p.undo()->undo();
+        QVERIFY(p.target.preset != QLatin1String("minimal"));
+    }
+
+    // A project that uses what its target turned off gets a list of where. Nothing is changed.
+    void aProjectListsWhatItUsesThatTheTargetLeavesOut()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("v.muiproj"), "v");
+        p.screens = QStringList{ "a" };
+        p.screenText.clear();
+        p.screenText.insert("a", "<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>");
+        QVERIFY(Targets::violations(p).isEmpty());                                 // Full allows all of it
+        p.target = Targets::withTag(p.target, "chart", false);
+        p.target = Targets::withSwitch(p.target, "MUI_CFG_SHADOW", false);
+        const QList<Targets::Violation> v = Targets::violations(p);
+        QStringList what;
+        for (const Targets::Violation &x : v) { QCOMPARE(x.screen, QString("a")); what << x.what; }
+        QVERIFY2(what.contains("chart") && what.contains("MUI_CFG_SHADOW"), qPrintable(what.join(',')));
+        QVERIFY(!what.contains("label"));
+        QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
     }
 
     // A script that Studio just started has comments only. It adds no script engine to the build.

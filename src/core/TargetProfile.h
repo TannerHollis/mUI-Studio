@@ -1,0 +1,66 @@
+// What a project's board supports. The designer is kept inside it: the Toolbox, the Inspector, the script editor, and the
+// build all refuse what is off. Everything is on unless the profile turns it off, so an older project is "Full".
+//
+// The widgets and the switches are the rows of the runtime's tables (mui_rt_target_tags() and mui_rt_target_switches()),
+// so there is one list, and it is the runtime's. This is a contract for the designer. It does not write the firmware's
+// list of tags.
+#pragma once
+
+#include <QList>
+#include <QMap>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+
+class Project;
+
+// What a person chooses. Only what is off is stored, and the limits that are set.
+struct TargetProfile {
+    QString preset;                         // "minimal", "standard", "full", or "" for a profile that was edited by hand
+    QSet<QString> offTags;                  // element names, such as "chart"
+    QSet<QString> offSwitches;              // such as "MUI_CFG_SHADOW"
+    QMap<QString, int> limits;              // "screens", "flash", ... : a limit that is set
+
+    bool isFull() const { return offTags.isEmpty() && offSwitches.isEmpty() && limits.isEmpty(); }
+    bool operator==(const TargetProfile &o) const { return preset == o.preset && offTags == o.offTags && offSwitches == o.offSwitches && limits == o.limits; }
+};
+
+namespace Targets {
+
+// The presets, in the order of the menu. `name` is the key in the file.
+struct Preset {
+    QString name, title, about;
+};
+QList<Preset> presets();
+// The profile of a preset. An unknown name gives Full.
+TargetProfile preset(const QString &name);
+
+// What is off once what depends on it is off too, as names: a tag is its element name, a switch its macro. `noFloat` is
+// MUI_SC_FLOAT off.
+QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat);
+bool tagAllowed(const TargetProfile &profile, const QString &tag);
+bool switchAllowed(const TargetProfile &profile, const QString &macro, bool noFloat = false);
+
+// Why a tag or a switch is off, in a sentence for a tooltip, or an empty string if it is on.
+QString whyTagOff(const TargetProfile &profile, const QString &tag);
+QString whySwitchOff(const TargetProfile &profile, const QString &macro, bool noFloat = false);
+
+// The flash that the profile's off items save together, from the runtime's table. Items that share code save a bit less
+// than this, so it is an estimate.
+int savedFlash(const TargetProfile &profile, bool noFloat);
+
+// Turns `name` (a tag or a switch) on or off. Turning a switch off turns off what needs it. Turning one on turns on what
+// it needs. Returns the new profile.
+TargetProfile withTag(const TargetProfile &profile, const QString &tag, bool on);
+TargetProfile withSwitch(const TargetProfile &profile, const QString &macro, bool on);
+
+// A place where a project uses what the profile turned off.
+struct Violation {
+    QString screen;         // the screen or template key, or "" for the project
+    QString what;           // the tag or switch
+    QString text;           // a sentence
+};
+// What `project` uses that its profile turns off. It changes nothing. A screen with bad XML is skipped.
+QList<Violation> violations(const Project &project);
+
+}  // namespace Targets

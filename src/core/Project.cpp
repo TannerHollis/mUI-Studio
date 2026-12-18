@@ -114,7 +114,7 @@ Project::Project(QObject *parent) : QObject(parent)
     });
 }
 
-Project::State Project::state() const { return { m_name, display, memories, resources, screens, templates, screenText, outputDir, guides, globalScript, boardFile, bundle, noFloat }; }
+Project::State Project::state() const { return { m_name, display, memories, resources, screens, templates, screenText, outputDir, guides, globalScript, boardFile, bundle, noFloat, target }; }
 
 void Project::restore(const State &s)
 {
@@ -133,6 +133,7 @@ void Project::restore(const State &s)
     guides = s.guides;
     globalScript = s.globalScript;
     noFloat = s.noFloat;
+    target = s.target;
     boardFile = s.boardFile;
     emit changed();
 }
@@ -160,6 +161,7 @@ void Project::create(const QString &path, const QString &name)
     guides.clear();
     globalScript.clear();
     noFloat = false;
+    target = TargetProfile();
     boardFile.clear();
     outputDir = QStringLiteral("build");
     bundle = BundleSettings();
@@ -184,6 +186,7 @@ void Project::close()
     guides.clear();
     globalScript.clear();
     noFloat = false;
+    target = TargetProfile();
     boardFile.clear();
     m_undo.clear();
     m_modified = false;
@@ -330,7 +333,23 @@ QString Project::toXml(const Project &p)
              .arg(p.display.width).arg(p.display.height).arg(p.display.format,
                   (p.display.swapBytes ? QStringLiteral(" swap-bytes=\"true\"") : QString()) +
                   (p.display.style == "dark" ? QString() : QStringLiteral(" style=\"%1\"").arg(esc(p.display.style))));
-    if (p.noFloat) o += QStringLiteral("  <target float=\"false\"/>\n");
+    if (p.noFloat || !p.target.isFull() || (!p.target.preset.isEmpty() && p.target.preset != QLatin1String("full"))) {
+        o += QStringLiteral("  <target%1%2").arg(p.noFloat ? QStringLiteral(" float=\"false\"") : QString(),
+                                                p.target.preset.isEmpty() ? QString() : QStringLiteral(" preset=\"%1\"").arg(esc(p.target.preset)));
+        QStringList tags(p.target.offTags.begin(), p.target.offTags.end()), switches(p.target.offSwitches.begin(), p.target.offSwitches.end());
+        tags.sort();
+        switches.sort();
+        if (p.target.isFull()) {
+            o += QStringLiteral("/>\n");
+        } else {
+            o += QStringLiteral(">\n");
+            for (const QString &t : std::as_const(tags)) o += QStringLiteral("    <off tag=\"%1\"/>\n").arg(esc(t));
+            for (const QString &s : std::as_const(switches)) o += QStringLiteral("    <off switch=\"%1\"/>\n").arg(esc(s));
+            for (auto it = p.target.limits.begin(); it != p.target.limits.end(); ++it)
+                o += QStringLiteral("    <limit name=\"%1\" value=\"%2\"/>\n").arg(esc(it.key())).arg(it.value());
+            o += QStringLiteral("  </target>\n");
+        }
+    }
     for (const MemoryRegion &m : p.memories)
         o += QStringLiteral("  <memory name=\"%1\" kind=\"%2\" base=\"%3\" size=\"%4\" align=\"%5\"/>\n")
                  .arg(esc(m.name), m.kind == MemoryRegion::Kind::Mapped ? "mapped" : "external", hex(m.base))
@@ -429,6 +448,7 @@ bool Project::load(const QString &path, QString *error)
     guides.clear();
     globalScript.clear();
     noFloat = false;
+    target = TargetProfile();
     boardFile.clear();
     for (const Node *n : r.root->children) {
         if (!n->isElement()) continue;
@@ -447,6 +467,12 @@ bool Project::load(const QString &path, QString *error)
             display.style = n->attr("style", "dark");
         } else if (n->tag == "target") {
             noFloat = n->attr("float") == "false";
+            target.preset = n->attr("preset");
+            for (const Node *c : n->children) {
+                if (c->tag == "off" && c->has("tag")) target.offTags.insert(c->attr("tag"));
+                else if (c->tag == "off" && c->has("switch")) target.offSwitches.insert(c->attr("switch"));
+                else if (c->tag == "limit" && c->has("name")) target.limits.insert(c->attr("name"), c->attr("value").toInt());
+            }
         } else if (n->tag == "memory") {
             MemoryRegion m;
             m.name = n->attr("name");

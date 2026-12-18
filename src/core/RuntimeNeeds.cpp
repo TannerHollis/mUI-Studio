@@ -40,7 +40,7 @@ QStringList RuntimeNeeds::describe() const
     return out;
 }
 
-RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scriptImage)
+RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scriptImage, const QString &onlyKey)
 {
     QSet<QString> tags{ "mui" };
     QSet<QString> features;
@@ -53,6 +53,7 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
 
     QStringList keys = project.screens;
     keys << project.templates;
+    if (!onlyKey.isEmpty()) keys = QStringList{ onlyKey };
     for (const QString &key : std::as_const(keys)) {
         XmlResult xml = XmlIO::parse(project.screenXml(key));
         if (!xml.ok()) continue;

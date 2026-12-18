@@ -18,4 +18,5 @@ function Grab($name, $arguments) {
 }
 Grab "window-dark.png"   @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "dark", "--select", "target")
 Grab "window-light.png"  @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "light", "--select", "ok")
+Grab "target-tab.png"    @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "dark", "--grab-pane", "targetDialog")
 Grab "script-editor.png" @("--default-layout", "--size", "1440x900", "--project", $project, "--theme", "dark", "--script")

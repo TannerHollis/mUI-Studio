@@ -267,6 +267,30 @@ private slots:
         QVERIFY(p.target.preset != QLatin1String("minimal"));
     }
 
+    // "Match my firmware" reads a config header, compiler options, or a report, and only what is set to 0 is off.
+    void aFirmwareConfigGivesTheMatchingProfile()
+    {
+        const QString header =
+            "/* The firmware of the thermostat */\n"
+            "#define MUI_USE_LABEL 1\n#define MUI_USE_CHART 0\n#define MUI_USE_LISTBOX 0\n"
+            "#define MUI_CFG_SHADOW 0   // saves flash\n#define MUI_CFG_ANIM 1\n#define MUI_SC_FLOAT 0\n#define MUI_CFG_FUTURE_THING 0\n";
+        const Targets::Imported h = Targets::fromFirmware(header);
+        QVERIFY(h.profile.offTags.contains("chart") && h.profile.offTags.contains("listbox"));
+        QVERIFY(!h.profile.offTags.contains("label"));
+        QVERIFY(h.profile.offSwitches.contains("MUI_CFG_SHADOW") && !h.profile.offSwitches.contains("MUI_CFG_ANIM"));
+        QVERIFY(h.noFloat && !h.profile.offSwitches.contains("MUI_SC_FLOAT"));
+        QVERIFY(!Targets::tagAllowed(h.profile, "combobox"));                         // needs the list box
+        QVERIFY(h.found >= 6);
+        QVERIFY(h.unknown.contains("MUI_CFG_FUTURE_THING"));
+        // Compiler options and a report with equals signs read the same.
+        const Targets::Imported o = Targets::fromFirmware("-DMUI_USE_ARC=0 -DMUI_SC_STRINGS=0 -DMUI_CFG_KINETIC=1");
+        QVERIFY(o.profile.offTags.contains("arc") && o.profile.offSwitches.contains("MUI_SC_STRINGS") && !o.profile.offSwitches.contains("MUI_CFG_KINETIC"));
+        const Targets::Imported r = Targets::fromFirmware("MUI_CFG_BORDER = 0\nMUI_RT_TIMERS=0\n");
+        QVERIFY(r.profile.offSwitches.contains("MUI_CFG_BORDER") && r.profile.offSwitches.contains("MUI_RT_TIMERS"));
+        // A file that sets nothing of the runtime's finds nothing.
+        QCOMPARE(Targets::fromFirmware("int main(void) { return 0; }").found, 0);
+    }
+
     // A project that uses what its target turned off gets a list of where. Nothing is changed.
     void aProjectListsWhatItUsesThatTheTargetLeavesOut()
     {

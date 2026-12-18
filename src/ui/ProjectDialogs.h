@@ -14,6 +14,10 @@ public:
     // `page` is 0 for the display, 1 for the memories, 2 for the output, and 3 for the target: what the board supports.
     ProjectPropertiesDialog(Project *project, int page, QWidget *parent = nullptr);
 
+    // Reads the MUI_* settings of a firmware's config header or report into the Target tab. Returns false, with a note, when
+    // it can't read the file or it sets none of the runtime's switches.
+    bool importFirmware(const QString &path);
+
 private:
     void apply();
     void refreshMap();

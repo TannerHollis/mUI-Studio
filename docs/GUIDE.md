@@ -677,13 +677,20 @@ Say what your board can do, and Studio keeps your screens and scripts inside it.
 Choose **Project > Target**. A new project opens **Project Properties** on its
 own, and **Target** is the last tab.
 
+![The Target tab with the Standard preset](images/target-tab.png)
+
 1. Choose a starting point: **Minimal** (panels, labels, buttons, and rows and
    columns), **Standard** (the common widgets, timers, and navigation, with no
    charts, arcs, rollers, shadows, or float), or **Full** (everything the runtime
    has). A project that you never set is Full.
+   Or choose **Match my firmware…** and pick your firmware's config header, a
+   file of compiler options such as `-DMUI_USE_CHART=0`, or a report with lines
+   such as `MUI_CFG_SHADOW = 0`. Whatever is set to 0 is cleared, and what the file
+   does not mention stays on. Studio only reads the file.
 2. Clear what your board does not have or what you do not want. The list has
    widgets, drawing features, runtime features, and script features, with the
-   flash that leaving each one out saves. Clearing an item also clears what needs
+   flash that leaving each one out saves. The sizes of the Minimal and Standard
+   presets are estimates, until the runtime measures them. Clearing an item also clears what needs
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.

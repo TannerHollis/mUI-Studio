@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QPushButton>
 #include <QTimer>
+#include <QComboBox>
 #include <QSettings>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -1126,6 +1127,18 @@ void MainWindow::writeRects(const QString &text, const QList<Node *> &set, const
     if (keptPercent) statusBar()->showMessage(tr("%n value(s) in percent could not be set exactly, and stay as they were.", nullptr, keptPercent), 8000);
 }
 
+
+// Project Properties on its Target tab, with a preset chosen, for a picture.
+QDialog *MainWindow::targetDialog(const QString &preset)
+{
+    auto *d = new ProjectPropertiesDialog(&m_project, 3, this);
+    d->setObjectName("targetDialog");
+    if (auto *box = d->findChild<QComboBox *>("targetPreset")) {
+        box->setCurrentIndex(qMax(0, box->findData(preset)));
+        emit box->activated(box->currentIndex());
+    }
+    return d;
+}
 
 // The box of Step and Repeat. The caller runs it and deletes it.
 QDialog *MainWindow::stepDialog()

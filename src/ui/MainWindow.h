@@ -66,6 +66,7 @@ public:
     void openScreen(const QString &relative);        // opens a screen of the project in its own tab
     void selectElement(const QString &id);
     bool runCommand(const QString &text);            // for pictures: triggers the enabled command with this text
+    QDialog *targetDialog(const QString &preset);   // Project Properties on its Target tab, for a picture. The caller deletes it.
     QDialog *stepDialog();                           // the Step and Repeat box. The caller runs it and deletes it.
     void stepAndRepeatForPicture(int count, int dx, int dy) { stepAndRepeat(count, dx, dy); }
     // Closes these property groups for this run only, for pictures.

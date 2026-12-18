@@ -2860,6 +2860,48 @@ private slots:
         QCOMPARE(again.findChild<QComboBox *>("targetPreset")->currentText(), QString("Standard"));
     }
 
+    // "Match my firmware" reads a config header into the Target tab, and leaves the file alone.
+    void theTargetTabMatchesAFirmwareHeader()
+    {
+        Project p;
+        p.create(m_dir->filePath("mf.muiproj"), "mf");
+        const QString path = m_dir->filePath("firmware_config.h");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        const QByteArray original = "#define MUI_USE_CHART 0\n#define MUI_USE_ARC 0\n#define MUI_CFG_SHADOW 0\n#define MUI_SC_FLOAT 0\n";
+        f.write(original);
+        f.close();
+        ProjectPropertiesDialog dialog(&p, 3);
+        QVERIFY(dialog.importFirmware(path));
+        auto *tree = dialog.findChild<QTreeWidget *>("targetTree");
+        const auto rowOf = [&](const QString &key) -> QTreeWidgetItem * {
+            QTreeWidgetItem *found = nullptr;
+            for (int g = 0; g < tree->topLevelItemCount(); ++g)
+                for (int k = 0; k < tree->topLevelItem(g)->childCount(); ++k)
+                    if (tree->topLevelItem(g)->child(k)->data(0, Qt::UserRole).toString() == key) found = tree->topLevelItem(g)->child(k);
+            return found;
+        };
+        QVERIFY(rowOf("chart")->checkState(0) == Qt::Unchecked && rowOf("arc")->checkState(0) == Qt::Unchecked);
+        QVERIFY(rowOf("label")->checkState(0) == Qt::Checked);
+        QVERIFY(rowOf("MUI_CFG_SHADOW")->checkState(0) == Qt::Unchecked);
+        QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
+        QVERIFY(dialog.findChild<QLabel *>("targetNote")->text().contains("Matched firmware_config.h"));
+        QCOMPARE(dialog.findChild<QComboBox *>("targetPreset")->currentText(), QString("Custom"));
+        // A file that sets none of it changes nothing, and says so. The firmware's file is as it was.
+        const QString other = m_dir->filePath("main.c");
+        QFile g(other);
+        QVERIFY(g.open(QIODevice::WriteOnly));
+        g.write("int main(void) { return 0; }");
+        g.close();
+        QVERIFY(!dialog.importFirmware(other));
+        QVERIFY(rowOf("chart")->checkState(0) == Qt::Unchecked);
+        QVERIFY(dialog.findChild<QLabel *>("targetNote")->text().contains("sets none"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), original);
+        dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(p.noFloat && p.target.offTags.contains("chart") && p.target.offSwitches.contains("MUI_CFG_SHADOW"));
+    }
+
     // A template is made in the tree, designed on the canvas like a screen, and deleted and brought back.
     void aTemplateIsDesignedOnTheCanvas()
     {

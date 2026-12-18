@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -97,7 +98,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     : QDialog(parent), u(new Ui), m_project(project)
 {
     setWindowTitle(tr("Project Properties"));
-    resize(640, 560);
+    resize(680, 720);
     auto *tabs = new QTabWidget;
 
     // Display
@@ -241,12 +242,18 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     for (const Targets::Preset &p : Targets::presets()) u->preset->addItem(p.title, p.name);
     u->preset->addItem(tr("Custom"), QString());
     presetRow->addWidget(u->preset, 1);
+    auto *match = new QPushButton(tr("Match my firmware…"));
+    match->setObjectName("matchFirmware");
+    match->setToolTip(tr("Read your firmware's config header, compiler options, or a report of its MUI_* settings. Studio only reads the file."));
+    presetRow->addWidget(match);
     tl->addLayout(presetRow);
     u->targetTree = new QTreeWidget;
     u->targetTree->setObjectName("targetTree");
-    u->targetTree->setHeaderLabels({ tr("Supported"), tr("Saves if left out") });
+    u->targetTree->setHeaderLabels({ tr("Supported"), tr("Saves (estimate)") });
     u->targetTree->header()->setStretchLastSection(false);
     u->targetTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    u->targetTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    u->targetTree->setMinimumHeight(300);
     tl->addWidget(u->targetTree, 1);
     auto *limits = new QFormLayout;
     u->screensLimit = new QSpinBox;
@@ -288,6 +295,10 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
         u->preset->setCurrentIndex(u->preset->count() - 1);
         refreshTarget();
     });
+    connect(match, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Match my firmware"), QString(), tr("Config or report (*.h *.txt *.cfg *.cmake *.mk);;All files (*)"));
+        if (!path.isEmpty()) importFirmware(path);
+    });
     connect(u->noFloat, &QCheckBox::toggled, this, [this] { refreshTarget(); });
     connect(u->screensLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     connect(u->elementsLimit, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
@@ -301,6 +312,29 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     auto *l = new QVBoxLayout(this);
     l->addWidget(tabs);
     l->addWidget(buttons);
+}
+
+bool ProjectPropertiesDialog::importFirmware(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        u->targetNote->setText(tr("Couldn't read %1: %2").arg(path, f.errorString()));
+        return false;
+    }
+    const Targets::Imported in = Targets::fromFirmware(QString::fromUtf8(f.readAll()));
+    if (in.found == 0) {
+        u->targetNote->setText(tr("%1 sets none of the runtime's switches, so nothing changed. Look for lines such as #define MUI_USE_LABEL 1.").arg(QFileInfo(path).fileName()));
+        return false;
+    }
+    u->target = in.profile;
+    u->target.preset.clear();
+    u->noFloat->setChecked(!in.noFloat);
+    u->preset->setCurrentIndex(u->preset->count() - 1);
+    refreshTarget();
+    u->targetNote->setText(tr("Matched %1: %n setting(s) read.", nullptr, in.found).arg(QFileInfo(path).fileName()) +
+                           (in.unknown.isEmpty() ? QString() : QStringLiteral("\n") + tr("Not known to this version: %1.").arg(in.unknown.mid(0, 6).join(QStringLiteral(", ")))) +
+                           QStringLiteral("\n") + u->targetNote->text());
+    return true;
 }
 
 void ProjectPropertiesDialog::refreshTarget()

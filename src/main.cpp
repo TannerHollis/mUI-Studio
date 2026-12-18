@@ -124,6 +124,12 @@ int main(int argc, char **argv)
                 QTimer::singleShot(400, &w, [d, path, &app] { d->grab().save(path); app.quit(); });
                 return;
             }
+            if (parser.isSet(grabPane) && parser.value(grabPane) == QLatin1String("targetDialog")) {
+                QDialog *d = w.targetDialog(QStringLiteral("standard"));
+                d->show();
+                QTimer::singleShot(400, &w, [d, path, &app] { d->grab().save(path); app.quit(); });
+                return;
+            }
             if (auto *menu = qobject_cast<QMenu *>(pane)) {         // a menu has to be open to have a picture
                 menu->popup(w.mapToGlobal(QPoint(60, 40)));
                 QTimer::singleShot(400, &w, [menu, path, &app] { menu->grab().save(path); app.quit(); });

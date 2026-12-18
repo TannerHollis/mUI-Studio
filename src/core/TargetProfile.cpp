@@ -83,6 +83,42 @@ TargetProfile preset(const QString &name)
     return p;
 }
 
+Imported fromFirmware(const QString &text)
+{
+    Imported out;
+    static const QRegularExpression define(QStringLiteral(R"((?:^|\s|#\s*define\s+|-D)(MUI_[A-Z0-9_]+)\s*(?:=|\s)\s*(-?\w+))"), QRegularExpression::MultilineOption);
+    QHash<QString, QString> values;
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
+        QString s = line;
+        if (s.trimmed().startsWith(QLatin1String("//"))) continue;
+        s.remove(QRegularExpression(QStringLiteral(R"(/\*.*?\*/)")));
+        for (QRegularExpressionMatchIterator it = define.globalMatch(s); it.hasNext();) {      // options can share a line
+            const QRegularExpressionMatch m = it.next();
+            values.insert(m.captured(1), m.captured(2));
+        }
+    }
+    const auto isOff = [&](const QString &name) { return values.contains(name) && values.value(name) == QLatin1String("0"); };
+    QSet<QString> known;
+    for (const Row &t : tagRows()) {
+        if (t.macro.isEmpty()) continue;
+        known << t.macro;
+        if (isOff(t.macro)) out.profile.offTags.insert(t.name);
+    }
+    for (const Row &s : switchRows()) {
+        known << s.name;
+        if (!isOff(s.name)) continue;
+        if (s.name == kFloat) out.noFloat = true;
+        else out.profile.offSwitches.insert(s.name);
+    }
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        if (known.contains(it.key())) ++out.found;
+        else if (it.key().startsWith(QLatin1String("MUI_USE_")) || it.key().startsWith(QLatin1String("MUI_CFG_")) || it.key().startsWith(QLatin1String("MUI_RT_")) || it.key().startsWith(QLatin1String("MUI_SC_")))
+            out.unknown << it.key();
+    }
+    out.unknown.sort();
+    return out;
+}
+
 QList<Item> items()
 {
     QList<Item> out;

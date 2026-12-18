@@ -65,6 +65,17 @@ struct Item {
 // Every row, in the order of the runtime's tables, without the root element.
 QList<Item> items();
 
+// What a firmware's own configuration says. `text` is a config header (`#define MUI_USE_CHART 0`), a list of compiler
+// options (`-DMUI_SC_FLOAT=0`), or a report with lines such as `MUI_CFG_SHADOW = 0`. A switch or widget that is set to 0 is
+// off, and one that is not mentioned is on. It only reads: nothing is written to the firmware.
+struct Imported {
+    TargetProfile profile;
+    bool noFloat = false;
+    int found = 0;              // the MUI_* names that it knows, set or not
+    QStringList unknown;        // MUI_* names it set that are not in the runtime's tables
+};
+Imported fromFirmware(const QString &text);
+
 // A place where a project uses what the profile turned off.
 struct Violation {
     QString screen;         // the screen or template key, or "" for the project

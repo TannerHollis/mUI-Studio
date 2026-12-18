@@ -33,6 +33,7 @@ QStringList RuntimeNeeds::describe() const
         out << QObject::tr("  Leave these switches on: %1").arg(items.join(QStringLiteral(", ")));
         out << QObject::tr("  Each size is what leaving that one out saves alone, not a sum.");
     }
+    if (!limits.isEmpty()) out << QObject::tr("  Raise these limits: %1").arg(limits.join(QStringLiteral("; ")));
     out << (usesFloat ? QObject::tr("  A script uses float, so the firmware needs MUI_SC_FLOAT=1.")
                       : QObject::tr("  No script uses float, so the firmware can be built with MUI_SC_FLOAT=0."));
     return out;
@@ -43,10 +44,11 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
     QSet<QString> tags{ "mui" };
     QSet<QString> features;
     RuntimeNeeds needs;
+    int items = 0, text = 0, script = 0, tabs = 0;
     const bool haveImage = scriptImage.size() > 5;
     static const QRegularExpression floats(QStringLiteral(R"(\bfloat\b|\b\d+\.\d+\b)"));
     static const QRegularExpression animate(QStringLiteral(R"(\banimate\s*\()"));
-    static const QRegularExpression timers(QStringLiteral(R"(\b(after|every|timer)\s*\()"));
+    static const QRegularExpression timers(QStringLiteral(R"(\b(after|every|cancel)\s*\()"));
 
     QStringList keys = project.screens;
     keys << project.templates;
@@ -56,6 +58,7 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
         std::function<void(const Node *)> walk = [&](const Node *n) {
             if (n->tag == QLatin1String("script")) {
                 features.insert("MUI_RT_SCRIPTS");
+                script = qMax(script, int(n->text.toUtf8().size()));
                 if (n->attr("type") == QLatin1String("muis")) {
                     if (!haveImage) {       // the compiled image says it better
                         if (floats.match(n->text).hasMatch()) needs.usesFloat = true;
@@ -65,6 +68,13 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
                 }
             } else if (n->isElement() && n->tag != QLatin1String("style")) {
                 tags.insert(n->tag);
+                text = qMax(text, int(n->text.trimmed().toUtf8().size()));
+                if (n->has("items")) items = qMax(items, int(n->attr("items").count(QLatin1Char('|'))) + 1);
+                if (n->tag == QLatin1String("tabview")) {
+                    int t = 0;
+                    for (const Node *c : n->children) t += c->tag == QLatin1String("tab");
+                    tabs = qMax(tabs, t);
+                }
             }
             for (const Node *c : n->children) walk(c);
         };
@@ -92,6 +102,21 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
                 else features.insert(QString::fromLatin1(names[bit]));
             }
     }
+    auto limit = [&](const char *macro, int value, int normal) {
+        if (value > normal) needs.limits << QStringLiteral("%1 at least %2 (the default is %3)").arg(QLatin1String(macro)).arg(value).arg(normal);
+    };
+    limit("MUI_RT_ITEMS_MAX", items, 32);
+    limit("MUI_RT_TEXT_MAX", text, 256);
+    limit("MUI_RT_SCRIPT_MAX", script, 8192);
+    limit("MUI_CFG_TABS_MAX", tabs, 6);
+    // The image formats of the resources.
+    for (const Resource &r : project.resources) {
+        if (r.kind != Resource::Kind::Image) continue;
+        if (r.imageType == QLatin1String("argb")) features.insert("MUI_CFG_IMG_ARGB");
+        if (r.imageType.startsWith(QLatin1Char('p'))) features.insert("MUI_CFG_IMG_PALETTE");
+        if (r.imageType == QLatin1String("native-alpha")) features.insert("MUI_CFG_IMG_ALPHA");
+        if (r.rle) features.insert("MUI_CFG_IMG_RLE");
+    }
     // The tags and what they need, then what the switches need, then the muis engine.
     unsigned count = 0;
     const mui_rt_target_tag_t *tagTable = mui_rt_target_tags(&count);
@@ -117,6 +142,8 @@ RuntimeNeeds RuntimeNeedsOf::scan(const Project &project, const QByteArray &scri
     }
     for (unsigned i = 0; i < count; ++i)
         if (features.contains(QString::fromLatin1(switches[i].macro))) needs.flash.insert(QString::fromLatin1(switches[i].macro), switches[i].flash);
+    if (tags.remove("mgui")) tags.insert("mui");                      // the old name of the root
+    if (tags.contains("tab") || tags.contains("tabview")) tags << "tab" << "tabview";   // each needs the other
     for (const QString &t : kTags)
         if (tags.contains(t)) needs.tags << t;
     for (const QString &t : std::as_const(tags))

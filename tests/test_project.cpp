@@ -185,6 +185,7 @@ private slots:
         QVERIFY(n.features.contains("MUI_RT_SCRIPTS") && n.features.contains("MUI_RT_STYLE_ATTRS") && n.features.contains("MUI_CFG_ANIM"));
         QVERIFY(!n.features.contains("MUI_RT_CLASSES"));
         QVERIFY(!n.usesFloat);
+        QVERIFY(n.limits.isEmpty());
         QVERIFY(n.describe().join('\n').contains("&mui_rt_tag_slider"));
         StaticExportOptions options;
         options.exportAssets = false;
@@ -194,6 +195,25 @@ private slots:
         const QString bundled = BundleBuilder::run(p).needs.join('\n');
         QVERIFY2(bundled.contains("mui_rt_tag_label") && bundled.contains("MUI_USE_SLIDER") && bundled.contains("MUI_RT_IDS") &&
                  bundled.contains("MUI_CFG_ANIM") && bundled.contains("about"), qPrintable(bundled));
+    }
+
+    void theReportNamesTheLimitsAProjectExceeds()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("l.muiproj"), "l");
+        p.screens = QStringList{ "a.screen" };
+        p.resources.clear();
+        QString items;
+        for (int i = 0; i < 40; ++i) items += (i ? "|" : "") + QString::number(i);
+        QFile f(dir.filePath("a.screen"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mui><listbox items=\"" + items.toUtf8() + "\"/></mui>");
+        f.close();
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        const RuntimeNeeds n = RuntimeNeedsOf::scan(p);
+        QCOMPARE(n.limits.size(), 1);
+        QVERIFY2(n.limits.first().contains("MUI_RT_ITEMS_MAX at least 40"), qPrintable(n.limits.first()));
     }
 
     void theCExportRefusesWhatItCannotRun()

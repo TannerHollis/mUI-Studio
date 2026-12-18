@@ -14,6 +14,7 @@ struct RuntimeNeeds {
     QStringList tags;           // the `mui_rt_tag_*` objects to register, in the order of the library's list
     QStringList features;       // the switches to leave on, such as "MUI_RT_SCRIPTS", with the ones that they need
     QHash<QString, int> flash;  // bytes of flash that leaving out each switch or tag saves alone, from the runtime's tables
+    QStringList limits;         // limits that the project exceeds, such as "MUI_RT_ITEMS_MAX: 40, the default is 32"
     bool usesFloat = false;     // a script has a `float`
 
     // Lines to show in a build report.

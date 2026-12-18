@@ -633,13 +633,23 @@ line of the first `float`. The setting saves in the project file as
 
 ## See what the firmware needs
 
-After **Build Bundle** or **Export C Code** succeeds, the build log lists the tags
-that your screens and templates use, as the `mui_rt_tag_...` objects to pass to
-`mui_rt_register()`, the switches to leave on, such as `MUI_RT_SCRIPTS` and
-`MUI_CFG_ANIM`, and whether a script uses `float`. You choose what the firmware
-includes. Studio only tells you what the project needs, so that a tag you left out
-is not a load error on the device. The lists come from a text scan, so treat
-them as a minimum.
+After **Build Bundle** or **Export C Code** succeeds, the build log lists what the
+firmware must have for your screens, templates, and scripts. It reads what the
+runtime records when it compiles them, so it matches what the device checks at load:
+
+- The `mui_rt_tag_...` objects to pass to `mui_rt_register()`.
+- The switches to leave on, such as `MUI_RT_SCRIPTS`, `MUI_RT_IDS`, and
+  `MUI_CFG_ANIM`, with the ones that they need, and about how much flash leaving
+  each out saves alone. The sizes are not a sum.
+- The limits that the project exceeds, such as `MUI_RT_ITEMS_MAX`, when a list has
+  more than 32 items.
+- The image formats of your resources, such as `MUI_CFG_IMG_RLE`.
+- Whether a script uses `float`.
+
+You choose what the firmware includes. Studio only tells you what the project
+needs, so that a tag you left out is not a load error on the device. Export C Code
+has no script image, so it finds the features of scripts by reading their text,
+which can name one that a script does not use.
 
 ## The title bar
 

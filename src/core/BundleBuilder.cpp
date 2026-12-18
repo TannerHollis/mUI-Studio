@@ -120,7 +120,7 @@ static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
 bool ui_storage_start(void)
 {
     static const mui_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
-    return mui_storage_init(&driver, 4096);
+    return mui_storage_init(&driver, NULL, 4096);
 }
 )";
 

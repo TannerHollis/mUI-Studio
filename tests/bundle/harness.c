@@ -69,7 +69,7 @@ int main(void)
     display.flush = flush;
     CHECK(mui_init(&display));
     static const mui_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&driver, 4096));
+    CHECK(mui_storage_init(&driver, NULL, 4096));
     memset(flash, 0xFF, sizeof flash);
 #ifdef SPLIT
     CHECK(program("ui_table.bin", MUI_TABLE_ADDR) == MUI_TABLE_SIZE);

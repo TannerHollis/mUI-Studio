@@ -2,7 +2,9 @@
 // (src/dialogs/CodeBlockTextEdit.cpp). See ScriptEdit.h.
 #include "ui/ScriptEdit.h"
 
+#include <QContextMenuEvent>
 #include <QHelpEvent>
+#include <QMenu>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QTextBlock>
@@ -268,6 +270,29 @@ void ScriptEdit::focusOutEvent(QFocusEvent *e)
 }
 
 void ScriptEdit::setScope(const ScriptIntel::Scope &scope) { m_assist->setScope(scope); }
+
+void ScriptEdit::insertStarter()
+{
+    if (!m_starter) return;
+    QTextCursor c(document());
+    c.beginEditBlock();
+    c.insertText(m_starter() + QLatin1Char('\n'));
+    c.endEditBlock();
+}
+
+void ScriptEdit::contextMenuEvent(QContextMenuEvent *event)
+{
+    QMenu *menu = createStandardContextMenu();
+    // A script that is empty shows the sections already. One that has text can have them added above it.
+    if (m_starter && !isReadOnly() && !toPlainText().trimmed().isEmpty()) {
+        menu->addSeparator();
+        QAction *insert = menu->addAction(tr("Insert Starter Sections"));
+        insert->setObjectName("insertStarter");
+        connect(insert, &QAction::triggered, this, &ScriptEdit::insertStarter);
+    }
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(event->globalPos());
+}
 
 void ScriptEdit::editKey(QKeyEvent *e)
 {

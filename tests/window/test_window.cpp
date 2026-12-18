@@ -690,16 +690,57 @@ private slots:
         const QString screen = m_win->m_screen;
         emit m_win->m_explorer->addScript(screen);
         QCOMPARE(m_win->scriptsOf(screen).size(), 1);
-        QCOMPARE(m_win->scriptsOf(screen).first()->text, ScriptStarter::screen());
+        QVERIFY(m_win->scriptsOf(screen).first()->text.isEmpty());      // the sections are shown, not stored
         QCOMPARE(m_win->m_scriptPanel->editor()->toPlainText(), ScriptStarter::screen());
         QVERIFY(m_win->m_scriptPanel->editor()->problems().isEmpty());
         emit m_win->m_explorer->addScript(screen);                        // the second one is short
-        QCOMPARE(m_win->scriptsOf(screen).value(1)->text, ScriptStarter::another());
+        QCOMPARE(m_win->m_scriptPanel->editor()->toPlainText(), ScriptStarter::another());
         // A template names itself.
         m_inputs = { "Card" };
         emit m_win->m_explorer->addTemplate();
         emit m_win->m_explorer->addScript(Project::templateKey("Card"));
-        QVERIFY(m_win->scriptsOf(Project::templateKey("Card")).first()->text.contains("Card.remove()"));
+        QVERIFY(m_win->m_scriptPanel->editor()->toPlainText().contains("Card.remove()"));
+    }
+
+    // A script that is empty shows the sections without any change to the project. A script that has text is not touched,
+    // and its context menu can add the sections above the text.
+    void anEmptyScriptShowsTheStarterAndAScriptWithTextDoesNot()
+    {
+        const QString screen = m_win->m_screen;
+        emit m_win->m_explorer->addScript(screen);
+        emit m_win->m_explorer->addScript(screen);
+        QList<Node *> scripts = m_win->scriptsOf(screen);
+        QCOMPARE(scripts.size(), 2);
+        // An old project: both scripts are empty, and the project is as it was saved.
+        const auto setText = [&](Node *n, const QString &text) {
+            m_win->m_doc->undo()->push(new SetTextCommand(m_win->m_doc, n, text));
+            m_win->m_doc->undo()->clear();
+            m_win->m_doc->markSaved();
+        };
+        for (Node *n : scripts) setText(n, "   \n");
+        ScriptEdit *edit = m_win->m_scriptPanel->editor();
+        emit m_win->m_explorer->scriptActivated(screen, 0);
+        QCOMPARE(edit->toPlainText(), ScriptStarter::screen());
+        QVERIFY(!m_win->m_doc->isModified());
+        emit m_win->m_explorer->scriptActivated(screen, 1);
+        QCOMPARE(edit->toPlainText(), ScriptStarter::another());
+        QVERIFY(!m_win->m_doc->isModified());
+        // Typing keeps the sections, and then it is a change.
+        emit m_win->m_explorer->scriptActivated(screen, 0);
+        edit->moveCursor(QTextCursor::End);
+        edit->insertPlainText("int n = 1;\n");
+        QVERIFY(m_win->m_doc->isModified());
+        QCOMPARE(m_win->scriptsOf(screen).first()->text, ScriptStarter::screen() + "int n = 1;\n");
+        // A script with text is shown as it is. The context menu adds the sections above it, and Undo takes them away.
+        setText(m_win->scriptsOf(screen).value(1), "int k = 2;\n");
+        emit m_win->m_explorer->scriptActivated(screen, 1);
+        QCOMPARE(edit->toPlainText(), QString("int k = 2;\n"));
+        edit->insertStarter();
+        QCOMPARE(edit->toPlainText(), ScriptStarter::another() + "\nint k = 2;\n");
+        QCOMPARE(m_win->scriptsOf(screen).value(1)->text, edit->toPlainText());
+        m_win->m_undoGroup.undo();
+        QCOMPARE(m_win->scriptsOf(screen).value(1)->text, QString("int k = 2;\n"));
+        QCOMPARE(edit->toPlainText(), QString("int k = 2;\n"));
     }
 
     // The global script and the board declarations are tabs too, and Save writes them.
@@ -852,15 +893,28 @@ private slots:
             if (line.startsWith("//   ")) live += line.mid(5) + "\n";
         QVERIFY2(ScriptCheck::checkTyped({ { QString() } }, live).isEmpty(), qPrintable(live));
         QVERIFY(!ScriptCheck::typedNames({ { QString() } }, live).isEmpty());
-        // A file that exists, which the project does not name yet, is not the starter, and it is never written over silently.
+        // A file that has text is never touched. One that is empty shows the starter, without being a change.
         QFile f(dir.filePath("board.muis"));
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write("board int mine();\n");
         f.close();
+        p.boardFile = "board.muis";
         SharedScriptPage again(&p, SharedScriptPage::Kind::Board);
-        QVERIFY(!again.text().contains("Board declarations:"));
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(f.readAll(), QByteArray("board int mine();\n"));
+        QCOMPARE(again.text(), QString("board int mine();\n"));
+        QVERIFY(!again.isModified());
+        // The context menu can add the sections above it, and Undo takes them away.
+        again.editor()->insertStarter();
+        QVERIFY(again.text().startsWith("// Board declarations:") && again.text().endsWith("board int mine();\n"));
+        QVERIFY(again.isModified());
+        again.editor()->undo();
+        QCOMPARE(again.text(), QString("board int mine();\n"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();                                                   // now the file is empty
+        again.reload();
+        QCOMPARE(again.text(), ScriptStarter::board());
+        QVERIFY(!again.isModified());
+        QVERIFY(again.save());
+        QCOMPARE(QFileInfo(f).size(), qint64(0));                    // showing it wrote nothing
     }
 
     void savingAsksBeforeItReplacesAFileThatTheProjectDoesNotName()
@@ -4001,7 +4055,7 @@ private slots:
         QCOMPARE(script->text, QString("var dog = 1\nvar dog2 = dog"));
         m_win->m_doc->undo()->undo();
         QVERIFY(!script->text.contains("dog"));            // edits close together merge into one step
-        QCOMPARE(edit->toPlainText(), script->text);
+        QCOMPARE(edit->toPlainText(), script->text.isEmpty() ? ScriptStarter::screen() : script->text);       // an empty script shows the sections
         // Esc closes the bar.
         QTest::keyClick(bar->findField(), Qt::Key_Escape);
         QVERIFY(bar->isHidden());
@@ -4117,7 +4171,7 @@ private slots:
         const int steps = doc->undo()->count();
         doc->undo()->undo();                                 // the typing
         QVERIFY(script->text != QString("var n = 1"));
-        QCOMPARE(panel->editor()->toPlainText(), script->text);
+        QCOMPARE(panel->editor()->toPlainText(), script->text.isEmpty() ? ScriptStarter::screen() : script->text);
         doc->undo()->redo();
         QCOMPARE(script->text, QString("var n = 1"));
         QCOMPARE(panel->editor()->toPlainText(), QString("var n = 1"));

@@ -2463,7 +2463,6 @@ void MainWindow::addScript(const QString &screen)
     n->attrs.append({ "type", "muis", false });
     n->attrs.append({ "name", QStringLiteral("script%1").arg(number), false });
     n->cdata = true;
-    n->text = ScriptStarter::forDocument(m_doc->path(), scripts.isEmpty());
     m_doc->undo()->push(new InsertCommand(m_doc, m_doc->root(), int(m_doc->root()->children.size()), n, tr("Add script")));
     scriptsChanged(screen, n);
     openScriptTab(n);

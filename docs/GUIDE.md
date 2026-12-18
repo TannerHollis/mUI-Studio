@@ -410,9 +410,13 @@ close (`on_open()` and `on_close()`), Event handlers, Helpers, and Creating
 templates. A new script of a template says that it holds functions only, and how
 a part's `id` and the template's name work there. Each section has an example
 that compiles when you remove the two slashes. A second script of a screen starts
-with one line. A script that has only comments adds nothing to a build, so you
-can leave the sections as they are. A script that you already have is not
-changed.
+with one line. A script that is empty shows these sections when you open it, also
+one that an older project has, and they are not a change to the project until you
+type. A script that has only comments adds nothing to a build, so you can leave
+the sections as they are. A script that has text is never touched. To add the
+sections to it, right-click in the editor and choose **Insert Starter Sections**.
+They go above your text as comments, and Undo takes them away. If you delete all
+the text, the sections come back the next time the script opens.
 
 A script is a tab in the same strip as the screens. Its name has braces before
 it, such as `{ } script1 · main`, and a dot marks a change that you have not
@@ -442,7 +446,8 @@ functions, and Timers and startup helpers. The board declarations have three
 examples to uncomment: a function with arguments and a return value, a struct,
 and an event. They also say that a call that does not match a declaration is a
 build error, and that Build Bundle and Export C Code write `board_api.h` and
-`board_api.c` for you to fill in. A file that already exists is not changed.
+`board_api.c` for you to fill in. A file that is empty shows the sections too, and
+they are not a change until you type. A file that has text is never touched.
 
 Studio underlines errors as you type. These tabs have their own Undo and Redo.
 **Save** writes them next to the project file, and records their names in it.

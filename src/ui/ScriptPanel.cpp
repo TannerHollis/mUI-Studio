@@ -45,6 +45,7 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
 
     m_stack = new QStackedWidget;
     m_edit = new ScriptEdit;
+    m_edit->setStarter([this] { return script() ? ScriptStarter::forDocument(m_session->doc()->path(), firstScript(m_session->doc()->root()) == script()) : QString(); });
     m_find = new ScriptFindBar(m_edit);
     layout->addWidget(m_find);
     layout->addWidget(m_stack, 1);
@@ -81,7 +82,7 @@ ScriptPanel::ScriptPanel(Session *session, QWidget *parent) : QWidget(parent), m
     connect(m_session, &Session::attrChanged, this, [this](Node *, const QString &name) { if (name == "id") refreshIds(); });
     // Undo and Redo change the text of the node. Follow it.
     connect(m_session, &Session::textChanged, this, [this](Node *n) {
-        if (n && n->uid == m_uid && n->text != m_edit->toPlainText()) showText(n->text);
+        if (n && n->uid == m_uid && shownText(n) != m_edit->toPlainText()) showText(shownText(n));
     });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
         m_title->setStyleSheet(QStringLiteral("color: %1;").arg(ThemeManager::instance().colors().textDim.name()));
@@ -95,6 +96,15 @@ Node *ScriptPanel::script() const
 {
     Document *doc = m_session->doc();
     return (doc && m_uid) ? doc->find(m_uid) : nullptr;
+}
+
+// What the editor shows for a script: its text, or the starter sections if it is empty. The sections are not in the
+// document until you type, so showing them does not change the project.
+QString ScriptPanel::shownText(const Node *n) const
+{
+    if (!n->text.trimmed().isEmpty()) return n->text;
+    const Document *doc = m_session->doc();
+    return ScriptStarter::forDocument(doc->path(), firstScript(doc->root()) == n);
 }
 
 // Chooses which script to show.
@@ -117,9 +127,9 @@ void ScriptPanel::retarget()
     m_stack->setCurrentIndex(0);
     m_kind = shown->attr(QStringLiteral("type"), QStringLiteral("tinyscript"));
     updateTitle();
-    if (shown->uid != m_uid || shown->text != m_edit->toPlainText()) {
+    if (shown->uid != m_uid || shownText(shown) != m_edit->toPlainText()) {
         m_uid = shown->uid;
-        showText(shown->text);
+        showText(shownText(shown));
     }
 }
 
@@ -143,7 +153,7 @@ void ScriptPanel::typed()
     Node *n = script();
     if (!n) return;
     const QString text = m_edit->toPlainText();
-    if (text == n->text) return;
+    if (text == n->text || text == shownText(n)) return;       // the sections of an empty script are not a change
     Document *doc = m_session->doc();
     if (n->attr(QStringLiteral("type")) == QLatin1String("muis")) {
         doc->undo()->push(new SetTextCommand(doc, n, text));
@@ -164,7 +174,6 @@ void ScriptPanel::addScript()
     auto *n = new Node(QStringLiteral("script"));
     n->attrs.append({ "type", "muis", false });
     n->cdata = true;
-    n->text = ScriptStarter::forDocument(doc->path(), !firstScript(doc->root()));
     doc->undo()->push(new InsertCommand(doc, doc->root(), int(doc->root()->children.size()), n, tr("Add script")));
     m_session->select(n);
     emit showRequested(n);         // the insert already made it the script on show, so the selection says nothing new

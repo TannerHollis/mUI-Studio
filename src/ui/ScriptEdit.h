@@ -11,6 +11,7 @@
 #include "core/ScriptIntel.h"
 
 #include <QPlainTextEdit>
+#include <functional>
 #include <QSet>
 
 class ScriptAssist;
@@ -21,6 +22,12 @@ class ScriptEdit : public QPlainTextEdit {
     Q_OBJECT
 public:
     explicit ScriptEdit(QWidget *parent = nullptr);
+
+    // The comments that "Insert Starter Sections" in the context menu puts at the top of a script that has text.
+    // Without a function, there is no such item.
+    void setStarter(std::function<QString()> starter) { m_starter = std::move(starter); }
+    // Puts the starter sections above the text, as comments. One undo step takes them away.
+    void insertStarter();
 
     // Selects line `line`, counting from 1, and scrolls to it.
     void goToLine(int line);
@@ -67,6 +74,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
     bool event(QEvent *event) override;
 
@@ -77,6 +85,7 @@ private slots:
     void applyTheme();
 
 private:
+    std::function<QString()> m_starter;
     void editKey(QKeyEvent *event);
     void handleReturn();
     void handleTab();

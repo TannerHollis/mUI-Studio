@@ -80,8 +80,10 @@ void SharedScriptPage::reload()
 {
     const QString name = m_kind == Kind::Global ? m_project->globalScript : m_project->boardFile;
     m_loaded = name.isEmpty() ? QString() : readText(m_project->resolve(name));
-    // A file that does not exist starts with comments that say what it is. They are not a change until you edit them.
-    if (name.isEmpty() && !QFile::exists(m_project->resolve(fileName()))) m_loaded = starterText(m_kind);
+    // A file that does not exist, or has nothing in it, shows comments that say what it is. They are not a change until
+    // you edit them, and a file that has text is never touched.
+    if (m_loaded.trimmed().isEmpty()) m_loaded = starterText(m_kind);
+    m_edit->setStarter([this] { return starterText(m_kind); });
     m_edit->setPlainText(m_loaded);
     m_edit->document()->clearUndoRedoStacks();
     m_wasModified = false;

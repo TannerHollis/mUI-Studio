@@ -46,6 +46,7 @@ public:
 
 private:
     void showText(const QString &text);
+    QString shownText(const Node *script) const;
     void checkTypedScript();
     ScriptIntel::Scope m_scope;             // the elements of the screen
     void typed();

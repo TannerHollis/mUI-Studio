@@ -17,6 +17,7 @@
 #include "core/Document.h"
 #include "core/StyleRules.h"
 #include "core/Exporter.h"
+#include "core/RuntimeNeeds.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -693,6 +694,7 @@ public:
             m_assetsHeader = er.headerPath;
         }
         if (!writeAll()) return;
+        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe();
         m_r.ok = m_r.errors.isEmpty();
     }
 

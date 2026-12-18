@@ -28,6 +28,7 @@ struct BundleReport {
     QStringList files;          // every file written, relative to outputDir
     QList<BundleBlock> blocks;
     QString outputDir;          // the `bundle` folder
+    QStringList needs;          // what the firmware must register and define, from RuntimeNeeds::describe()
 };
 
 namespace BundleBuilder {

@@ -22,6 +22,7 @@ struct StaticExportReport {
     QStringList files;              // every file written, relative to outputDir
     QStringList hooks;              // the handlers that the application must define
     QString outputDir;              // the folder with the C code
+    QStringList needs;              // what the firmware must register and define, from RuntimeNeeds::describe()
 };
 
 namespace StaticExporter {

@@ -12,6 +12,7 @@
 #include <cstdlib>
 
 #include "core/Exporter.h"
+#include "core/RuntimeNeeds.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
 
@@ -396,6 +397,8 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.c"), apiSource);
     }
     mui_bundle_free(&image);
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project).describe();
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project).describe();
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

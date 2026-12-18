@@ -631,6 +631,16 @@ with `MUI_SC_FLOAT=0`. A script that uses `float` then fails in the editor, in
 line of the first `float`. The setting saves in the project file as
 `<target float="false"/>`.
 
+## See what the firmware needs
+
+After **Build Bundle** or **Export C Code** succeeds, the build log lists the tags
+that your screens and templates use, as the `mui_rt_tag_...` objects to pass to
+`mui_rt_register()`, the switches to leave on, such as `MUI_RT_SCRIPTS` and
+`MUI_CFG_ANIM`, and whether a script uses `float`. You choose what the firmware
+includes. Studio only tells you what the project needs, so that a tag you left out
+is not a load error on the device. The lists come from a text scan, so treat
+them as a minimum.
+
 ## The title bar
 
 On Windows, Studio draws its own title bar, with the menus in it, in the colors of

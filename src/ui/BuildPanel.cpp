@@ -92,6 +92,7 @@ void BuildPanel::showBundleReport(const BundleReport &r)
     for (const QString &f : r.files) m_log->appendPlainText(tr("wrote %1").arg(f));
     for (const QString &s : r.warnings) m_log->appendPlainText(tr("warning: ") + s);
     for (const QString &s : r.errors) m_log->appendPlainText(tr("error: ") + s);
+    if (!r.needs.isEmpty()) m_log->appendPlainText(QStringLiteral("\n") + r.needs.join(QLatin1Char(0x0a)));
     m_log->appendPlainText(r.ok ? tr("\nBuild succeeded.") : tr("\nBuild failed."));
     m_map->setReport(ExportReport());
 }
@@ -103,6 +104,7 @@ void BuildPanel::showStaticReport(const StaticExportReport &r)
     for (const QString &f : r.files) m_log->appendPlainText(QStringLiteral("  ") + f);
     for (const QString &s : r.warnings) m_log->appendPlainText(tr("warning: ") + s);
     for (const QString &s : r.errors) m_log->appendPlainText(tr("error: ") + s);
+    if (!r.needs.isEmpty()) m_log->appendPlainText(QStringLiteral("\n") + r.needs.join(QLatin1Char(0x0a)));
     if (r.ok) {
         m_log->appendPlainText(tr("\nExport succeeded."));
         if (!r.hooks.isEmpty())

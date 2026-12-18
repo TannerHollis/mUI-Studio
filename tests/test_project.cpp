@@ -4,6 +4,7 @@
 #include "core/BundleBuilder.h"
 #include "core/EventTester.h"
 #include "core/Exporter.h"
+#include "core/RuntimeNeeds.h"
 #include "core/Project.h"
 #include "core/StaticExporter.h"
 #include "core/Document.h"
@@ -164,6 +165,32 @@ private slots:
         QVERIFY(again.noFloat);
         p.undo()->undo();
         QVERIFY(!p.noFloat);
+    }
+
+    // The build report says what the firmware must register and define.
+    void theReportListsWhatTheFirmwareNeeds()
+    {
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("n.muiproj"), "n");
+        p.screens = QStringList{ "a.screen" };
+        p.resources.clear();
+        QFile f(dir.filePath("a.screen"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("<mui><label id=\"x\" bg=\"#222\"/><slider/><script type=\"muis\">void go() { x.animate(\"x\", 100, 300, \"inout\"); }</script></mui>");
+        f.close();
+        QVERIFY(p.inlineScreenFiles(nullptr));
+        RuntimeNeeds n = RuntimeNeedsOf::scan(p);
+        QCOMPARE(n.tags, (QStringList{ "mui", "label", "slider" }));
+        QVERIFY(n.features.contains("MUI_RT_SCRIPTS") && n.features.contains("MUI_RT_STYLE_ATTRS") && n.features.contains("MUI_CFG_ANIM"));
+        QVERIFY(!n.features.contains("MUI_RT_CLASSES"));
+        QVERIFY(!n.usesFloat);
+        QVERIFY(n.describe().join('\n').contains("&mui_rt_tag_slider"));
+        StaticExportOptions options;
+        options.exportAssets = false;
+        const StaticExportReport sr = StaticExporter::run(p, options);
+        QVERIFY2(sr.needs.join('\n').contains("MUI_SC_FLOAT=0"), qPrintable(sr.errors.join('\n')));
+        QVERIFY(BundleBuilder::run(p).needs.join('\n').contains("mui_rt_tag_label"));
     }
 
     void theCExportRefusesWhatItCannotRun()

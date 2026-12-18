@@ -58,7 +58,7 @@ QList<Rule> parse(const QString &text)
     return out;
 }
 
-QList<Problem> check(const QString &text, const QStringList &tags)
+QList<Problem> check(const QString &text, const QStringList &tags, const QMap<QString, QString> &off)
 {
     QList<Problem> out;
     const QStringList allowed = properties();
@@ -97,7 +97,9 @@ QList<Problem> check(const QString &text, const QStringList &tags)
                 if (colon < 0) {
                     out.append({ ln, QObject::tr("“%1” needs a colon, as in radius: 4.").arg(part.trimmed()) });
                 } else {
-                    if (!allowed.contains(k))
+                    if (off.contains(k))
+                        out.append({ ln, off.value(k) });
+                    else if (!allowed.contains(k))
                         out.append({ ln, QObject::tr("A rule can't set “%1”. It can set %2.").arg(k, allowed.join(QStringLiteral(", "))) });
                 }
             }

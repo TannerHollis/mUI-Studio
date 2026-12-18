@@ -46,6 +46,7 @@
 #include "ui/ProjectDialogs.h"
 #include "ui/ProjectExplorer.h"
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "ui/ScriptPanel.h"
 #include "ui/SharedScriptPage.h"
 #include <QStackedWidget>
@@ -601,6 +602,8 @@ void MainWindow::createDocks()
     toolboxDock->setWidget(m_toolbox);
     addDockWidget(Qt::LeftDockWidgetArea, toolboxDock);
     connect(m_toolbox, &Toolbox::activated, this, &MainWindow::addElement);
+    m_toolbox->setProject(&m_project);
+    connect(&m_project, &Project::changed, m_toolbox, [this] { m_toolbox->setProject(&m_project); });
 
     auto *outlineDock = new QDockWidget(tr("Document Outline"), this);
     outlineDock->setObjectName("outline");
@@ -1894,6 +1897,10 @@ Node *MainWindow::targetContainer() const
 
 void MainWindow::addElement(const QString &tag)
 {
+    if (!Targets::tagAllowed(m_project.target, tag)) {
+        statusBar()->showMessage(Targets::whyTagOff(m_project.target, tag), 5000);
+        return;
+    }
     Node *parent = targetContainer();
     const int n = int(parent->children.size());
     Node *e = Edit::add(m_doc, parent, tag, QPoint(8 + (n % 8) * 12, 8 + (n % 8) * 12));

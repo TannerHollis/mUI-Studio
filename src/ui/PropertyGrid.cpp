@@ -1,5 +1,7 @@
 #include "ui/PropertyGrid.h"
 
+#include "core/TargetProfile.h"
+
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMenu>
@@ -849,6 +851,9 @@ void PropertyGrid::rebuild()
                    p.name == "disabled" || p.name == "opacity";
         });
     }
+    // Rows for what the board's target leaves out are not shown, and what the file holds for them stays.
+    if (m_session->project())
+        props.removeIf([&](const PropDef &p) { return !Targets::attributeAllowed(m_session->project()->target, p.name, m_session->project()->noFloat); });
     // Rows for what the runtime doesn't use for this element are left out. A value that the file holds for one stays in the file, and
     // a quiet line at the end says so.
     QStringList alsoInFile;

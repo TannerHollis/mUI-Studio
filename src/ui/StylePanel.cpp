@@ -1,5 +1,8 @@
 #include "ui/StylePanel.h"
 
+#include "core/Project.h"
+#include "core/TargetProfile.h"
+
 #include <QFontDatabase>
 #include <QLabel>
 #include <QPlainTextEdit>
@@ -160,7 +163,13 @@ void StylePanel::checkNow()
     m_checkTimer->stop();
     QStringList tags;
     for (const TagDef &t : Schema::tags()) tags << t.tag;
-    const auto problems = style() ? StyleRules::check(m_edit->toPlainText(), tags) : QList<StyleRules::Problem>();
+    // What the board's target leaves out is a problem in a rule too.
+    QMap<QString, QString> off;
+    if (const Project *p = m_session->project())
+        for (const QString &key : { "bg", "color", "radius", "border", "border-color", "shadow", "opacity" })
+            if (!Targets::attributeAllowed(p->target, key, p->noFloat))
+                off.insert(key, QObject::tr("The target of this project leaves out %1.").arg(Targets::switchOfAttribute(key)));
+    const auto problems = style() ? StyleRules::check(m_edit->toPlainText(), tags, off) : QList<StyleRules::Problem>();
     QStringList lines;
     for (const auto &p : problems) lines << tr("Line %1: %2").arg(p.line).arg(p.text);
     m_problems->setText(lines.mid(0, 4).join(QLatin1Char('\n')) + (lines.size() > 4 ? tr("\n…and %n more", nullptr, int(lines.size()) - 4) : QString()));

@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QPair>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -31,9 +32,10 @@ struct Problem {
 QList<Rule> parse(const QString &text);
 
 // What is wrong with a sheet: a rule with no braces, a selector that is neither a tag nor a class, a property
-// that a rule can't set, or more declarations than the runtime keeps. The runtime skips these silently, and Studio doesn't.
-// `tags` are the tags that a selector may name.
-QList<Problem> check(const QString &text, const QStringList &tags);
+// that a rule can't set. The runtime skips these silently, and Studio doesn't.
+// `tags` are the tags that a selector may name. `off` says why a property is not allowed on this board, by its name:
+// the target of the project leaves it out.
+QList<Problem> check(const QString &text, const QStringList &tags, const QMap<QString, QString> &off = {});
 
 // The value that the runtime gives `key` on an element with this tag and class list, or nothing if no rule sets it.
 // A rule can set an empty value, as in `radius:`, and that is a value too. An attribute on the element is not

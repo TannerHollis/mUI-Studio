@@ -64,6 +64,11 @@ struct Violation {
 // changes nothing. A screen with bad XML is skipped.
 QList<Violation> violations(const Project &project);
 
+// The switch that an attribute of an element needs, such as "MUI_CFG_SHADOW" for `shadow`, or "" for one that every build has.
+QString switchOfAttribute(const QString &attribute);
+// False when the attribute needs a switch that the profile turns off.
+bool attributeAllowed(const TargetProfile &profile, const QString &attribute, bool noFloat = false);
+
 // Lines for a build report: the profile, what it saves, and that the project is inside it. Empty for a Full profile.
 QStringList describe(const Project &project);
 

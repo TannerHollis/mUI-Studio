@@ -216,6 +216,26 @@ QList<Violation> violations(const Project &project)
     return out;
 }
 
+QString switchOfAttribute(const QString &a)
+{
+    static const QHash<QString, QString> map = {
+        { "bg", "MUI_RT_STYLE_ATTRS" }, { "color", "MUI_RT_STYLE_ATTRS" }, { "radius", "MUI_RT_STYLE_ATTRS" },
+        { "border", "MUI_CFG_BORDER" }, { "border-color", "MUI_CFG_BORDER" }, { "shadow", "MUI_CFG_SHADOW" },
+        { "opacity", "MUI_CFG_OPACITY" }, { "touch", "MUI_CFG_TOUCH_THROUGH" }, { "theme", "MUI_RT_THEME" },
+        { "goto", "MUI_RT_PAGES" }, { "back", "MUI_RT_PAGES" }, { "id", "MUI_RT_IDS" },
+        { "onclick", "MUI_RT_HANDLERS" }, { "onchange", "MUI_RT_HANDLERS" }, { "onsubmit", "MUI_RT_HANDLERS" }, { "onchoice", "MUI_RT_HANDLERS" },
+        { "grow", "MUI_USE_FLEX" }, { "margin", "MUI_USE_FLEX" }, { "self", "MUI_USE_FLEX" },
+        { "row", "MUI_USE_GRID" }, { "col", "MUI_USE_GRID" }, { "row-span", "MUI_USE_GRID" }, { "col-span", "MUI_USE_GRID" }, { "cell", "MUI_USE_GRID" },
+    };
+    return map.value(a);
+}
+
+bool attributeAllowed(const TargetProfile &profile, const QString &attribute, bool noFloat)
+{
+    const QString macro = switchOfAttribute(attribute);
+    return macro.isEmpty() || switchAllowed(profile, macro, noFloat);
+}
+
 QStringList describe(const Project &project)
 {
     const TargetProfile &p = project.target;

@@ -90,6 +90,7 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include "core/ScriptStarter.h"
+#include "core/TargetProfile.h"
 #include "ui/SharedScriptPage.h"
 #include "ui/ScriptPanel.h"
 
@@ -2592,6 +2593,53 @@ private slots:
         // The property grid offers the class, and the style element has no properties of its own.
         QVERIFY(Schema::property("button", "class"));
         QVERIFY(Schema::propertiesFor("style").isEmpty());
+    }
+
+    // What the board's target leaves out cannot be designed: the Toolbox, the Inspector, and the style rules all say so.
+    void theTargetKeepsTheDesignerInsideTheBoard()
+    {
+        loadForProperties("<mui><panel id='p' x='5' y='5' w='80' h='40' shadow='4'/></mui>");
+        auto *toolbox = m_win->m_toolbox;
+        const auto itemOf = [&](const QString &tag) -> QTreeWidgetItem * {
+            QTreeWidgetItem *found = nullptr;
+            std::function<void(QTreeWidgetItem *)> walk = [&](QTreeWidgetItem *it) {
+                if (it->data(0, Qt::UserRole).toString() == tag) found = it;
+                for (int k = 0; k < it->childCount(); ++k) walk(it->child(k));
+            };
+            for (int k = 0; k < toolbox->topLevelItemCount(); ++k) walk(toolbox->topLevelItem(k));
+            return found;
+        };
+        QVERIFY(itemOf("chart") && itemOf("chart")->flags().testFlag(Qt::ItemIsEnabled));
+        m_win->m_session.select(byId("p"));
+        QVERIFY(propertyEditor("Shadow blur"));
+        // Turn the chart and the shadow off for the board.
+        m_win->m_project.edit("Target", [](Project &p) {
+            p.target = Targets::withTag(p.target, "chart", false);
+            p.target = Targets::withSwitch(p.target, "MUI_CFG_SHADOW", false);
+        });
+        QVERIFY(!itemOf("chart")->flags().testFlag(Qt::ItemIsEnabled));
+        QVERIFY(itemOf("chart")->toolTip(0).contains("chart"));
+        QVERIFY(itemOf("label")->flags().testFlag(Qt::ItemIsEnabled));
+        // Adding it does nothing, and says why.
+        const int before = int(m_win->m_doc->root()->children.size());
+        m_win->addElement("chart");
+        QCOMPARE(int(m_win->m_doc->root()->children.size()), before);
+        // The Inspector has no row for the shadow. The file keeps the value.
+        m_win->m_session.select(nullptr);
+        m_win->m_session.select(byId("p"));
+        QVERIFY(!propertyEditor("Shadow blur"));
+        QCOMPARE(byId("p")->attr("shadow"), QString("4"));
+        // A style rule that sets it is a problem.
+        auto *panel = m_win->m_stylePanel;
+        auto *add = panel->findChild<QPushButton *>("addStyle");
+        QVERIFY(add);
+        QTest::mouseClick(add, Qt::LeftButton);
+        panel->editor()->setPlainText(".x { shadow: 3; radius: 2 }");
+        panel->checkNow();
+        QVERIFY2(panel->problemText().contains("leaves out MUI_CFG_SHADOW"), qPrintable(panel->problemText()));
+        // Back to Full: all of it returns.
+        m_win->m_project.edit("Target", [](Project &p) { p.target = TargetProfile(); });
+        QVERIFY(itemOf("chart")->flags().testFlag(Qt::ItemIsEnabled));
     }
 
     void theClassPropertyCompletesTheNamesOfTheScreensRules()

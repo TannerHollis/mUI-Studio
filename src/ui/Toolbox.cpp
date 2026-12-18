@@ -2,7 +2,9 @@
 
 #include <QMimeData>
 
+#include "core/Project.h"
 #include "core/Schema.h"
+#include "core/TargetProfile.h"
 #include "ui/Theme.h"
 
 Toolbox::Toolbox(QWidget *parent) : QTreeWidget(parent)
@@ -43,7 +45,17 @@ void Toolbox::rebuild()
         item->setData(0, Qt::UserRole, t.tag);
         item->setToolTip(0, t.help);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+        if (m_project && !Targets::tagAllowed(m_project->target, t.tag)) {
+            item->setFlags(Qt::NoItemFlags);                  // not for this board
+            item->setToolTip(0, Targets::whyTagOff(m_project->target, t.tag));
+        }
     }
+}
+
+void Toolbox::setProject(const Project *project)
+{
+    m_project = project;
+    rebuild();
 }
 
 QMimeData *Toolbox::mimeData(const QList<QTreeWidgetItem *> &items) const

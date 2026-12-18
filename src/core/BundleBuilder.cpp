@@ -14,6 +14,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/PoolEstimate.h"
 #include "core/TargetProfile.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
@@ -411,7 +412,7 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.c"), apiSource);
     }
     mui_bundle_free(&image);
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Targets::describe(project);
+    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Pool::estimate(project).describe() + Targets::describe(project);
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

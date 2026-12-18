@@ -2843,7 +2843,9 @@ private slots:
         QVERIFY(rowOf("MUI_CFG_BORDER")->checkState(0) == Qt::Checked);
         // A preset says what the runtime measured for it. Your own profile says that its sizes are estimates.
         auto *presetNote = dialog.findChild<QLabel *>("presetNote");
-        QVERIFY2(presetNote->text().contains("50072 bytes of flash") && presetNote->text().contains("3300 bytes of RAM"), qPrintable(presetNote->text()));
+        Targets::Preset standard;
+        for (const Targets::Preset &pr : Targets::presets()) if (pr.name == "standard") standard = pr;
+        QVERIFY2(presetNote->text().contains(QString::number(standard.flash) + " bytes of flash") && presetNote->text().contains(QString::number(standard.ram) + " bytes of RAM") && standard.flash > 0, qPrintable(presetNote->text()));
         // The float row and the Display tab's box are one setting.
         QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());

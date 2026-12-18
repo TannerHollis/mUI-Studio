@@ -696,7 +696,11 @@ own, and **Target** is the last tab.
    list boxes. The total is an estimate, because items that share code save a bit
    less.
 3. Set limits if you want them: the most screens, and the most elements on a
-   screen.
+   screen. Below them is the table of the runtime's own limits (tabs of a tab view,
+   tracks of a grid, how deep elements nest, timers, and more), each with its
+   default. Type the value that your firmware is built with. Studio checks the ones
+   that it can see in a screen (tabs, grid tracks, nesting, bytes of an `id`, and
+   chart series), and the **Checked** column says where the others take effect.
 
 What is cleared is out of reach. The Toolbox shows the widget dimmed, and its tooltip
 says why. The Properties panel has no row for an attribute that needs a cleared
@@ -731,6 +735,24 @@ runtime records when it compiles them, so it matches what the device checks at l
   more than 32 items.
 - The image formats of your resources, such as `MUI_CFG_IMG_RLE`.
 - Whether a script uses `float`.
+- The size of the pool (see below).
+
+The log also gives the memory pool that `mui_rt_set_pool()` needs, for a 32-bit
+board. The loader keeps one screen at a time, so the pool is the display band, the
+storage buffer, and the largest screen, not the sum of the screens. The log gives:
+
+- The largest screen, and its bytes: the document, each element's widget, its text,
+  `id`, handlers, style, list rows, chart points, and the like.
+- The display band: one line of the display (`MUI_STRIDE`) times the lines of the
+  band, twice with double buffering, and none with a framebuffer.
+- The storage buffer, which you size in `mui_storage_init()`.
+- The most bytes of strings that the loader reads of one element.
+
+The estimate does not count the copies of a template that scripts add at run time:
+add the page of a template for each copy that can be on a screen at once. To check
+on the board, load the largest screen and read the peak of `mui_rt_pool_usage()`.
+A screen where one element has more than 288 bytes of strings fails to compile, and
+the build log shows the line.
 
 You choose what the firmware includes. Studio only tells you what the project
 needs (and the target above can keep the project inside what you chose), so that a tag you left out is not a load error on the device. Export C Code

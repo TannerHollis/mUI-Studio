@@ -6,6 +6,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/PoolEstimate.h"
 #include "core/TargetProfile.h"
 #include "mui/mui_rt_target.h"
 #include "core/Project.h"
@@ -326,6 +327,38 @@ private slots:
         QVERIFY2(what.contains("chart") && what.contains("MUI_CFG_SHADOW"), qPrintable(what.join(',')));
         QVERIFY(!what.contains("label"));
         QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
+    }
+
+    // The pool follows the runtime's formula: its worked example is 280 bytes, and the largest screen counts.
+    void thePoolOfAScreenFollowsTheRuntimesFormula()
+    {
+        QCOMPARE(Pool::block(0), 4);
+        QCOMPARE(Pool::block(1), 8);
+        QCOMPARE(Pool::block(24), 28);
+        QTemporaryDir dir;
+        Project p;
+        p.create(dir.filePath("pool.muiproj"), "pool");
+        p.display.width = 128;
+        p.display.height = 64;
+        p.display.format = "rgb565";
+        p.screens = QStringList{ "small", "big" };
+        p.screenText.clear();
+        // The example of the runtime's documents: label id "t" with "Hi", and a button "B" with onclick "f".
+        p.screenText.insert("small", "<mui><label id=\"t\" text=\"Hi\"/><button text=\"B\" onclick=\"f\"/></mui>");
+        p.screenText.insert("big", "<mui><label text=\"Hi\"/><button text=\"B\" onclick=\"f\"/><slider/><listbox items=\"One|Two\"/></mui>");
+        const PoolEstimate e = Pool::estimate(p);
+        QCOMPARE(e.pages.size(), 2);
+        QCOMPARE(e.pages.at(0).bytes, 280);
+        QCOMPARE(e.pages.at(0).elements, 2);
+        QCOMPARE(e.largestPage, QString("big"));                       // the largest page, not the sum
+        QCOMPARE(e.largestBytes, e.pages.at(1).bytes);
+        QVERIFY(e.largestBytes > 280);
+        QCOMPARE(e.stride, 256);                                       // 128 pixels of 16 bits
+        QCOMPARE(e.total(8, false, 0), Pool::block(2048) + e.largestBytes);
+        QCOMPARE(e.total(8, true, 0), 2 * Pool::block(2048) + e.largestBytes);
+        QCOMPARE(e.total(8, false, 1024), Pool::block(2048) + e.largestBytes + Pool::block(1024));
+        // It is in the build report.
+        QVERIFY2(StaticExporter::run(p, StaticExportOptions()).needs.join('\n').contains("Largest screen: big needs"), "report");
     }
 
     // The build refuses what the target left out, and says so with the screen. The C export writes the target into config.h.

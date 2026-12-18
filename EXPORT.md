@@ -81,6 +81,13 @@ Past a limit, the call returns false and `muis_print()` names the macro to set
 when you compile, such as `-DUI_ON=16`. A script that uses `items()` needs
 `mui_malloc()`.
 
+## The pool
+
+The build log of **Build Bundle** and **Export C Code** has the pool that
+`mui_rt_set_pool()` needs. It follows the runtime's formula for a 32-bit board:
+`block(n)` is 4 plus `n` rounded up to 4, and the pool is the display band, the
+storage buffer, and the largest screen. The code is in `src/core/PoolEstimate.cpp`.
+
 ## Templates
 
 The C code has one function that builds each template of the project. A script

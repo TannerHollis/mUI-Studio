@@ -19,6 +19,7 @@
 #include "core/Exporter.h"
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
+#include "core/PoolEstimate.h"
 #include "core/TargetProfile.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
@@ -698,7 +699,7 @@ public:
             m_assetsHeader = er.headerPath;
         }
         if (!writeAll()) return;
-        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe() + Targets::describe(m_p);
+        if (m_r.errors.isEmpty()) m_r.needs = RuntimeNeedsOf::scan(m_p).describe() + Pool::estimate(m_p).describe() + Targets::describe(m_p);
         m_r.ok = m_r.errors.isEmpty();
     }
 

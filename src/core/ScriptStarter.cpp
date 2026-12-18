@@ -4,96 +4,73 @@
 
 namespace ScriptStarter {
 
+namespace {
+
+// A banner with the name of a section, then one line about what goes there and at most one example. Two blank
+// lines follow, for your code. Every starter has the same width and the same form.
+const QString kBar = QStringLiteral("//==============================================================\n");
+
+QString section(const QString &title, const QString &about, const QString &example = QString())
+{
+    QString out = kBar + QStringLiteral("// ") + title + QLatin1Char('\n') + kBar + QStringLiteral("// ") + about + QLatin1Char('\n');
+    if (!example.isEmpty()) out += QStringLiteral("//   ") + example + QLatin1Char('\n');
+    return out + QStringLiteral("\n\n");
+}
+
+}  // namespace
+
 QString global()
 {
-    return QStringLiteral(
-        "// Global script: variables and functions that more than one screen needs.\n"
-        "//\n"
-        "// ---- Settings and constants ----\n"
-        "//   const int max_level = 10;\n"
-        "//\n"
-        "// ---- Variables shared by all screens ----\n"
-        "// persist keeps a value after power-off, so use it for settings that you save.\n"
-        "//   int level = 5;\n"
-        "//   persist int brightness = 80;\n"
-        "//\n"
-        "// ---- Shared functions ----\n"
-        "//   int clamp(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }\n"
-        "//\n"
-        "// ---- Timers and startup helpers ----\n"
-        "// A page change stops every timer, so a screen starts its timers in on_open().\n"
-        "// A helper here can start them for it.\n"
-        "//   int seconds = 0;\n"
-        "//   void count_second() { seconds = seconds + 1; }\n"
-        "//   void start_clock() { every(1000, count_second); }\n");
+    return QStringLiteral("// Global script: shared by every screen.\n\n")
+        + section(QStringLiteral("Constants and settings"), QStringLiteral("Values that do not change."),
+                  QStringLiteral("const int max_level = 10;"))
+        + section(QStringLiteral("Shared variables"), QStringLiteral("Values that more than one screen reads. persist keeps one after power-off."),
+                  QStringLiteral("persist int brightness = 80;"))
+        + section(QStringLiteral("Shared functions"), QStringLiteral("Functions that any script can call."),
+                  QStringLiteral("int clamp(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }"))
+        + section(QStringLiteral("Startup and timers"),
+                  QStringLiteral("A page change stops every timer, so a screen starts its timers in on_open(). A helper here can do it."),
+                  QStringLiteral("void tick() { } void start_clock() { every(1000, tick); }"));
 }
 
 QString board()
 {
-    return QStringLiteral(
-        "// Board declarations: the functions that your firmware provides to scripts, and the events that it raises.\n"
-        "// Build Bundle and Export C Code write board_api.h and board_api.c from this file (in the bundle folder\n"
-        "// of the output folder). You write the board_<name>() functions in board_api.c, and call\n"
-        "// board_raise_<name>() from your main loop. A script that calls one of these with other arguments, or\n"
-        "// a function that is not declared here, is a build error.\n"
-        "//\n"
-        "// A function with arguments and a return value:\n"
-        "//   board int adc_read(int channel);\n"
-        "//\n"
-        "// A struct, and a function that takes a list of them (const means that the function only reads it):\n"
-        "//   struct Reading { int minute; float celsius; };\n"
-        "//   board void store_log(const Reading rows[]);\n"
-        "//\n"
-        "// An event that your firmware raises. A screen can define a function with the same name:\n"
-        "//   event void temperature_changed(float celsius);\n");
+    return QStringLiteral("// Board declarations: what your firmware provides. Build writes board_api.h and board_api.c from them,\n"
+                          "// for you to fill in. A call that does not match a declaration is a build error.\n\n")
+        + section(QStringLiteral("Structs"), QStringLiteral("Types that a function or an event takes."),
+                  QStringLiteral("struct Reading { int minute; float celsius; };"))
+        + section(QStringLiteral("Board functions"), QStringLiteral("Scripts call these. You write board_<name>() in C."),
+                  QStringLiteral("board int adc_read(int channel);"))
+        + section(QStringLiteral("Events"), QStringLiteral("Your firmware raises these with board_raise_<name>(). A screen can define a function with the same name."),
+                  QStringLiteral("event void temperature_changed(float celsius);"));
 }
 
 QString screen()
 {
-    return QStringLiteral(
-        "// Script of this screen. Use the id of an element as a name, such as title->text.\n"
-        "// A function that an element names in onclick, onchange, or onchoice is its handler.\n"
-        "//\n"
-        "// ---- Screen state ----\n"
-        "// A variable starts again each time the screen loads. static keeps it while the program runs,\n"
-        "// and persist keeps it after power-off.\n"
-        "//   int taps = 0;\n"
-        "//   static int visits = 0;\n"
-        "//\n"
-        "// ---- Open and close ----\n"
-        "// The screen calls these when it loads and when it unloads.\n"
-        "//   void on_open() { title->text = \"Hello\"; }\n"
-        "//   void on_close() { visits = visits + 1; }\n"
-        "//\n"
-        "// ---- Event handlers ----\n"
-        "// A handler takes nothing, or the element that sent the event.\n"
-        "//   void on_ok(button *self) { taps = taps + 1; }\n"
-        "//\n"
-        "// ---- Helpers ----\n"
-        "// Functions that your handlers call. A script of the same screen, and the global script, can call them too.\n"
-        "//   int doubled(int n) { return n * 2; }\n"
-        "//\n"
-        "// ---- Creating templates ----\n"
-        "// template(\"Name\", parent) adds a copy of a template. The build checks the names of its parts.\n"
-        "//   void add_row() { Row *r = template(\"Row\", list); r.title.text = \"new\"; }\n");
+    return QStringLiteral("// Script of this screen. Use the id of an element as a name, such as title->text.\n\n")
+        + section(QStringLiteral("Screen state"), QStringLiteral("Starts again each time the screen loads. static keeps a value while the program runs."),
+                  QStringLiteral("int taps = 0;"))
+        + section(QStringLiteral("Open and close"), QStringLiteral("on_open() runs when the screen loads, and on_close() when it unloads."),
+                  QStringLiteral("void on_open() { title->text = \"Hello\"; }"))
+        + section(QStringLiteral("Event handlers"), QStringLiteral("Name one in the onclick, onchange, or onchoice of an element. It takes nothing, or the element."),
+                  QStringLiteral("void on_ok(button *self) { taps = taps + 1; }"))
+        + section(QStringLiteral("Helpers"), QStringLiteral("Functions that your handlers call."),
+                  QStringLiteral("int doubled(int n) { return n * 2; }"))
+        + section(QStringLiteral("Templates"), QStringLiteral("template(\"Name\", parent) adds a copy. The build checks the names of its parts."),
+                  QStringLiteral("void add_row() { Row *r = template(\"Row\", list); r.title.text = \"new\"; }"));
 }
 
 QString templateScript(const QString &name)
 {
-    return QStringLiteral(
-        "// Script of the template %1. It holds functions only, and no variables: keep values in the\n"
-        "// script of the screen, or in the global script.\n"
-        "// The id of a part names that part of the copy where the event started, and %1 means that copy.\n"
-        "// Name a function in the onclick attribute of a part.\n"
-        "//\n"
-        "// ---- Handlers for the parts ----\n"
-        "//   void delete_row(button *self) { %1.remove(); }\n"
-        "//   void mark_row() { %1.title.text = \"done\"; }\n").arg(name);
+    return QStringLiteral("// Script of the template %1.\n\n").arg(name)
+        + section(QStringLiteral("Parts and handlers"),
+                  QStringLiteral("Functions only, and no variables. The id of a part names that part of the copy where the event started, and %1 means that copy.").arg(name),
+                  QStringLiteral("void delete_row(button *self) { %1.remove(); }").arg(name));
 }
 
 QString another()
 {
-    return QStringLiteral("// More functions. This script shares its scope with the other scripts of the screen.\n");
+    return QStringLiteral("// More functions. This script shares its scope with the other scripts of the screen.\n\n\n");
 }
 
 QString forDocument(const QString &path, bool first)

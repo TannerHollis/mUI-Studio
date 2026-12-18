@@ -756,7 +756,29 @@ private slots:
             QVERIFY(!text.isEmpty());
             QVERIFY(!ScriptStarter::hasCode(text));                          // nothing but comments
             for (const QString &line : text.split('\n')) QVERIFY2(line.isEmpty() || line.startsWith("//"), qPrintable(line));
-            QVERIFY(text.size() < 1900);                                      // short
+            QVERIFY(text.size() < 2400);                                      // short
+        }
+        // Each starter is banners with a title, one line, at most one example, and blank lines for your code.
+        const auto titles = [](const QString &text) {
+            QStringList out;
+            const QStringList lines = text.split('\n');
+            for (int i = 0; i + 2 < lines.size(); ++i)
+                if (lines[i].startsWith("//====") && !lines[i + 1].startsWith("//====") && lines[i + 2].startsWith("//====")) out << lines[i + 1].mid(3);
+            return out;
+        };
+        QCOMPARE(titles(global), (QStringList{ "Constants and settings", "Shared variables", "Shared functions", "Startup and timers" }));
+        QCOMPARE(titles(ScriptStarter::board()), (QStringList{ "Structs", "Board functions", "Events" }));
+        QCOMPARE(titles(screen), (QStringList{ "Screen state", "Open and close", "Event handlers", "Helpers", "Templates" }));
+        QCOMPARE(titles(row), (QStringList{ "Parts and handlers" }));
+        for (const QString &text : { global, ScriptStarter::board(), screen, row }) {
+            int banners = 0, code = 0;
+            for (const QString &line : text.split('\n')) {
+                if (line.startsWith("//====")) { QCOMPARE(line.size(), 64); ++banners; }
+                if (line.startsWith("//   ")) ++code;
+            }
+            QCOMPARE(banners, 2 * titles(text).size());
+            QVERIFY(code <= titles(text).size());                             // an example for a section, at most
+            QVERIFY(text.endsWith("\n\n\n"));                                  // room to write under the last section
         }
         // As they are, they compile clean and declare nothing.
         QVERIFY(ScriptCheck::checkTyped({ { global } }, ScriptStarter::board(), {}, nullptr, templates).isEmpty());

@@ -405,11 +405,11 @@ reference](../../docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
 The editor underlines problems as you type.
 
-A new script of a screen starts with comments in sections: Screen state, Open and
-close (`on_open()` and `on_close()`), Event handlers, Helpers, and Creating
-templates. A new script of a template says that it holds functions only, and how
-a part's `id` and the template's name work there. Each section has an example
-that compiles when you remove the two slashes. A second script of a screen starts
+A new script of a screen starts with banners for its sections: Screen state, Open
+and close (`on_open()` and `on_close()`), Event handlers, Helpers, and Templates.
+A new script of a template has one section, Parts and handlers. It says that the
+script holds functions only, and how a part's `id` and the template's name work
+there. Each section has one example that compiles when you remove the two slashes. A second script of a screen starts
 with one line. A script that is empty shows these sections when you open it, also
 one that an older project has, and they are not a change to the project until you
 type. A script that has only comments adds nothing to a build, so you can leave
@@ -440,14 +440,16 @@ that all screens share, each in a tab, written in muis (see
 - **Board declarations** (`board.muis`): the functions that your firmware
   provides to scripts.
 
-A new file starts with comments in sections that say what goes where. The global
-script has Settings and constants, Variables shared by all screens, Shared
-functions, and Timers and startup helpers. The board declarations have three
-examples to uncomment: a function with arguments and a return value, a struct,
-and an event. They also say that a call that does not match a declaration is a
-build error, and that Build Bundle and Export C Code write `board_api.h` and
-`board_api.c` for you to fill in. A file that is empty shows the sections too, and
-they are not a change until you type. A file that has text is never touched.
+A new file starts with banners that mark where each kind of code goes, such as
+`//====` lines with a title, one line about what goes there, and one example to
+uncomment. Write your code under each banner. The global script has Constants and
+settings, Shared variables, Shared functions, and Startup and timers. The board
+declarations have Structs, Board functions, and Events. A call that does not
+match a board declaration is a build error. Build Bundle and Export C Code write
+`board_api.h` and `board_api.c` from the declarations. You fill in the
+`board_<name>()` functions, and call `board_raise_<name>()` to raise an event. A
+file that is empty shows the banners too, and they are not a change until you
+type. A file that has text is never touched.
 
 Studio underlines errors as you type. These tabs have their own Undo and Redo.
 **Save** writes them next to the project file, and records their names in it.

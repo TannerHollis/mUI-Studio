@@ -49,7 +49,8 @@ public:
     ResourceStatus status(const QString &resourceName) const;
 
     // A baked image (`kind` is 'i') or font ('f') of the project, or null if there is none by that name.
-    const void *asset(char kind, const char *name) const;
+    // `rgb565` asks for the image as a 16-bit device has it, which only an RGB565 project bakes.
+    const void *asset(char kind, const char *name, bool rgb565 = false) const;
 
     // Waits, with the event loop running, until every resource that was started has finished.
     // The canvas never calls this. Tests and tools that need the final picture do.
@@ -65,13 +66,14 @@ signals:
 private:
     Renderer() = default;
     QString resourceKey(const Resource &r) const;
-    void startBake(const Resource &r, const QString &key, const QString &baker);
+    void startBake(const Resource &r, const QString &key, const QString &baker, bool rgb565);
     bool prepare(int width, int height);
     QStringList refreshAssets();
 
     int m_w = 0, m_h = 0;
     QImage m_frame;
     bool m_ready = false;
+    bool m_rgb565 = false;               // the document that is drawn is for a 16-bit device
     const Project *m_project = nullptr;
     struct Baked;
     std::vector<std::shared_ptr<Baked>> m_baked, m_retired;

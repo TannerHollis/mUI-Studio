@@ -174,28 +174,22 @@ a screen uses them.
 
 ## Canvas and device differences
 
-The canvas draws every screen in 32-bit color, and then reduces the colors to the
-format of your display. A device draws in its own format. Where a pixel is one
-flat color, the two agree exactly, and so do images: the baker and the canvas
-convert a picture to 16-bit or 1-bit color in the same way.
+For a 16-bit (RGB565) display, the canvas draws with the library built for
+RGB565, so it blends as the device does. The export test compares the two pixel
+for pixel.
 
-They can differ slightly where a pixel *blends* two colors:
+For the other displays, the canvas draws in 32-bit color, and then reduces the
+colors to the format of your display. For 32-bit displays, the canvas and the
+device are identical. On the others, a flat color and a picture agree exactly,
+and a pixel that *blends* two colors can differ:
 
-- The edge of a letter, a rounded corner, or the thumb of a slider blends the
-  shape with what is behind it. A 16-bit device blends in the colors of the
-  display, with 32 steps of transparency. The canvas blends exactly and rounds
-  afterward. The largest difference that Studio measured on a 16-bit display is
-  17 out of 255 in one channel, and fewer than 3% of the pixels of a screen
-  differ, apart from a screen with a half-transparent image.
 - On a 1-bit display, a blended pixel is either on or off. A blend that lands on the
   threshold can go either way, so a few edge pixels of the text can be on in one
   and off in the other. Fewer than 0.5% of the pixels of a screen differ.
 - An element with `opacity` blends every pixel it covers, so a large element with
-  an opacity can differ over its whole area. A 50% image on a 16-bit display
-  differs by up to 9 in about one pixel in three, and on a 1-bit display the
-  50% blend of white over black falls exactly on the threshold, so the device
-  shows the image black where the canvas shows it white.
+  an opacity can differ over its whole area. On a 1-bit display, a 50% blend of
+  white over black falls exactly on the threshold, so the device shows the image
+  black where the canvas shows it white.
 
 The exact result is what the exported build draws, on the device or in the export
 test harness (`tests/export/harness.c`), which writes the framebuffer to a file.
-For 32-bit displays, the canvas and the device are identical.

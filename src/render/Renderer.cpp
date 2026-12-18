@@ -22,6 +22,7 @@
 extern "C" {
 #include "mui/mui_bundle.h"
 #include "mui/mui_rt.h"
+#include "render/canvas565.h"
 extern const uint8_t studio_font[];
 }
 
@@ -72,9 +73,10 @@ void buildPlaceholder()
     put32(h + 8, crc32(h + 12, sizeof g_placeholderData - 12));
 }
 
-const void *resolve(char kind, const char *name, void *)
+// `user` is not null for the 16-bit build of the library.
+const void *resolve(char kind, const char *name, void *user)
 {
-    if (const void *own = Renderer::instance().asset(kind, name)) return own;
+    if (const void *own = Renderer::instance().asset(kind, name, user != nullptr)) return own;
     if (kind == 'f') return &g_font;
     if (kind == 'i') {
         static const bool built = (buildPlaceholder(), true);
@@ -168,8 +170,9 @@ bool Renderer::prepare(int w, int h)
 RenderResult Renderer::render(const Document &doc)
 {
     RenderResult out;
-    out.problems << refreshAssets();
     const DeviceSettings &dev = doc.device();
+    m_rgb565 = dev.format == QLatin1String("rgb565");
+    out.problems << refreshAssets();
     if (!prepare(dev.width, dev.height)) {
         out.problems << QObject::tr("The renderer could not start.");
         out.image = QImage(dev.width, dev.height, QImage::Format_ARGB32);
@@ -225,6 +228,15 @@ RenderResult Renderer::render(const Document &doc)
     // The renderer writes alpha 0 for untouched pixels in some formats; show them as opaque.
     out.image.reinterpretAsFormat(QImage::Format_RGB32);
     out.image = out.image.convertToFormat(QImage::Format_RGB32);
+    // A 16-bit device blends in its own format, so the pixels come from the library built for it.
+    if (loaded && m_rgb565) {
+        const QByteArray name = style.toLatin1();
+        const studio_canvas565_t canvas = { m_w, m_h, name.constData(), defaultFont, resolve, this };
+        std::vector<uint16_t> pixels(size_t(m_w) * size_t(m_h));
+        if (studio_canvas565(&canvas, compiled, compiledSize, pixels.data()))
+            out.image = QImage(reinterpret_cast<const uchar *>(pixels.data()), m_w, m_h, m_w * 2, QImage::Format_RGB16)
+                            .convertToFormat(QImage::Format_RGB32);
+    }
     Quantizer::apply(out.image, dev.format);
 
     if (loaded) mui_rt_unload(loaded);
@@ -234,10 +246,12 @@ RenderResult Renderer::render(const Document &doc)
 
 // ------------------------------------------------------------------- the project's assets
 
-// A resource baked into memory, in the format that the canvas draws.
+// A resource baked into memory, in the format that the canvas draws. An image of an
+// RGB565 project is baked a second time, for the 16-bit build of the library.
 struct Renderer::Baked {
     QString name;
     bool font = false;
+    bool rgb565 = false;
     QByteArray data;
     mui_font_t fontAsset;
     mui_image_t imageAsset;
@@ -254,10 +268,11 @@ QString cacheDir()
 
 }  // namespace
 
-const void *Renderer::asset(char kind, const char *name) const
+const void *Renderer::asset(char kind, const char *name, bool rgb565) const
 {
     for (const auto &b : m_baked)
-        if (b->font == (kind == 'f') && b->name == QLatin1String(name)) return b->font ? static_cast<const void *>(&b->fontAsset) : &b->imageAsset;
+        if ((b->font || b->rgb565 == rgb565) && b->font == (kind == 'f') && b->name == QLatin1String(name))
+            return b->font ? static_cast<const void *>(&b->fontAsset) : &b->imageAsset;
     return nullptr;
 }
 
@@ -290,29 +305,34 @@ QStringList Renderer::refreshAssets()
         for (const Resource &r : m_project->resources) {
             if (!haveBaker) break;
             if (r.kind == Resource::Kind::Data) continue;
-            const QString key = resourceKey(r);
-            wanted.insert(key);
-            if (auto hit = m_cache.value(key)) { next.push_back(hit); continue; }
-            if (m_failed.contains(key)) { problems << m_failed.value(key); continue; }
-            if (m_pending.contains(key)) continue;
-            // The disk keeps what an earlier run baked, so opening a project again doesn't bake again.
-            QFile cached(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
-            if (cached.open(QIODevice::ReadOnly)) {
-                const QByteArray bytes = cached.readAll();
-                if (!bytes.isEmpty()) {
-                    auto b = std::make_shared<Baked>();
-                    b->name = r.name;
-                    b->font = r.kind == Resource::Kind::Font;
-                    b->data = bytes;
-                    const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
-                    b->fontAsset = mui_font_t MUI_FONT_MEM(mem);
-                    b->imageAsset = mui_image_t MUI_IMAGE_MEM(mem);
-                    m_cache.insert(key, b);
-                    next.push_back(b);
-                    continue;
+            const bool two = r.kind == Resource::Kind::Image && m_rgb565;
+            for (int variant = 0; variant < (two ? 2 : 1); ++variant) {
+                const bool rgb565 = variant == 1;
+                const QString key = resourceKey(r) + (rgb565 ? QStringLiteral("|565") : QString());
+                wanted.insert(key);
+                if (auto hit = m_cache.value(key)) { next.push_back(hit); continue; }
+                if (m_failed.contains(key)) { problems << m_failed.value(key); continue; }
+                if (m_pending.contains(key)) continue;
+                // The disk keeps what an earlier run baked, so opening a project again doesn't bake again.
+                QFile cached(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
+                if (cached.open(QIODevice::ReadOnly)) {
+                    const QByteArray bytes = cached.readAll();
+                    if (!bytes.isEmpty()) {
+                        auto b = std::make_shared<Baked>();
+                        b->name = r.name;
+                        b->font = r.kind == Resource::Kind::Font;
+                        b->rgb565 = rgb565;
+                        b->data = bytes;
+                        const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
+                        b->fontAsset = mui_font_t MUI_FONT_MEM(mem);
+                        b->imageAsset = mui_image_t MUI_IMAGE_MEM(mem);
+                        m_cache.insert(key, b);
+                        next.push_back(b);
+                        continue;
+                    }
                 }
+                startBake(r, key, baker, rgb565);
             }
-            startBake(r, key, baker);
         }
         // Forget what the project no longer uses.
         for (auto it = m_cache.begin(); it != m_cache.end();) it = wanted.contains(it.key()) ? std::next(it) : m_cache.erase(it);
@@ -326,7 +346,7 @@ QStringList Renderer::refreshAssets()
     return problems;
 }
 
-void Renderer::startBake(const Resource &r, const QString &key, const QString &baker)
+void Renderer::startBake(const Resource &r, const QString &key, const QString &baker, bool rgb565)
 {
     if (!m_tmp) m_tmp = std::make_unique<QTemporaryDir>();
     const QString stem = QDir(m_tmp->path()).filePath(QStringLiteral("r%1").arg(m_jobs++));
@@ -337,7 +357,7 @@ void Renderer::startBake(const Resource &r, const QString &key, const QString &b
         if (r.kerning) args << "--kern";
     } else {
         // The canvas draws 32-bit pixels and then simulates the device's depth, so a native image is baked as 32-bit.
-        args << "image" << m_project->resolve(r.source) << r.imageType << "argb8888" << r.name << stem + ".c" << stem + ".bin";
+        args << "image" << m_project->resolve(r.source) << r.imageType << (rgb565 ? "rgb565" : "argb8888") << r.name << stem + ".c" << stem + ".bin";
         if (r.rle) args << "--rle";
     }
     m_pending.insert(key);
@@ -351,6 +371,7 @@ void Renderer::startBake(const Resource &r, const QString &key, const QString &b
             auto b = std::make_shared<Baked>();
             b->name = name;
             b->font = font;
+            b->rgb565 = rgb565;
             b->data = bin.readAll();
             const uint8_t *mem = reinterpret_cast<const uint8_t *>(b->data.constData());
             b->fontAsset = mui_font_t MUI_FONT_MEM(mem);

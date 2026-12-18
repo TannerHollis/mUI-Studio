@@ -69,6 +69,22 @@ if(MSVC)
     target_compile_definitions(studio_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The same library as a 16-bit device builds it, for the pixels of the canvas of
+# an RGB565 project. A shared library that exports one function, so that its names
+# don't collide with the ARGB8888 build above.
+add_library(studio_canvas565 SHARED ${MUI_CORE} ${MUI_RT} src/render/canvas565.c)
+target_include_directories(studio_canvas565 PRIVATE ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(studio_canvas565 PRIVATE MUI_CFG_FORMAT=MUI_FMT_RGB565 STUDIO_CANVAS565_BUILD)
+set_target_properties(studio_canvas565 PROPERTIES C_VISIBILITY_PRESET hidden)
+if(MSVC)
+    target_compile_options(studio_canvas565 PRIVATE /W3)
+    target_compile_definitions(studio_canvas565 PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+    target_link_options(studio_canvas565 PRIVATE -Wl,-Bsymbolic)
+    target_link_libraries(studio_canvas565 PRIVATE m)
+endif()
+
 # ---------------------------------------------------------------- the UI font
 
 add_executable(studio_bake ${ROOT}/tools/mui_bake.c ${ROOT}/tools/lodepng_c.c
@@ -95,7 +111,7 @@ set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
 add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
 target_include_directories(studio_core PUBLIC src)
-target_link_libraries(studio_core PUBLIC Qt6::Widgets studio_mui)
+target_link_libraries(studio_core PUBLIC Qt6::Widgets studio_mui studio_canvas565)
 
 # The headers are listed so that AUTOMOC sees header-only classes such as Session.
 file(GLOB UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h)

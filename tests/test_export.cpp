@@ -131,8 +131,8 @@ private slots:
     // map of the differences are saved next to the frames. See "Canvas and device differences" in
     // EXPORT.md.
     //
-    // 16-bit: no channel is more than two 5-bit steps (17 measured) off, and under 3% of the pixels differ.
-    void rgb565Report() { report("rgb565", EXPORT_RGB565_DIR, 17, 3.0); }
+    // 16-bit: the canvas draws with the RGB565 build of the library, so the two are the same pixel for pixel.
+    void rgb565Report() { report("rgb565", EXPORT_RGB565_DIR, 0, 0.0); }
     // 1-bit: a blended edge pixel can fall on either side of the threshold. Under 0.5% of the pixels differ.
     void mono1Report() { report("mono1", EXPORT_MONO1_DIR, 255, 0.5); }
 

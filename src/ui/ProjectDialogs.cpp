@@ -385,7 +385,7 @@ void ProjectPropertiesDialog::refreshTarget()
     QString measured;
     for (const Targets::Preset &pr : Targets::presets())
         if (pr.name == p.preset && !p.preset.isEmpty())
-            measured = tr("%1: %2 Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
+            measured = tr("%1: %2. Measured on a Cortex-M0+ at -Os with the test firmware, without the pool: %3 bytes of flash and %4 bytes of RAM%5.")
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
     p.limits.remove("screens");

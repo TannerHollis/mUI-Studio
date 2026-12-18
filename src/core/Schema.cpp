@@ -210,7 +210,7 @@ QList<TagDef> makeTags()
         P("message", "Message", PropType::Text, "Text", {}),
         P("buttons", "Buttons", PropType::Buttons, "Text", "OK", "Button names, separated by commas. Up to 6 fit."),
         P("open", "Open", PropType::Boolean, behavior, "false", "A dialog is closed until it is open. Studio draws every dialog open."),
-        P("onchoice", "On choice", PropType::Handler, "Events", {}, "Runs when the user answers. Read who.choice for the button number, or -1 for Esc."),
+        P("onchoice", "On choice", PropType::Handler, "Events", {}, "Runs when the user answers. Read who->choice for the button number, or -1 for Esc."),
     };
     dialog.defaults = { { "title", "Title" }, { "message", "Message" }, { "buttons", "OK" }, { "open", "true" } };
     t << dialog;

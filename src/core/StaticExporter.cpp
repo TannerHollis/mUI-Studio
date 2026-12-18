@@ -29,6 +29,7 @@ const char *const kElementGlue = R"(/* ---- the scripts */
 
 static void ui_script_call(const char *name, const char *id)
 {
+    if (!id[0] && g_target) id = "~self";       /* an element with no id can still be `self` */
     const int32_t self = id[0] ? muis_element(id) : -1;
     if (muis_call(name, "ve", &self) || muis_fault != MUIS_OK) return;
     muis_call(name, "v", NULL);
@@ -37,6 +38,7 @@ static void ui_script_call(const char *name, const char *id)
 static mui_obj_t *ui_element(const char *id)
 {
     const ui_element_t *e = g_current ? g_current->elements : NULL;
+    if (!strcmp(id, "~self")) return g_target && mui_obj_valid(g_target) ? g_target : NULL;
     for (; e && e->id; e++)
         if (!strcmp(e->id, id)) return *e->object && mui_obj_valid(*e->object) ? *e->object : NULL;
     return NULL;
@@ -55,8 +57,14 @@ bool muis_element_get(const char *id, const char *n, int32_t *number, const char
 #if MUI_CFG_OPACITY
     else if (!strcmp(n, "opacity")) *number = mui_obj_opacity(o);
 #endif
+#if MUI_USE_DIALOG
+    else if (!strcmp(n, "choice") && mui_is_dialog(o)) *number = mui_dialog_choice(o);
+#endif
     else if (!strcmp(n, "text")) {
         *text = NULL;
+#if MUI_USE_TEXTAREA
+        if (mui_is_textarea(o)) *text = mui_textarea_text(o);
+#endif
 #if MUI_USE_LABEL
         if (mui_is_label(o)) *text = mui_label_text(o);
 #endif
@@ -122,6 +130,9 @@ bool muis_element_set(const char *id, const char *n, int32_t v, const char *text
 #endif
 #if MUI_USE_TEXTFIELD
         if (mui_is_textfield(o)) { mui_textfield_set(o, text); return true; }
+#endif
+#if MUI_USE_TEXTAREA
+        if (mui_is_textarea(o)) { mui_textarea_set(o, text); return true; }
 #endif
         return false;
     }
@@ -365,19 +376,27 @@ static void ui_set_value(void *target, int32_t v)
 }
 #endif
 
-static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms)
+static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms, int32_t easing)
 {
     mui_obj_t *o = ui_element(id);
     int32_t from = 0;
     const char *text = NULL;
     if (!o || ms < 0 || ms > 65535 || !muis_element_get(id, n, &from, &text) || text) return false;
 #if MUI_CFG_ANIM
-    if (!strcmp(n, "x")) return mui_obj_animate(o, MUI_PROP_X, to, (uint16_t)ms, MUI_EASE_OUT);
-    if (!strcmp(n, "y")) return mui_obj_animate(o, MUI_PROP_Y, to, (uint16_t)ms, MUI_EASE_OUT);
-    if (!strcmp(n, "w")) return mui_obj_animate(o, MUI_PROP_WIDTH, to, (uint16_t)ms, MUI_EASE_OUT);
-    if (!strcmp(n, "h")) return mui_obj_animate(o, MUI_PROP_HEIGHT, to, (uint16_t)ms, MUI_EASE_OUT);
+    /* the order of the names that animate() takes */
+    static const mui_ease_t eases[] = {
+        MUI_EASE_LINEAR, MUI_EASE_IN, MUI_EASE_OUT, MUI_EASE_IN_OUT,
+#if MUI_CFG_EASING_EXTRA
+        MUI_EASE_OVERSHOOT, MUI_EASE_BOUNCE
+#endif
+    };
+    const mui_ease_t ease = (uint32_t)easing < sizeof eases / sizeof eases[0] ? eases[easing] : MUI_EASE_OUT;
+    if (!strcmp(n, "x")) return mui_obj_animate(o, MUI_PROP_X, to, (uint16_t)ms, ease);
+    if (!strcmp(n, "y")) return mui_obj_animate(o, MUI_PROP_Y, to, (uint16_t)ms, ease);
+    if (!strcmp(n, "w")) return mui_obj_animate(o, MUI_PROP_WIDTH, to, (uint16_t)ms, ease);
+    if (!strcmp(n, "h")) return mui_obj_animate(o, MUI_PROP_HEIGHT, to, (uint16_t)ms, ease);
 #if MUI_CFG_OPACITY
-    if (!strcmp(n, "opacity")) return mui_obj_animate(o, MUI_PROP_OPACITY, to, (uint16_t)ms, MUI_EASE_OUT);
+    if (!strcmp(n, "opacity")) return mui_obj_animate(o, MUI_PROP_OPACITY, to, (uint16_t)ms, ease);
 #endif
     if (!strcmp(n, "value")) {
         mui_anim_t a;
@@ -387,9 +406,11 @@ static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms)
         a.from = from;
         a.to = to;
         a.duration_ms = (uint16_t)ms;
-        a.ease = MUI_EASE_OUT;
+        a.ease = ease;
         return mui_anim_start(&a);
     }
+#else
+    (void)easing;
 #endif
     return muis_element_set(id, n, to, NULL);
 }
@@ -464,11 +485,11 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
         *result = 1;
         return true;
     case MUIS_SYS_ANIMATE:
-        *result = ui_animate(texts[0], texts[1], numbers[0], numbers[1]);
+        *result = ui_animate(texts[0], texts[1], numbers[0], numbers[1], numbers[2]);
         return true;
     case MUIS_SYS_IS: {
         static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
-                                             "selected", "text" };
+                                             "selected", "choice", "text" };
         int32_t n = 0;
         const char *text = NULL;
         if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
@@ -1513,7 +1534,7 @@ private:
         c += m_muis ? QStringLiteral("#include \"muis_scripts.h\"\n#define UI_MUIS 1\n\nstatic void ui_script_call(const char *name, const char *id);\nstatic void ui_timers_clear(void);\n") : QStringLiteral("#define UI_MUIS 0\n");
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
         const bool copies = !m_templates.empty() && m_muis;
-        if (copies) c += QStringLiteral("\nstatic mui_obj_t *g_target;      /* the element of the handler that runs */\n");
+        if (m_muis) c += QStringLiteral("\nstatic mui_obj_t *g_target;      /* the element of the handler that runs */\n");
         c += QStringLiteral("\ntypedef void (*ui_hook_t)(mui_obj_t *obj, mui_event_t event);\n"
                             "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
                             "/* Sends a click, a change, or a submit to the hook, the script function, or the screen change\n * that the element names. A name that starts with @ is a goto or back attribute. */\n"
@@ -1521,12 +1542,12 @@ private:
                             "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
                             "#if UI_NAV\n    if (h->script[i][0] == '@') {\n#if MUI_CFG_CLICK_UP\n        mui_event_stop();             /* the innermost goto or back wins */\n#endif\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
                             "#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
-        if (copies)
+        if (m_muis)
             c.replace(QStringLiteral("    ui_script_call(h->script[i], h->id);\n"),
                       QStringLiteral("    {\n        mui_obj_t *const before = g_target;\n        g_target = obj;\n        ui_script_call(h->script[i], h->id);\n        g_target = before;\n    }\n"));
         if (m_usage.tags.contains(QStringLiteral("dialog")))
             c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
-                                " * exists, so that it can read `who.choice`, and then clears the pointers to it, so that\n"
+                                " * exists, so that it can read `who->choice`, and then clears the pointers to it, so that\n"
                                 " * nothing reads a deleted dialog afterward. */\n"
                                 "typedef struct { const ui_handlers_t *handlers; mui_obj_t **id; mui_obj_t **popup; } ui_dialog_t;\n\n"
                                 "static void ui_dialog_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
@@ -1570,7 +1591,7 @@ private:
         c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
                             "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
                             "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
-                            "static bool ui_open(const ui_screen_t *s)\n{\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
+                            "static bool ui_open(const ui_screen_t *s)\n{\n#if UI_MUIS\n    if (g_current) muis_enter(0);     /* on_close, while its screen is still there */\n#endif\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
                             "#ifdef UI_COPIES\n    /* a dialog of a template is not a child of the screen */\n    for (int i = 0; i < UI_COPIES; i++)\n        if (g_copies[i].root && mui_obj_valid(g_copies[i].root)) mui_obj_delete(g_copies[i].root);\n    memset(g_copies, 0, sizeof g_copies);\n#endif\n"
                             "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_MUIS\n    ui_timers_clear();\n    muis_enter(s->number);\n    muis_bind();\n#endif\n    return true;\n}\n\n"
                             "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
@@ -1587,7 +1608,7 @@ private:
                     Q_ASSERT(glue.contains(QLatin1String(from)));
                     glue.replace(QLatin1String(from), QLatin1String(to));
                 };
-                change(elementGlue, "{\n    const int32_t self = id[0]", "{\n    char copy[32];\n    id = ui_copy_id(g_target, id, copy);\n    const int32_t self = id[0]");
+                change(elementGlue, "    const int32_t self = id[0]", "    char copy[32];\n    id = ui_copy_id(g_target, id, copy);\n    const int32_t self = id[0]");
                 change(elementGlue, "    for (; e && e->id; e++)\n        if (!strcmp(e->id, id))", "    if (id[0] == '#') return ui_copy_element(id);\n    for (; e && e->id; e++)\n        if (!strcmp(e->id, id))");
                 change(systemGlue, "        for (; e && e->id; e++)\n            if (*e->object == from", "        if (from && ui_copy_around(from)) {\n            char copy[32];\n            const ui_copy_t *c = ui_copy_around(from);\n            const char *part = \"\";\n            for (int i = 0; c->names[i]; i++)\n                if (c->parts[i] == from) part = c->names[i];\n            strcpy((char *)texts[0], ui_copy_id(from, part, copy));\n            *result = 1;\n            return true;\n        }\n        for (; e && e->id; e++)\n            if (*e->object == from");
                 change(systemGlue, "        mui_obj_delete(o);\n", "        ui_copy_forget(o, false);\n        mui_obj_delete(o);\n");

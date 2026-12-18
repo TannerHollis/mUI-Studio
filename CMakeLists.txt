@@ -288,7 +288,7 @@ studio_muis_export_test(_rgb565 rgb565)
 # Exports tests/data, whose script reads an asset that is a const array and one that is in the .bin, and runs it.
 set(DATA_EXPORT_DIR ${CMAKE_CURRENT_BINARY_DIR}/data_export)
 file(MAKE_DIRECTORY ${DATA_EXPORT_DIR})
-foreach(f fixture.muiproj main.screen board.muis table.bin)
+foreach(f fixture.muiproj main.screen two.screen board.muis table.bin)
     configure_file(tests/data/${f} ${DATA_EXPORT_DIR}/${f} COPYONLY)
 endforeach()
 set(c ${DATA_EXPORT_DIR}/build/c)
@@ -296,7 +296,7 @@ set(DATA_EXPORT_FILES ${c}/ui.c ${c}/ui_assets.c ${c}/muis_scripts.c)
 add_custom_command(OUTPUT ${DATA_EXPORT_FILES}
     BYPRODUCTS ${c}/config.h ${c}/ui.h ${c}/ui_hooks.h ${c}/ui_port.h ${c}/muis_scripts.h ${c}/ui_assets.h ${c}/assets.h
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> ${DATA_EXPORT_DIR}/fixture.muiproj
-    DEPENDS studio_export_c studio_bake tests/data/fixture.muiproj tests/data/main.screen tests/data/board.muis tests/data/table.bin
+    DEPENDS studio_export_c studio_bake tests/data/fixture.muiproj tests/data/main.screen tests/data/two.screen tests/data/board.muis tests/data/table.bin
     VERBATIM)
 add_custom_target(data_export_c DEPENDS ${DATA_EXPORT_FILES})
 add_library(data_export_mui STATIC ${MUI_CORE})

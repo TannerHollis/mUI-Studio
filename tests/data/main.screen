@@ -5,6 +5,8 @@
   <button id="one" x="250" y="10" w="40" h="30" text="1" onclick="loose"/>
   <button id="q" x="250" y="60" w="40" h="30" text="?" onclick="ask"/>
   <button id="move" x="200" y="60" w="40" h="30" text=">" onclick="slide"/>
+  <button x="10" y="215" w="70" h="20" text="me" onclick="mine"/>
+  <textarea id="note" x="220" y="100" w="90" h="60"/>
   <panel id="list" x="10" y="60" w="200" h="150"/>
   <script type="muis"><![CDATA[
 struct Item { char kind; bool on; int value; };
@@ -40,7 +42,11 @@ void loose() {
     r.title.text = "loose";
 }
 void slide() {
-    list->animate("x", 40, 100);
+    list->animate("x", 40, 100, "linear");
+    note->text = "noted";
+}
+void mine(button *self) {
+    report(self->w);
 }
 void make() {
     Row *first = template("Row", list);

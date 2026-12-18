@@ -108,7 +108,16 @@ int main(void)
     mui_input_key(MUI_KEY_ESC);
     ui_tick(20);
     ui_tick(20);
-    CHECK(g_count == 1 && g_reports[0] == 77);
+    CHECK(g_count == 1 && g_reports[0] == 76);      /* Esc is choice -1 */
+
+    /* A handler can take `self` on an element with no id. */
+    g_count = 0;
+    mui_obj_t *me = ui_main_note->parent->child;
+    while (me && !(mui_is_button(me) && !strcmp(mui_button_text(me), "me"))) me = me->next;
+    CHECK(me);
+    mui_emit(me, MUI_EV_CLICKED);
+    ui_tick(20);
+    CHECK(g_count == 1 && g_reports[0] == 70);
 
     /* Without a parent, the copy goes to the screen. */
     mui_obj_t *last = ui_main_one->parent->child;
@@ -126,8 +135,20 @@ int main(void)
     CHECK(MUI_CFG_ANIM);
     CHECK(ui_main_list->rect.x == 10);
     mui_emit(ui_main_move, MUI_EV_CLICKED);
+    ui_tick(20);
+    ui_tick(20);
+    CHECK(ui_main_list->rect.x > 10 && ui_main_list->rect.x <= 22);     /* linear, so no faster than this */
     for (int i = 0; i < 20; i++) ui_tick(20);
     CHECK(ui_main_list->rect.x == 40);
+    CHECK(!strcmp(mui_textarea_text(ui_main_note), "noted"));
+
+    /* on_open runs when a screen shows, and on_close while its elements are still there. */
+    g_count = 0;
+    CHECK(ui_show("two"));
+    CHECK(g_count == 1 && g_reports[0] == 2000);
+    g_count = 0;
+    CHECK(ui_show("main"));
+    CHECK(g_count == 1 && g_reports[0] == 1012);
     printf("OK\n");
     return 0;
 }

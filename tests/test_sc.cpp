@@ -39,7 +39,7 @@ private slots:
         };
         QCOMPARE(hint("void f() { mean(a, "), QString("mean(const int v[], int n) → float @1"));
         QCOMPARE(hint("void f() { after("), QString("after(int ms, f) → int @0"));
-        QCOMPARE(hint("void f() { bar->animate(\"val"), QString("bar.animate(\"member\", int to, int ms) → bool @0"));
+        QCOMPARE(hint("void f() { bar->animate(\"val"), QString("bar.animate(\"member\", int to, int ms, \"ease\") → bool @0"));
         QCOMPARE(hint("void f() { mean(a[1], g(2), "), QString("mean(const int v[], int n) → float @2"));
         QCOMPARE(hint("void f() { // mean("), QString());
         QCOMPARE(hint("void f() { if ("), QString());

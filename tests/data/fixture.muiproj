@@ -3,6 +3,7 @@
   <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
   <memory name="qspi" kind="external" base="0x90000000" size="65536" align="16"/>
   <screen src="main.screen"/>
+  <screen src="two.screen"/>
   <template name="Row">
     <mui>
       <panel x="0" y="0" w="180" h="24">
@@ -22,7 +23,7 @@ void row_del(button *self) {
       <dialog title="Sure?" message="Now?" buttons="No,Yes" open="true" onchoice="answered"/>
       <script type="muis"><![CDATA[
 void answered(dialog *self) {
-    report(77);
+    report(77 + self->choice);
 }
 ]]></script>
     </mui>

@@ -1,0 +1,11 @@
+<mui>
+  <label id="l" x="12" y="10" text="two"/>
+  <script type="muis"><![CDATA[
+void on_open() {
+    report(2000);
+}
+void on_close() {
+    report(1000 + l->x);
+}
+]]></script>
+</mui>

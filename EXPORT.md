@@ -151,7 +151,8 @@ a screen uses them.
 - **`keyboard`.** It types into the element that has the focus.
 - **`dialog`.** Studio draws every dialog open on the canvas, and exports a dialog
   that has `open="true"`. The code opens it when the screen opens. Name the
-  handler in `onchoice`. A dialog deletes itself when the user answers, so the
+  handler in `onchoice`, and read `who->choice` inside it: the number of the
+  button, starting at 0, or -1 for Esc. A dialog deletes itself when the user answers, so the
   exported code sets its `id` pointer, such as `ui_main_ask`, to `NULL` right after
   your handler runs. Check the pointer before you use it in your own code. Studio
   skips a closed dialog in a screen and warns you. To open a dialog while the
@@ -164,13 +165,14 @@ format of your display. A device draws in its own format. Where a pixel is one
 flat color, the two agree exactly, and so do images: the baker and the canvas
 convert a picture to 16-bit or 1-bit color in the same way.
 
-They can differ by one step where a pixel *blends* two colors:
+They can differ slightly where a pixel *blends* two colors:
 
 - The edge of a letter, a rounded corner, or the thumb of a slider blends the
-  shape with what is behind it. On a device, each blend rounds to the colors of
-  the display. On the canvas, the blend is exact and the rounding comes after.
-  The largest difference that Studio measured on a 16-bit display is 9 out
-  of 255 in one channel, and fewer than 2% of the pixels of a screen differ.
+  shape with what is behind it. A 16-bit device blends in the colors of the
+  display, with 32 steps of transparency. The canvas blends exactly and rounds
+  afterward. The largest difference that Studio measured on a 16-bit display is
+  17 out of 255 in one channel, and fewer than 3% of the pixels of a screen
+  differ, apart from a screen with a half-transparent image.
 - On a 1-bit display, a blended pixel is either on or off. A blend that lands on the
   threshold can go either way, so a few edge pixels of the text can be on in one
   and off in the other. Fewer than 0.5% of the pixels of a screen differ.

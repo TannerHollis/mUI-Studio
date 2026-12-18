@@ -89,7 +89,8 @@ QString attributeOf(const Node *n, const QString &member)
         return tag == QLatin1String("slider") || tag == QLatin1String("progress") ? member : QString();
     if (member == QLatin1String("selected")) return tag == QLatin1String("tabview") ? member : QString();
     if (member == QLatin1String("text"))
-        return tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield") ? member : QString();
+        return tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield") || tag == QLatin1String("textarea") ? member : QString();
+    if (member == QLatin1String("choice")) return tag == QLatin1String("dialog") ? member : QString();
     return member;
 }
 
@@ -360,6 +361,7 @@ bool EventTester::get(const char *id, const char *property, int32_t *number, con
         *number = member == QLatin1String("enabled") ? !on : on;
         return true;
     }
+    if (member == QLatin1String("choice")) { *number = -1; return true; }     // a test answers no dialog
     bool ok = false;
     *number = n->attr(attr).toInt(&ok);
     if (ok) return true;
@@ -377,7 +379,7 @@ bool EventTester::set(const char *id, const char *property, int32_t number, cons
     Node *n = static_cast<EventTester *>(user)->element(QString::fromUtf8(id));
     const QString member = QString::fromLatin1(property);
     const QString attr = n ? attributeOf(n, member) : QString();
-    if (attr.isEmpty()) return false;
+    if (attr.isEmpty() || member == QLatin1String("choice")) return false;
     if (member == QLatin1String("text")) {
         setAttribute(n, attr, QString::fromUtf8(text ? text : ""));
         n->text.clear();
@@ -445,7 +447,7 @@ bool EventTester::sys(unsigned what, const int32_t *numbers, const char *const *
         *result = set(texts[0], texts[1], numbers[0], nullptr, user);
         return true;
     case MUI_SC_SYS_IS: {
-        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "text" };
+        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "choice", "text" };
         if (uint32_t(numbers[0]) >= sizeof names / sizeof names[0]) return false;
         *result = !attributeOf(n, QLatin1String(names[numbers[0]])).isEmpty();
         return true;

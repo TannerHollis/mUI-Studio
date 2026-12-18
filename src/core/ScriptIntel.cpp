@@ -149,7 +149,8 @@ QStringList membersOf(const QString &tag)
     if (any || tag == QLatin1String("tabview") || tag == QLatin1String("listbox") || tag == QLatin1String("combobox") ||
         tag == QLatin1String("roller"))
         out << "selected";
-    if (any || tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield")) out << "text";
+    if (any || tag == QLatin1String("label") || tag == QLatin1String("button") || tag == QLatin1String("textfield") || tag == QLatin1String("textarea")) out << "text";
+    if (any || tag == QLatin1String("dialog")) out << "choice";
     return out;
 }
 }  // namespace
@@ -338,7 +339,7 @@ Call callAtTyped(const QString &text, int position, const Scope &scope)
         { "strcpy", "char dst[], const char src[]", "", false }, { "strcat", "char dst[], const char src[]", "", false },
         { "remove", "", "", true },                    { "clear", "", "", true },
         { "template", "\"Name\", element parent", "element", false },
-        { "animate", "\"member\", int to, int ms", "bool", true },
+        { "animate", "\"member\", int to, int ms, \"ease\"", "bool", true },
     };
     auto split = [](const QString &p) {
         QStringList out;

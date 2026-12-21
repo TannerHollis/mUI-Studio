@@ -53,7 +53,7 @@ endfunction()
 
 # The library and the runtime (Apache-2.0) come from the mUI repository. Studio compiles their sources itself, so
 # it only fetches them: SOURCE_SUBDIR names a folder that doesn't exist, so that mUI's own targets aren't added.
-# NOTE: the tag v0.2.0 is a placeholder that does NOT exist yet. Until it does, build against a local checkout:
+# To build against a local checkout of mUI instead:
 #   -DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>
 include(FetchContent)
 FetchContent_Declare(mui

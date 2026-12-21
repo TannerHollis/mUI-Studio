@@ -9,8 +9,8 @@ exports a project as C code or as a screen bundle.
 You need Qt 6.5 or later, CMake 3.21 or later, and a C and C++ compiler. CMake
 fetches the mUI library and runtime.
 
-The tag that CMake fetches, `v0.2.0`, doesn't exist yet. Until it does, build
-against a local checkout of mUI:
+CMake fetches the tag `v0.2.0`. To build against a local checkout of mUI instead,
+run the following command:
 
 ```sh
 CMAKE_EXTRA=-DFETCHCONTENT_SOURCE_DIR_MUI=/path/to/mUI sh build.sh

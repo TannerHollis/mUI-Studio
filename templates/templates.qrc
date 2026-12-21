@@ -1,0 +1,37 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<RCC>
+  <qresource prefix="/templates">
+    <file>element_glue.c</file>
+    <file>system_glue.c</file>
+    <file>ui_storage.c</file>
+    <file>copy_ids.c</file>
+    <file>copies.c</file>
+    <file>ui_hooks_head.h</file>
+    <file>ui_port_head.h</file>
+    <file>ui_port_flush.h</file>
+    <file>ui_port_idle.h</file>
+    <file>ui_port_read.h</file>
+    <file>ui_port_display.h</file>
+    <file>ui_port_head.c</file>
+    <file>ui_port_flush.c</file>
+    <file>ui_port_idle.c</file>
+    <file>ui_port_read.c</file>
+    <file>ui_port_display.c</file>
+    <file>ui_h_head.h</file>
+    <file>ui_h_init.h</file>
+    <file>ui_h_show.h</file>
+    <file>ui_h_tick.h</file>
+    <file>ui_h_navigate.h</file>
+    <file>ui_h_templates.h</file>
+    <file>dispatch.c</file>
+    <file>dialog.c</file>
+    <file>fit.c</file>
+    <file>screen_table.c</file>
+    <file>screen_open.c</file>
+    <file>arena_head.c</file>
+    <file>arena_alloc.c</file>
+    <file>arena_malloc.c</file>
+    <file>navigate.c</file>
+    <file>tick.c</file>
+  </qresource>
+</RCC>

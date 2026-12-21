@@ -21,7 +21,7 @@ See [Scripts](docs/guide/08-exported-code.md#scripts).
 
 ## What the build log says about the firmware
 
-See [What the build log says about the firmware](docs/guide/09-target.md#what-the-build-log-says-about-the-firmware).
+See [See what the firmware needs](docs/guide/09-target.md#see-what-the-firmware-needs).
 
 ## Limits of what scripts attach
 
@@ -33,7 +33,7 @@ See [Memory](docs/guide/08-exported-code.md#memory).
 
 ## The build report
 
-See [The build report](docs/guide/08-exported-code.md#the-build-report).
+See [Memory](docs/guide/08-exported-code.md#memory).
 
 ## Templates
 

@@ -4,6 +4,7 @@
  * split files through a storage driver, at the addresses that Studio chose. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mui/mui_bundle.h"
@@ -63,14 +64,16 @@ static int same(const mui_bundle_t *a, const mui_bundle_t *b, const char *name, 
 
 int main(void)
 {
-    mui_display_t display = { 0 };
-    display.width = 320;
-    display.height = 240;
-    display.band_lines = 8;
-    display.flush = flush;
-    CHECK(mui_init(&display));
     static const mui_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&driver, NULL, 4096));
+    mui_config_t config = { 0 };
+    config.width = 320;
+    config.height = 240;
+    config.band_lines = 8;
+    config.flush = flush;
+    config.storage = &driver;
+    config.alloc = malloc;
+    config.free = free;
+    CHECK(mui_begin(&config));
     memset(flash, 0xFF, sizeof flash);
 #ifdef SPLIT
     CHECK(program("ui_table.bin", MUI_TABLE_ADDR) == MUI_TABLE_SIZE);
@@ -98,13 +101,6 @@ int main(void)
     CHECK(mui_asset_verify(&font));
 
     /* The runtime builds widgets from the compiled screens. */
-    static const mui_rt_tag_t *const tags[] = {
-        &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_checkbox,
-        &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator, &mui_rt_tag_textfield,
-        &mui_rt_tag_image, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid, &mui_rt_tag_tabview, &mui_rt_tag_tab,
-        &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
-    };
-    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     const char *const screens[] = { MUI_SCREEN_MAIN, MUI_SCREEN_MY_SCREEN };
     for (int i = 0; i < 2; i++) {
         mui_asset_t screen;

@@ -18,7 +18,7 @@ static void click(mui_obj_t *o)
 
 int main(void)
 {
-    static mui_display_t d;
+    static mui_config_t d;
     ui_port_display(&d);
     CHECK(ui_init(&d));
     CHECK(!ui_main_list->child);

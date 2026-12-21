@@ -67,7 +67,7 @@ struct ProjectPropertiesDialog::Ui {
     QTreeWidget *targetTree;
     QLabel *targetNote, *presetNote;
     QSpinBox *screensLimit, *elementsLimit;
-    QComboBox *memoryProfile;
+    QComboBox *memoryMode;
     QTableWidget *memoryTable;
     QLabel *limitSaves;
     QTableWidget *limitTable;
@@ -132,7 +132,7 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     u->noFloat = new QCheckBox(tr("Scripts can use float (the firmware has floating-point code)"));
     u->noFloat->setObjectName("scriptFloat");
     u->noFloat->setChecked(!project->noFloat);
-    u->noFloat->setToolTip(tr("Turn it off for firmware built with MUI_SC_FLOAT=0, which saves flash. A script that uses float then fails to build."));
+    u->noFloat->setToolTip(tr("Turn it off for firmware built with MUI_USE_FLOAT=0, which saves flash. A script that uses float then fails to build."));
     df->addRow(QString(), u->noFloat);
     u->style = new QComboBox;
     u->style->setObjectName("screenStyle");
@@ -273,65 +273,41 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     for (QSpinBox *s : { u->screensLimit, u->elementsLimit }) { s->setRange(0, 9999); s->setSpecialValueText(tr("No limit")); }
     u->screensLimit->setValue(project->target.limits.value("screens"));
     u->elementsLimit->setValue(project->target.limits.value("elements"));
-    u->memoryProfile = new QComboBox;
-    u->memoryProfile->setObjectName("targetMemoryProfile");
-    for (const Targets::MemProfile &m : Targets::memProfiles()) {
-        u->memoryProfile->addItem(m.title, m.key);
-        u->memoryProfile->setItemData(u->memoryProfile->count() - 1, m.about, Qt::ToolTipRole);
-    }
-    u->memoryProfile->setCurrentIndex(qMax(0, u->memoryProfile->findData(project->target.memProfile)));
-    u->memoryProfile->setToolTip(tr("Where the memory of each feature comes from. A static feature is a block of a size that you set when you build, so nothing is allocated. An allocated feature uses your allocator (malloc on a PC). Change a row in the table to differ from the profile."));
-    limits->addRow(tr("Memory profile:"), u->memoryProfile);
-    // The five features: static with a size, or allocated.
-    u->memoryTable = new QTableWidget(0, 3);
+    u->memoryMode = new QComboBox;
+    u->memoryMode->setObjectName("targetMemory");
+    u->memoryMode->addItem(tr("Fixed buffers"), false);
+    u->memoryMode->addItem(tr("Your allocator"), true);
+    u->memoryMode->setCurrentIndex(project->target.allocate ? 1 : 0);
+    u->memoryMode->setToolTip(tr("Fixed buffers: the exported code declares an array for each purpose, and nothing is allocated. Your allocator: the library calls your alloc and free, such as malloc."));
+    limits->addRow(tr("Memory:"), u->memoryMode);
+    connect(u->memoryMode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
+    // The size of each buffer, if you set your own.
+    u->memoryTable = new QTableWidget(0, 2);
     u->memoryTable->setObjectName("memoryFeatures");
-    u->memoryTable->setHorizontalHeaderLabels({ tr("Feature"), tr("Memory"), tr("Size") });
+    u->memoryTable->setHorizontalHeaderLabels({ tr("Buffer"), tr("Size") });
     u->memoryTable->verticalHeader()->hide();
     u->memoryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     u->memoryTable->setSelectionMode(QAbstractItemView::NoSelection);
     u->memoryTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     u->memoryTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    u->memoryTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     for (const Targets::MemFeature &f : Targets::memFeatures()) {
+        if (f.key == QLatin1String("script")) continue;       // a bundle's scripts: the build report gives their size
         const int r = u->memoryTable->rowCount();
         u->memoryTable->insertRow(r);
         auto *name = new QTableWidgetItem(f.title);
         name->setToolTip(f.holds + QStringLiteral("\n") + f.macro);
         u->memoryTable->setItem(r, 0, name);
-        auto *mode = new QComboBox;
-        mode->setObjectName(QStringLiteral("memMode:") + f.key);
-        mode->addItem(tr("Static"), "static");
-        mode->addItem(tr("Allocator"), "alloc");
-        mode->setProperty("feature", f.key);
-        u->memoryTable->setCellWidget(r, 1, mode);
         auto *size = new QSpinBox;
         size->setObjectName(QStringLiteral("memSize:") + f.key);
         size->setRange(0, 16000000);
         size->setSuffix(tr(" bytes"));
-        size->setSpecialValueText(tr("What the report computes"));
+        size->setSpecialValueText(tr("What Studio computes"));
         size->setValue(project->target.memSize.value(f.key));
-        size->setProperty("feature", f.key);
-        u->memoryTable->setCellWidget(r, 2, size);
-        connect(mode, &QComboBox::currentIndexChanged, this, [this] { refreshTarget(); });
+        u->memoryTable->setCellWidget(r, 1, size);
         connect(size, &QSpinBox::valueChanged, this, [this] { refreshTarget(); });
     }
-    u->memoryTable->setMaximumHeight(190);
+    u->memoryTable->setMaximumHeight(160);
     limits->addRow(u->memoryTable);
-    // The rows show the profile; a row that you change is kept as yours.
-    const auto syncRows = [this](const TargetProfile &t) {
-        for (const Targets::MemFeature &f : Targets::memFeatures())
-            if (auto *mode = u->memoryTable->findChild<QComboBox *>(QStringLiteral("memMode:") + f.key)) {
-                const QSignalBlocker quiet(mode);
-                mode->setCurrentIndex(mode->findData(Targets::memAlloc(t, f.key) ? "alloc" : "static"));
-            }
-    };
-    syncRows(project->target);
-    connect(u->memoryProfile, &QComboBox::activated, this, [this, syncRows] {
-        TargetProfile t;
-        t.memProfile = u->memoryProfile->currentData().toString();
-        syncRows(t);          // choosing a profile sets the five rows to it
-        refreshTarget();
-    });
     limits->addRow(tr("Most screens"), u->screensLimit);
     limits->addRow(tr("Most elements on a screen"), u->elementsLimit);
     tl->addLayout(limits);
@@ -387,18 +363,20 @@ ProjectPropertiesDialog::ProjectPropertiesDialog(Project *project, int page, QWi
     connect(u->preset, &QComboBox::activated, this, [this] {
         const QString name = u->preset->currentData().toString();
         if (name.isEmpty()) return;
+        const bool allocate = u->target.allocate;
         u->target = Targets::preset(name);
-        u->noFloat->setChecked(!u->target.offSwitches.contains("MUI_SC_FLOAT"));     // float has its own setting
-        u->target.offSwitches.remove("MUI_SC_FLOAT");
+        u->target.allocate = allocate;
+        u->noFloat->setChecked(!u->target.offSwitches.contains("MUI_USE_FLOAT"));     // float has its own setting
+        u->target.offSwitches.remove("MUI_USE_FLOAT");
         refreshTarget();
     });
     connect(u->targetTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *it, int) {
         const QString key = it->data(0, Qt::UserRole).toString();
         if (key.isEmpty() || it->flags() == Qt::NoItemFlags) return;
         const bool on = it->checkState(0) == Qt::Checked;
-        if (key == QLatin1String("MUI_SC_FLOAT")) { u->noFloat->setChecked(on); }
+        if (key == QLatin1String("MUI_USE_FLOAT")) { u->noFloat->setChecked(on); }
         u->target = it->data(0, Qt::UserRole + 1).toBool() ? Targets::withTag(u->target, key, on) : Targets::withSwitch(u->target, key, on);
-        if (key == QLatin1String("MUI_SC_FLOAT")) u->target.offSwitches.remove(key);       // float has its own setting
+        if (key == QLatin1String("MUI_USE_FLOAT")) u->target.offSwitches.remove(key);       // float has its own setting
         u->preset->setCurrentIndex(u->preset->count() - 1);
         refreshTarget();
     });
@@ -434,6 +412,7 @@ bool ProjectPropertiesDialog::importFirmware(const QString &path)
         return false;
     }
     u->target = in.profile;
+    u->target.allocate = u->memoryMode->currentData().toBool();
     u->target.preset.clear();
     u->noFloat->setChecked(!in.noFloat);
     u->preset->setCurrentIndex(u->preset->count() - 1);
@@ -457,17 +436,13 @@ void ProjectPropertiesDialog::refreshTarget()
             measured = tr("%1: %2. Measured on a Cortex-M0+ at -Os with the test firmware, without the memory blocks: %3 bytes of flash and %4 bytes of RAM%5.")
                            .arg(pr.title, pr.about).arg(pr.flash).arg(pr.ram).arg(pr.engine ? QString() : tr(", and no script engine"));
     u->presetNote->setText(measured.isEmpty() ? tr("A profile of your own. Its sizes are estimates: the sum of what each item saves.") : measured);
-    p.memProfile = u->memoryProfile->currentData().toString();
-    p.memMode.clear();
+    p.allocate = u->memoryMode->currentData().toBool();
     p.memSize.clear();
     for (const Targets::MemFeature &f : Targets::memFeatures()) {
-        auto *mode = u->memoryTable->findChild<QComboBox *>(QStringLiteral("memMode:") + f.key);
         auto *size = u->memoryTable->findChild<QSpinBox *>(QStringLiteral("memSize:") + f.key);
-        TargetProfile base;
-        base.memProfile = p.memProfile;
-        if (mode && (mode->currentData().toString() == "alloc") != Targets::memAlloc(base, f.key)) p.memMode.insert(f.key, mode->currentData().toString());
-        if (size && size->value() > 0) p.memSize.insert(f.key, size->value());
-        if (size && mode) size->setEnabled(mode->currentData().toString() == "static");
+        if (!size) continue;
+        if (size->value() > 0) p.memSize.insert(f.key, size->value());
+        size->setEnabled(!p.allocate);
     }
     p.limits.remove("screens");
     p.limits.remove("elements");

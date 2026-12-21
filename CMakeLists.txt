@@ -66,12 +66,14 @@ set(ROOT ${mui_SOURCE_DIR})
 # ------------------------------------------------------------ the real library
 
 file(GLOB MUI_CORE ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
-file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/tools/mui_bundle_write.c ${ROOT}/rt/tools/mui_screen_write.c)
-# The compiler and VM of the typed script language.
-list(APPEND MUI_RT ${ROOT}/rt/sc/mui_sc_compile.c ${ROOT}/rt/sc/mui_sc_vm.c ${ROOT}/rt/sc/mui_sc_xml.c ${ROOT}/rt/sc/mui_sc_emit.c)
+# The host side: the writers of screens and bundles, what a project uses, and the script compiler.
+file(GLOB MUI_RT ${ROOT}/rt/src/*.c ${ROOT}/rt/sc/*.c)
+foreach(f mui_bundle_write mui_screen_write mui_bundle_uses mui_rt_target_tables mui_rt_lang mui_xml mui_rt_schema)
+    list(APPEND MUI_RT ${ROOT}/rt/tools/${f}.c)
+endforeach()
 add_library(studio_mui STATIC ${MUI_CORE} ${MUI_RT})
-target_include_directories(studio_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc)
-target_compile_definitions(studio_mui PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888 MUI_CFG_STDLIB_ALLOC=1)
+target_include_directories(studio_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc ${ROOT}/rt/src)
+target_compile_definitions(studio_mui PUBLIC MUI_FORMAT=MUI_FMT_ARGB8888)
 if(MSVC)
     target_compile_options(studio_mui PRIVATE /W3)
     target_compile_definitions(studio_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -81,9 +83,9 @@ endif()
 # an RGB565 project. A shared library that exports one function, so that its names
 # don't collide with the ARGB8888 build above.
 add_library(studio_canvas565 SHARED ${MUI_CORE} ${MUI_RT} src/render/canvas565.c)
-target_include_directories(studio_canvas565 PRIVATE ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc
+target_include_directories(studio_canvas565 PRIVATE ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc ${ROOT}/rt/src
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_definitions(studio_canvas565 PRIVATE MUI_CFG_FORMAT=MUI_FMT_RGB565 STUDIO_CANVAS565_BUILD MUI_CFG_STDLIB_ALLOC=1)
+target_compile_definitions(studio_canvas565 PRIVATE MUI_FORMAT=MUI_FMT_RGB565 STUDIO_CANVAS565_BUILD)
 set_target_properties(studio_canvas565 PROPERTIES C_VISIBILITY_PRESET hidden)
 if(MSVC)
     target_compile_options(studio_canvas565 PRIVATE /W3)
@@ -206,7 +208,7 @@ add_custom_command(OUTPUT ${EXPORT_FILES}
     VERBATIM)
 add_library(export_mui STATIC ${MUI_CORE})
 target_include_directories(export_mui PUBLIC ${ROOT}/include ${EXPORT_C})
-target_compile_definitions(export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
+target_compile_definitions(export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
 add_custom_target(export_c DEPENDS ${EXPORT_FILES})
 add_dependencies(export_mui export_c)
 add_executable(export_test tests/export/harness.c ${EXPORT_FILES})
@@ -234,7 +236,7 @@ target_compile_definitions(test_export PRIVATE EXPORT_FIXTURE_DIR="${EXPORT_DIR}
 # The same project for other display formats. The canvas simulates a format by reducing
 # its 32-bit picture, and the device draws in the format itself, so these show where the two
 # differ. Each variant has its own folder, generated code, library, and program.
-# A variant with a fourth argument is a memory profile: its `<target>` is in the project, and the build gets nothing
+# A variant with a third argument is a choice of memory: its `<target>` is in the project, and the build gets nothing
 # from -D, so that config.h decides where the memory of each feature comes from.
 function(studio_export_variant tag format)
     set(EXPORT_TARGET "${ARGV2}")
@@ -253,11 +255,7 @@ function(studio_export_variant tag format)
         VERBATIM)
     add_library(export_mui_${tag} STATIC ${MUI_CORE})
     target_include_directories(export_mui_${tag} PUBLIC ${ROOT}/include ${c})
-    if(ARGV2)
-        target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
-    else()
-        target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
-    endif()
+    target_compile_definitions(export_mui_${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
     add_custom_target(export_c_${tag} DEPENDS ${files})
     add_dependencies(export_mui_${tag} export_c_${tag})
     add_executable(export_test_${tag} tests/export/harness.c ${files})
@@ -279,11 +277,9 @@ endfunction()
 
 studio_export_variant(rgb565 rgb565)
 studio_export_variant(mono1 mono1)
-# Each memory profile, and a mix, exported, compiled with no help from the build, and run: load and draw every screen.
-studio_export_variant(mem_standard rgb565 "  <target memory-profile=\"standard\"/>\n")
-studio_export_variant(mem_constrained rgb565 "  <target memory-profile=\"constrained\"/>\n")
-studio_export_variant(mem_dynamic rgb565 "  <target memory-profile=\"dynamic\"/>\n")
-studio_export_variant(mem_mixed rgb565 "  <target memory-profile=\"constrained\">\n    <mem feature=\"image\" mode=\"alloc\"/>\n  </target>\n")
+# Both kinds of memory, and a size of your own: exported, compiled with no help from the build, and run.
+studio_export_variant(mem_alloc rgb565 "  <target memory=\"alloc\"/>\n")
+studio_export_variant(mem_sized rgb565 "  <target>\n    <mem feature=\"screen\" size=\"40000\"/>\n  </target>\n")
 get_property(VARIANT_DIRS GLOBAL PROPERTY STUDIO_VARIANT_DIRS)
 get_property(VARIANT_FIXTURES GLOBAL PROPERTY STUDIO_VARIANT_FIXTURES)
 target_compile_definitions(test_export PRIVATE EXPORT_RGB565_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_rgb565" EXPORT_MONO1_DIR="${CMAKE_CURRENT_BINARY_DIR}/export_mono1")
@@ -314,7 +310,7 @@ function(studio_muis_export_test tag format)
     add_custom_target(muis_export_c${tag} DEPENDS ${files})
     add_library(muis_export_mui${tag} STATIC ${MUI_CORE})
     target_include_directories(muis_export_mui${tag} PUBLIC ${ROOT}/include ${c})
-    target_compile_definitions(muis_export_mui${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
+    target_compile_definitions(muis_export_mui${tag} PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
     add_dependencies(muis_export_mui${tag} muis_export_c${tag})
     add_executable(muis_export_test${tag} tests/muis/harness.c ${files})
     target_link_libraries(muis_export_test${tag} PRIVATE muis_export_mui${tag})
@@ -347,7 +343,7 @@ add_custom_command(OUTPUT ${DATA_EXPORT_FILES}
 add_custom_target(data_export_c DEPENDS ${DATA_EXPORT_FILES})
 add_library(data_export_mui STATIC ${MUI_CORE})
 target_include_directories(data_export_mui PUBLIC ${ROOT}/include ${c})
-target_compile_definitions(data_export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"" MUI_CFG_STDLIB_ALLOC=1)
+target_compile_definitions(data_export_mui PUBLIC "MUI_CONFIG_FILE=\"config.h\"")
 add_dependencies(data_export_mui data_export_c)
 add_executable(data_export_test tests/data/harness.c ${DATA_EXPORT_FILES})
 target_compile_definitions(data_export_test PRIVATE "BIN_PATH=\"${DATA_EXPORT_DIR}/build/qspi.bin\"")
@@ -370,7 +366,7 @@ endforeach()
 set(MUIS_BUNDLE ${MUIS_BUNDLE_DIR}/build/bundle)
 set(MUIS_BUNDLE_FILES ${MUIS_BUNDLE}/c/ui_bundle_data.c ${MUIS_BUNDLE}/board_api.c)
 add_custom_command(OUTPUT ${MUIS_BUNDLE_FILES}
-    BYPRODUCTS ${MUIS_BUNDLE}/c/ui_bundle_data.h ${MUIS_BUNDLE}/board_api.h
+    BYPRODUCTS ${MUIS_BUNDLE}/c/ui_bundle_data.h ${MUIS_BUNDLE}/board_api.h ${MUIS_BUNDLE}/mui_conf.h
     COMMAND ${STUDIO_RUN} "MUI_BAKE=$<TARGET_FILE:studio_bake>" $<TARGET_FILE:studio_export_c> --bundle
             ${MUIS_BUNDLE_DIR}/fixture.muiproj
     DEPENDS studio_export_c studio_bake tests/muis/main.screen tests/muis/plain.screen tests/muis/second.screen
@@ -378,10 +374,11 @@ add_custom_command(OUTPUT ${MUIS_BUNDLE_FILES}
     VERBATIM)
 add_custom_target(muis_bundle_files DEPENDS ${MUIS_BUNDLE_FILES})
 file(GLOB MUI_FIRMWARE_RT ${ROOT}/rt/src/*.c)
-list(APPEND MUI_FIRMWARE_RT ${ROOT}/rt/sc/mui_rt_sc.c ${ROOT}/rt/sc/mui_sc_vm.c)
 add_library(studio_firmware_mui STATIC ${MUI_CORE} ${MUI_FIRMWARE_RT})
-target_include_directories(studio_firmware_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/sc)
-target_compile_definitions(studio_firmware_mui PUBLIC MUI_CFG_FORMAT=MUI_FMT_ARGB8888 MUI_CFG_STDLIB_ALLOC=1)
+# The firmware has what the bundle uses, and nothing else: its own mui_conf.h.
+target_include_directories(studio_firmware_mui PUBLIC ${ROOT}/include ${ROOT}/rt/include ${MUIS_BUNDLE})
+target_compile_definitions(studio_firmware_mui PUBLIC MUI_FORMAT=MUI_FMT_ARGB8888 "MUI_CONFIG_FILE=\"mui_conf.h\"")
+add_dependencies(studio_firmware_mui muis_bundle_files)
 add_executable(bundle_run tests/muis/bundle_harness.c ${MUIS_BUNDLE_FILES})
 add_dependencies(bundle_run muis_bundle_files)
 target_include_directories(bundle_run PRIVATE ${MUIS_BUNDLE} ${MUIS_BUNDLE}/c)

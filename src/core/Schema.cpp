@@ -421,7 +421,7 @@ QStringList notUsedBy(const QString &tag)
     for (const QString &s : style)
         if (!drawn.contains(s)) out << s;
     // A handler for an event that the tag never sends would never run. Every tag gets a click: a tap on it, or one that
-    // comes up from inside it (MUI_CFG_CLICK_UP). So onclick, goto, and back are always used.
+    // comes up from inside it (MUI_USE_TOUCH_EXTRAS). So onclick, goto, and back are always used.
     static const QList<std::pair<QString, QString>> handlers = { { "onchange", "change" }, { "onsubmit", "submit" } };
     for (const auto &h : handlers) {
         bool sends = false;

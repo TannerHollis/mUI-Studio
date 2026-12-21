@@ -16,7 +16,7 @@
 
 #include "core/Project.h"
 #include "core/XmlIO.h"
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 #include "mui_sc_xml.h"
 
 namespace ScriptCheck {

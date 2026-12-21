@@ -17,7 +17,7 @@ namespace Targets {
 
 namespace {
 
-const QString kFloat = QStringLiteral("MUI_SC_FLOAT");
+const QString kFloat = QStringLiteral("MUI_USE_FLOAT");
 
 struct Row {
     QString name, macro, requires;
@@ -40,6 +40,15 @@ QList<Row> switchRows()
     const mui_rt_target_switch_t *s = mui_rt_target_switches(&count);
     for (unsigned i = 0; i < count; ++i) out.append({ QString::fromLatin1(s[i].macro), QString(), QString::fromLatin1(s[i].requires), s[i].flash });
     return out;
+}
+
+QStringList needsOf(const QString &requires) { return requires.split(QLatin1Char(' '), Qt::SkipEmptyParts); }
+
+bool anyOff(const QSet<QString> &off, const QString &requires)
+{
+    for (const QString &r : needsOf(requires))
+        if (off.contains(r)) return true;
+    return false;
 }
 
 QString tagKey(const QString &tag) { return QStringLiteral("<%1>").arg(tag); }
@@ -114,7 +123,7 @@ Imported fromFirmware(const QString &text)
     }
     for (auto it = values.begin(); it != values.end(); ++it) {
         if (known.contains(it.key())) ++out.found;
-        else if (it.key().startsWith(QLatin1String("MUI_USE_")) || it.key().startsWith(QLatin1String("MUI_CFG_")) || it.key().startsWith(QLatin1String("MUI_RT_")) || it.key().startsWith(QLatin1String("MUI_SC_")))
+        else if (it.key().startsWith(QLatin1String("MUI_USE_")))
             out.unknown << it.key();
     }
     out.unknown.sort();
@@ -124,7 +133,7 @@ Imported fromFirmware(const QString &text)
 QList<LimitRow> limitRows()
 {
     // The limits that Studio reads in a screen, by key.
-    static const QSet<QString> enforced = { "MUI_CFG_TABS_MAX", "MUI_CFG_GRID_MAX", "MUI_RT_DEPTH_MAX", "MUI_SC_ID", "MUI_CFG_CHART_SERIES_MAX" };
+    static const QSet<QString> enforced = { "MUI_MAX_TABS", "MUI_MAX_GRID", "MUI_MAX_DEPTH", "MUI_MAX_SCRIPT_ID", "MUI_MAX_CHART_SERIES" };
     QList<LimitRow> out;
     unsigned count = 0;
     const mui_rt_target_limit_t *l = mui_rt_target_limits(&count);
@@ -181,61 +190,59 @@ QSet<QString> effectiveOff(const TargetProfile &profile, bool noFloat)
                 for (const Row &o : rows) if (o.macro == r.macro && !tags.contains(o.name)) all = false;
                 if (all) { off.insert(r.macro); grew = true; }
             }
-            if (!tags.contains(r.name) && ((!r.requires.isEmpty() && off.contains(r.requires)) || (!r.macro.isEmpty() && off.contains(r.macro)))) {
+            if (!tags.contains(r.name) && (anyOff(off, r.requires) || (!r.macro.isEmpty() && off.contains(r.macro)))) {
                 tags.insert(r.name);
                 grew = true;
             }
         }
         for (const Row &s : switches)
-            if (!s.requires.isEmpty() && off.contains(s.requires) && !off.contains(s.name)) { off.insert(s.name); grew = true; }
+            if (anyOff(off, s.requires) && !off.contains(s.name)) { off.insert(s.name); grew = true; }
     }
     tags.remove(QStringLiteral("mui"));
     for (const QString &t : std::as_const(tags)) off.insert(tagKey(t));
     return off;
 }
 
-QList<MemProfile> memProfiles()
-{
-    QList<MemProfile> out;
-    unsigned count = 0;
-    const mui_rt_target_mem_profile_t *p = mui_rt_target_mem_profiles(&count);
-    for (unsigned i = 0; i < count; ++i) {
-        MemProfile m;
-        m.key = QString::fromLatin1(p[i].name).toLower();
-        m.title = QObject::tr(p[i].name);
-        m.about = QObject::tr(p[i].about);
-        m.macro = QString::fromLatin1(p[i].macro);
-        m.alloc = { { "screen", p[i].screen != 0 }, { "image", p[i].image != 0 }, { "display", p[i].display != 0 }, { "storage", p[i].storage != 0 }, { "script", p[i].script != 0 } };
-        out.append(m);
-    }
-    return out;
-}
-
 QList<MemFeature> memFeatures()
 {
     return {
-        { "screen", QObject::tr("Screen"), "MUI_RT_MEM_SCREEN", QObject::tr("The widgets, records, text, and template copies of the page that is shown"), 4096 },
-        { "image", QObject::tr("Image rows"), "MUI_RT_MEM_IMAGE", QObject::tr("The rows that a compressed or scaled image takes while it draws"), 640 },
-        { "display", QObject::tr("Display band"), "MUI_RT_MEM_DISPLAY", QObject::tr("The band buffers: the lines of a band times the bytes of a line, and twice with double buffering"), 4096 },
-        { "storage", QObject::tr("Storage buffer"), "MUI_RT_MEM_STORAGE", QObject::tr("The buffer that assets in external storage read through"), 512 },
-        { "script", QObject::tr("Script block"), "MUI_RT_MEM_SCRIPT", QObject::tr("The memory of the script engine, with the persist values inside it"), 1024 },
+        { "screen", QObject::tr("Screen"), "UI_MEM_SCREEN", QObject::tr("The widgets and their texts") },
+        { "images", QObject::tr("Image rows"), "UI_MEM_IMAGES", QObject::tr("The rows that a compressed or scaled image takes while it draws") },
+        { "bands", QObject::tr("Display lines"), "UI_MEM_BANDS", QObject::tr("The lines being drawn, twice with double buffering") },
+        { "storage", QObject::tr("Storage buffer"), "UI_MEM_STORAGE", QObject::tr("What is read ahead from external storage") },
+        { "script", QObject::tr("Script memory"), "UI_MEM_SCRIPT", QObject::tr("The variables and working memory of a bundle's scripts") },
     };
-}
-
-bool memAlloc(const TargetProfile &profile, const QString &feature)
-{
-    if (profile.memMode.contains(feature)) return profile.memMode.value(feature) == QLatin1String("alloc");
-    const QList<MemProfile> all = memProfiles();
-    for (const MemProfile &m : all)
-        if (m.key == profile.memProfile) return m.alloc.value(feature);
-    return all.isEmpty() ? false : all.first().alloc.value(feature);
 }
 
 int memSizeSet(const TargetProfile &profile, const QString &feature) { return profile.memSize.value(feature); }
 
-QString profileOfLegacyMemory(const QString &mode)
+QByteArray confHeader(const TargetProfile &profile, bool noFloat, const mui_bundle_uses_t &uses)
 {
-    return mode == QLatin1String("static") ? QStringLiteral("constrained") : mode == QLatin1String("heap") ? QStringLiteral("dynamic") : QStringLiteral("standard");
+    char *made = mui_bundle_conf(&uses);
+    if (!made) return {};
+    QByteArray text(made);
+    free(made);
+    const qsizetype unsure = text.indexOf("/* What the tool can't tell");
+    const QByteArray used = text.left(unsure < 0 ? text.size() : unsure);
+    QByteArray own;
+    for (auto it = profile.limits.cbegin(); it != profile.limits.cend(); ++it)
+        if (it.key().startsWith(QLatin1String("MUI_MAX_")) && it.value() > 0)
+            own += "#define " + it.key().toLatin1() + " " + QByteArray::number(it.value()) + "\n";
+    QStringList off;
+    const QSet<QString> offSet = effectiveOff(profile, noFloat);
+    for (const Row &r : tagRows())
+        if (offSet.contains(tagKey(r.name)) && !r.macro.isEmpty() && !off.contains(r.macro)) off << r.macro;
+    for (const QString &s : offSet)
+        if (!s.startsWith(QLatin1Char('<')) && !off.contains(s)) off << s;
+    off.sort();
+    // What the files use stays in: the build already refuses a screen that the target can't show.
+    for (const QString &m : std::as_const(off))
+        if (!used.contains("#define " + m.toLatin1() + " 1\n")) own += "#define " + m.toLatin1() + " 0\n";
+    if (!own.isEmpty()) {
+        const qsizetype at = text.indexOf("#ifndef MUI_USE_ALL");
+        text.insert(at < 0 ? text.size() : at, "/* The limits of the project, and what its target turns off */\n" + own + "\n");
+    }
+    return text;
 }
 
 CompilerProfile::CompilerProfile(const TargetProfile &profile, bool noFloat)
@@ -281,7 +288,9 @@ QString whyTagOff(const TargetProfile &profile, const QString &tag)
     if (tagAllowed(profile, tag)) return {};
     if (offTagsOf(profile).contains(tag)) return QObject::tr("The target of this project has no %1.").arg(tag);
     for (const Row &t : tagRows())
-        if (t.name == tag && !t.requires.isEmpty()) return QObject::tr("%1 needs %2, which the target has off.").arg(tag, t.requires);
+        if (t.name == tag)
+            for (const QString &need : needsOf(t.requires))
+                if (!switchAllowed(profile, need)) return QObject::tr("%1 needs %2, which the target has off.").arg(tag, need);
     return QObject::tr("The target of this project has no %1.").arg(tag);
 }
 
@@ -290,7 +299,9 @@ QString whySwitchOff(const TargetProfile &profile, const QString &macro, bool no
     if (switchAllowed(profile, macro, noFloat)) return {};
     if (profile.offSwitches.contains(macro) || (noFloat && macro == kFloat)) return QObject::tr("The target of this project has %1 off.").arg(macro);
     for (const Row &s : switchRows())
-        if (s.name == macro && !s.requires.isEmpty()) return QObject::tr("%1 is off, which %2 needs.").arg(s.requires, macro);
+        if (s.name == macro)
+            for (const QString &need : needsOf(s.requires))
+                if (!switchAllowed(profile, need, noFloat)) return QObject::tr("%1 is off, which %2 needs.").arg(need, macro);
     return QObject::tr("The target of this project has %1 off.").arg(macro);
 }
 
@@ -317,7 +328,8 @@ TargetProfile withTag(const TargetProfile &profile, const QString &tag, bool on)
     if (tag == QLatin1String("tab")) p.offTags.remove(QStringLiteral("tabview"));
     if (tag == QLatin1String("tabview")) p.offTags.remove(QStringLiteral("tab"));
     for (const Row &t : tagRows())
-        if (t.name == tag && !t.requires.isEmpty()) p = withSwitch(p, t.requires, true);
+        if (t.name == tag)
+            for (const QString &need : needsOf(t.requires)) p = withSwitch(p, need, true);
     return p;
 }
 
@@ -333,7 +345,8 @@ TargetProfile withSwitch(const TargetProfile &profile, const QString &macro, boo
     for (const Row &t : tagRows())          // a widget's switch comes on with one of its tags
         if (t.macro == macro) { p.offTags.remove(t.name); break; }
     for (const Row &s : switchRows())
-        if (s.name == macro && !s.requires.isEmpty()) p = withSwitch(p, s.requires, true);
+        if (s.name == macro)
+            for (const QString &need : needsOf(s.requires)) p = withSwitch(p, need, true);
     p.preset.clear();
     return p;
 }
@@ -353,7 +366,7 @@ QList<Violation> violations(const Project &project, const TargetProfile &profile
         // What Studio reads in a screen: the number of elements, and the limits of the runtime that a screen can break.
         const int maxElements = profile.limits.value(QStringLiteral("elements"));
         const auto lim = [&](const char *k) { return profile.limits.value(QLatin1String(k)); };
-        if (maxElements > 0 || lim("MUI_CFG_TABS_MAX") || lim("MUI_CFG_GRID_MAX") || lim("MUI_RT_DEPTH_MAX") || lim("MUI_SC_ID") || lim("MUI_CFG_CHART_SERIES_MAX")) {
+        if (maxElements > 0 || lim("MUI_MAX_TABS") || lim("MUI_MAX_GRID") || lim("MUI_MAX_DEPTH") || lim("MUI_MAX_SCRIPT_ID") || lim("MUI_MAX_CHART_SERIES")) {
             const XmlResult xml = XmlIO::parse(project.screenXml(key));
             int count = 0;
             const auto over = [&](const QString &what, int has, int allowed) {
@@ -362,22 +375,22 @@ QList<Violation> violations(const Project &project, const TargetProfile &profile
             std::function<void(const Node *, int)> walk = [&](const Node *node, int depth) {
                 const bool real = node->isElement() && node->tag != QLatin1String("style") && node->tag != QLatin1String("script") && node->tag != QLatin1String("mui");
                 if (real) ++count;
-                if (real && lim("MUI_RT_DEPTH_MAX") && depth + 1 > lim("MUI_RT_DEPTH_MAX")) over(QObject::tr("The nesting of <%1>").arg(node->tag), depth + 1, lim("MUI_RT_DEPTH_MAX"));
-                if (real && lim("MUI_SC_ID") && node->attr("id").toUtf8().size() + 1 > lim("MUI_SC_ID"))
-                    over(QObject::tr("The bytes of the id “%1”, with the final zero").arg(node->attr("id")), int(node->attr("id").toUtf8().size()) + 1, lim("MUI_SC_ID"));
-                if (node->tag == QLatin1String("tabview") && lim("MUI_CFG_TABS_MAX")) {
+                if (real && lim("MUI_MAX_DEPTH") && depth + 1 > lim("MUI_MAX_DEPTH")) over(QObject::tr("The nesting of <%1>").arg(node->tag), depth + 1, lim("MUI_MAX_DEPTH"));
+                if (real && lim("MUI_MAX_SCRIPT_ID") && node->attr("id").toUtf8().size() + 1 > lim("MUI_MAX_SCRIPT_ID"))
+                    over(QObject::tr("The bytes of the id “%1”, with the final zero").arg(node->attr("id")), int(node->attr("id").toUtf8().size()) + 1, lim("MUI_MAX_SCRIPT_ID"));
+                if (node->tag == QLatin1String("tabview") && lim("MUI_MAX_TABS")) {
                     int tabs = 0;
                     for (const Node *c : node->children) tabs += c->tag == QLatin1String("tab");
-                    if (tabs > lim("MUI_CFG_TABS_MAX")) over(QObject::tr("The tabs of a tab view"), tabs, lim("MUI_CFG_TABS_MAX"));
+                    if (tabs > lim("MUI_MAX_TABS")) over(QObject::tr("The tabs of a tab view"), tabs, lim("MUI_MAX_TABS"));
                 }
-                if (node->tag == QLatin1String("grid") && lim("MUI_CFG_GRID_MAX"))
+                if (node->tag == QLatin1String("grid") && lim("MUI_MAX_GRID"))
                     for (const char *attr : { "rows", "cols" }) {
                         const int tracks = node->has(QLatin1String(attr)) ? int(node->attr(QLatin1String(attr)).count(QLatin1Char(','))) + 1 : 0;
-                        if (tracks > lim("MUI_CFG_GRID_MAX")) over(QObject::tr("The %1 of a grid").arg(QLatin1String(attr) == QLatin1String("rows") ? QObject::tr("rows") : QObject::tr("columns")), tracks, lim("MUI_CFG_GRID_MAX"));
+                        if (tracks > lim("MUI_MAX_GRID")) over(QObject::tr("The %1 of a grid").arg(QLatin1String(attr) == QLatin1String("rows") ? QObject::tr("rows") : QObject::tr("columns")), tracks, lim("MUI_MAX_GRID"));
                     }
-                if (node->tag == QLatin1String("chart") && lim("MUI_CFG_CHART_SERIES_MAX")) {
+                if (node->tag == QLatin1String("chart") && lim("MUI_MAX_CHART_SERIES")) {
                     const int series = int(node->attr("values").count(QLatin1Char('|'))) + 1;
-                    if (node->has("values") && series > lim("MUI_CFG_CHART_SERIES_MAX")) over(QObject::tr("The series of a chart"), series, lim("MUI_CFG_CHART_SERIES_MAX"));
+                    if (node->has("values") && series > lim("MUI_MAX_CHART_SERIES")) over(QObject::tr("The series of a chart"), series, lim("MUI_MAX_CHART_SERIES"));
                 }
                 for (const Node *c : node->children) walk(c, real ? depth + 1 : depth);
             };
@@ -410,11 +423,10 @@ quint16 scriptWithout(const TargetProfile &profile, bool noFloat)
 QString switchOfAttribute(const QString &a)
 {
     static const QHash<QString, QString> map = {
-        { "bg", "MUI_RT_STYLE_ATTRS" }, { "color", "MUI_RT_STYLE_ATTRS" }, { "radius", "MUI_RT_STYLE_ATTRS" },
-        { "border", "MUI_CFG_BORDER" }, { "border-color", "MUI_CFG_BORDER" }, { "shadow", "MUI_CFG_SHADOW" },
-        { "opacity", "MUI_CFG_OPACITY" }, { "touch", "MUI_CFG_TOUCH_THROUGH" }, { "theme", "MUI_RT_THEME" },
-        { "goto", "MUI_RT_PAGES" }, { "back", "MUI_RT_PAGES" }, { "id", "MUI_RT_IDS" },
-        { "onclick", "MUI_RT_HANDLERS" }, { "onchange", "MUI_RT_HANDLERS" }, { "onsubmit", "MUI_RT_HANDLERS" }, { "onchoice", "MUI_RT_HANDLERS" },
+        { "bg", "MUI_USE_STYLES" }, { "color", "MUI_USE_STYLES" }, { "radius", "MUI_USE_STYLES" },
+        { "border", "MUI_USE_STYLES" }, { "border-color", "MUI_USE_STYLES" }, { "theme", "MUI_USE_STYLES" },
+        { "shadow", "MUI_USE_SHADOW" }, { "opacity", "MUI_USE_OPACITY" }, { "touch", "MUI_USE_TOUCH_EXTRAS" },
+        { "goto", "MUI_USE_PAGES" }, { "back", "MUI_USE_PAGES" },
         { "grow", "MUI_USE_FLEX" }, { "margin", "MUI_USE_FLEX" }, { "self", "MUI_USE_FLEX" },
         { "row", "MUI_USE_GRID" }, { "col", "MUI_USE_GRID" }, { "row-span", "MUI_USE_GRID" }, { "col-span", "MUI_USE_GRID" }, { "cell", "MUI_USE_GRID" },
     };

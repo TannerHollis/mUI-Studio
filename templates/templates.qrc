@@ -28,9 +28,6 @@
     <file>fit.c</file>
     <file>screen_table.c</file>
     <file>screen_open.c</file>
-    <file>arena_head.c</file>
-    <file>arena_alloc.c</file>
-    <file>arena_malloc.c</file>
     <file>navigate.c</file>
     <file>tick.c</file>
   </qresource>

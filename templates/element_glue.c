@@ -28,7 +28,7 @@ bool muis_element_get(const char *id, const char *n, int32_t *number, const char
     else if (!strcmp(n, "h")) *number = o->rect.h;
     else if (!strcmp(n, "hidden")) *number = (o->flags & MUI_F_HIDDEN) != 0;
     else if (!strcmp(n, "enabled")) *number = !(o->flags & MUI_F_DISABLED);
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     else if (!strcmp(n, "opacity")) *number = mui_obj_opacity(o);
 #endif
 #if MUI_USE_DIALOG
@@ -116,7 +116,7 @@ bool muis_element_set(const char *id, const char *n, int32_t v, const char *text
     else if (!strcmp(n, "h")) mui_obj_set_size(o, o->rect.w, (int16_t)v);
     else if (!strcmp(n, "hidden")) mui_obj_set_hidden(o, v != 0);
     else if (!strcmp(n, "enabled")) mui_obj_set_enabled(o, v != 0);
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     else if (!strcmp(n, "opacity")) mui_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif
 #if MUI_USE_CHECKBOX

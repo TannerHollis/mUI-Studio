@@ -188,19 +188,19 @@ private slots:
         QVERIFY(p.inlineScreenFiles(nullptr));
         RuntimeNeeds n = RuntimeNeedsOf::scan(p);
         QCOMPARE(n.tags, (QStringList{ "mui", "label", "slider" }));
-        QVERIFY(n.features.contains("MUI_RT_SCRIPTS") && n.features.contains("MUI_RT_STYLE_ATTRS") && n.features.contains("MUI_CFG_ANIM"));
-        QVERIFY(!n.features.contains("MUI_RT_CLASSES"));
+        QVERIFY(n.features.contains("MUI_USE_SCRIPTS") && n.features.contains("MUI_USE_STYLES") && n.features.contains("MUI_USE_ANIM"));
+        QVERIFY(!n.features.contains("MUI_USE_SHADOW"));
         QVERIFY(!n.usesFloat);
         QVERIFY(n.limits.isEmpty());
-        QVERIFY(n.describe().join('\n').contains("&mui_rt_tag_slider"));
+        QVERIFY(n.describe().join('\n').contains("label, slider"));
         StaticExportOptions options;
         options.exportAssets = false;
         const StaticExportReport sr = StaticExporter::run(p, options);
-        QVERIFY2(sr.needs.join('\n').contains("MUI_SC_FLOAT=0"), qPrintable(sr.errors.join('\n')));
+        QVERIFY2(sr.needs.join('\n').contains("MUI_USE_FLOAT=0"), qPrintable(sr.errors.join('\n')));
         // The bundle knows the compiled screens and the script image, so it names what they record.
         const QString bundled = BundleBuilder::run(p).needs.join('\n');
-        QVERIFY2(bundled.contains("mui_rt_tag_label") && bundled.contains("MUI_USE_SLIDER") && bundled.contains("MUI_RT_IDS") &&
-                 bundled.contains("MUI_CFG_ANIM") && bundled.contains("about"), qPrintable(bundled));
+        QVERIFY2(bundled.contains("label, slider") && bundled.contains("MUI_USE_SLIDER") &&
+                 bundled.contains("MUI_USE_ANIM") && bundled.contains("about"), qPrintable(bundled));
     }
 
     void theReportNamesTheLimitsAProjectExceeds()
@@ -219,7 +219,7 @@ private slots:
         QVERIFY(p.inlineScreenFiles(nullptr));
         const RuntimeNeeds n = RuntimeNeedsOf::scan(p);
         QCOMPARE(n.limits.size(), 1);
-        QVERIFY2(n.limits.first().contains("MUI_RT_ITEMS_MAX at least 40"), qPrintable(n.limits.first()));
+        QVERIFY2(n.limits.first().contains("MUI_MAX_ITEMS at least 40"), qPrintable(n.limits.first()));
     }
 
     // The target profile: what is off is saved, what depends on it goes off too, and a full profile is not in the file.
@@ -231,12 +231,11 @@ private slots:
         QVERIFY(p.target.isFull());
         QVERIFY(!Project::toXml(p).contains("<target"));
         // Turning a switch off turns off what needs it, and a widget's tags when its switch is off.
-        p.target = Targets::withSwitch(p.target, "MUI_CFG_OBJ_STYLE", false);
-        QVERIFY(!Targets::switchAllowed(p.target, "MUI_CFG_BORDER"));            // requires OBJ_STYLE
-        QVERIFY(!Targets::switchAllowed(p.target, "MUI_RT_STYLE_ATTRS"));
-        QVERIFY(Targets::switchAllowed(p.target, "MUI_CFG_ANIM"));
-        QVERIFY(Targets::whySwitchOff(p.target, "MUI_CFG_BORDER").contains("MUI_CFG_OBJ_STYLE"));
-        p.target = Targets::withSwitch(p.target, "MUI_CFG_OBJ_STYLE", true);
+        p.target = Targets::withSwitch(p.target, "MUI_USE_STYLES", false);
+        QVERIFY(!Targets::switchAllowed(p.target, "MUI_USE_SHADOW"));            // requires STYLES
+        QVERIFY(Targets::switchAllowed(p.target, "MUI_USE_ANIM"));
+        QVERIFY(Targets::whySwitchOff(p.target, "MUI_USE_SHADOW").contains("MUI_USE_STYLES"));
+        p.target = Targets::withSwitch(p.target, "MUI_USE_STYLES", true);
         QVERIFY(p.target.isFull());
         p.target = Targets::withTag(p.target, "listbox", false);
         QVERIFY(!Targets::tagAllowed(p.target, "combobox"));                     // a combobox needs a listbox
@@ -246,7 +245,7 @@ private slots:
         p.target = Targets::withTag(p.target, "tab", false);
         QVERIFY(!Targets::tagAllowed(p.target, "tabview"));                      // the pair goes together
         p.target = Targets::withTag(p.target, "panel", false);
-        QVERIFY(!Targets::switchAllowed(p.target, "MUI_CFG_PANEL_NONE"));        // needs MUI_USE_PANEL
+        QVERIFY(!Targets::tagAllowed(p.target, "tab"));                          // needs MUI_USE_PANEL
         p.target.limits.insert("screens", 6);
         QVERIFY(Targets::savedFlash(p.target, false) > 0);
         // It is in the file and comes back.
@@ -259,7 +258,7 @@ private slots:
         QVERIFY2(q.load(dir.filePath("t.muiproj"), &error), qPrintable(error));
         QVERIFY(q.target == p.target);
         QVERIFY(q.noFloat);
-        QVERIFY(!Targets::switchAllowed(q.target, "MUI_SC_FLOAT", q.noFloat));
+        QVERIFY(!Targets::switchAllowed(q.target, "MUI_USE_FLOAT", q.noFloat));
         // The presets are real profiles: Full is nothing off, and Minimal turns off more than Standard.
         QVERIFY(Targets::preset("full").isFull());
         QVERIFY(Targets::savedFlash(Targets::preset("minimal"), false) > Targets::savedFlash(Targets::preset("standard"), false));
@@ -293,20 +292,20 @@ private slots:
         const QString header =
             "/* The firmware of the thermostat */\n"
             "#define MUI_USE_LABEL 1\n#define MUI_USE_CHART 0\n#define MUI_USE_LISTBOX 0\n"
-            "#define MUI_CFG_SHADOW 0   // saves flash\n#define MUI_CFG_ANIM 1\n#define MUI_SC_FLOAT 0\n#define MUI_CFG_FUTURE_THING 0\n";
+            "#define MUI_USE_SHADOW 0   // saves flash\n#define MUI_USE_ANIM 1\n#define MUI_USE_FLOAT 0\n#define MUI_USE_FUTURE_THING 0\n";
         const Targets::Imported h = Targets::fromFirmware(header);
         QVERIFY(h.profile.offTags.contains("chart") && h.profile.offTags.contains("listbox"));
         QVERIFY(!h.profile.offTags.contains("label"));
-        QVERIFY(h.profile.offSwitches.contains("MUI_CFG_SHADOW") && !h.profile.offSwitches.contains("MUI_CFG_ANIM"));
-        QVERIFY(h.noFloat && !h.profile.offSwitches.contains("MUI_SC_FLOAT"));
+        QVERIFY(h.profile.offSwitches.contains("MUI_USE_SHADOW") && !h.profile.offSwitches.contains("MUI_USE_ANIM"));
+        QVERIFY(h.noFloat && !h.profile.offSwitches.contains("MUI_USE_FLOAT"));
         QVERIFY(!Targets::tagAllowed(h.profile, "combobox"));                         // needs the list box
         QVERIFY(h.found >= 6);
-        QVERIFY(h.unknown.contains("MUI_CFG_FUTURE_THING"));
+        QVERIFY(h.unknown.contains("MUI_USE_FUTURE_THING"));
         // Compiler options and a report with equals signs read the same.
-        const Targets::Imported o = Targets::fromFirmware("-DMUI_USE_ARC=0 -DMUI_SC_STRINGS=0 -DMUI_CFG_KINETIC=1");
-        QVERIFY(o.profile.offTags.contains("arc") && o.profile.offSwitches.contains("MUI_SC_STRINGS") && !o.profile.offSwitches.contains("MUI_CFG_KINETIC"));
-        const Targets::Imported r = Targets::fromFirmware("MUI_CFG_BORDER = 0\nMUI_RT_TIMERS=0\n");
-        QVERIFY(r.profile.offSwitches.contains("MUI_CFG_BORDER") && r.profile.offSwitches.contains("MUI_RT_TIMERS"));
+        const Targets::Imported o = Targets::fromFirmware("-DMUI_USE_ARC=0 -DMUI_USE_STRINGS=0 -DMUI_USE_FLICK=1");
+        QVERIFY(o.profile.offTags.contains("arc") && o.profile.offSwitches.contains("MUI_USE_STRINGS") && !o.profile.offSwitches.contains("MUI_USE_FLICK"));
+        const Targets::Imported r = Targets::fromFirmware("MUI_USE_STYLES = 0\nMUI_USE_TIMERS=0\n");
+        QVERIFY(r.profile.offSwitches.contains("MUI_USE_STYLES") && r.profile.offSwitches.contains("MUI_USE_TIMERS"));
         // A file that sets nothing of the runtime's finds nothing.
         QCOMPARE(Targets::fromFirmware("int main(void) { return 0; }").found, 0);
     }
@@ -322,11 +321,11 @@ private slots:
         p.screenText.insert("a", "<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>");
         QVERIFY(Targets::violations(p).isEmpty());                                 // Full allows all of it
         p.target = Targets::withTag(p.target, "chart", false);
-        p.target = Targets::withSwitch(p.target, "MUI_CFG_SHADOW", false);
+        p.target = Targets::withSwitch(p.target, "MUI_USE_SHADOW", false);
         const QList<Targets::Violation> v = Targets::violations(p);
         QStringList what;
         for (const Targets::Violation &x : v) { QCOMPARE(x.screen, QString("a")); what << x.what; }
-        QVERIFY2(what.contains("chart") && what.contains("MUI_CFG_SHADOW"), qPrintable(what.join(',')));
+        QVERIFY2(what.contains("chart") && what.contains("MUI_USE_SHADOW"), qPrintable(what.join(',')));
         QVERIFY(!what.contains("label"));
         QCOMPARE(p.screenText.value("a"), QString("<mui><label text=\"x\"/><chart/><panel shadow=\"4\"/></mui>"));
     }
@@ -364,39 +363,32 @@ private slots:
         QVERIFY(compile(tabs).isEmpty());                       // the profile ends with its scope
         {
             TargetProfile t;
-            t.limits.insert("MUI_CFG_TABS_MAX", 2);
+            t.limits.insert("MUI_MAX_TABS", 2);
             Targets::CompilerProfile scope(t, false);
-            QVERIFY2(compile(tabs).contains("MUI_CFG_TABS_MAX"), qPrintable(compile(tabs)));
+            QVERIFY2(compile(tabs).contains("MUI_MAX_TABS"), qPrintable(compile(tabs)));
         }
     }
 
-    // The memory modes of an older Studio open as the closest profile, and the new choice is saved and read back.
-    void anOldMemoryModeOpensAsTheClosestProfile()
+    // The choice of memory is saved and read back, and a project of an older Studio opens.
+    void theMemoryChoiceIsSavedAndRead()
     {
-        QCOMPARE(Targets::profileOfLegacyMemory("static"), QString("constrained"));
-        QCOMPARE(Targets::profileOfLegacyMemory("pool"), QString("standard"));
-        QCOMPARE(Targets::profileOfLegacyMemory("heap"), QString("dynamic"));
         QTemporaryDir dir;
         QFile f(dir.filePath("old.muiproj"));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("<muiproj name=\"Old\" output=\"build\">\n  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n  <target memory=\"heap\" memory-size=\"9000\" image-work=\"640\"/>\n</muiproj>\n");
+        f.write("<muiproj name=\"Old\" output=\"build\">\n  <display width=\"320\" height=\"240\" format=\"rgb565\"/>\n"
+                "  <target memory-profile=\"dynamic\">\n    <off switch=\"MUI_CFG_SHADOW\"/>\n    <limit name=\"MUI_CFG_TABS_MAX\" value=\"2\"/>\n  </target>\n</muiproj>\n");
         f.close();
         Project p;
         QString error;
         QVERIFY2(p.load(dir.filePath("old.muiproj"), &error), qPrintable(error));
-        QCOMPARE(p.target.memProfile, QString("dynamic"));
-        QCOMPARE(p.target.legacyMemory, QString("heap"));
-        QCOMPARE(p.target.memSize.value("screen"), 9000);
-        QCOMPARE(p.target.memSize.value("image"), 640);
-        p.target.legacyMemory.clear();
-        p.target.memMode.insert("display", "alloc");
+        QVERIFY(p.target.allocate);
+        QVERIFY(p.target.offSwitches.isEmpty() && p.target.limits.isEmpty());      // names that are gone
+        p.target.memSize.insert("screen", 9000);
         QVERIFY2(p.save(&error), qPrintable(error));
         Project q;
         QVERIFY2(q.load(p.path(), &error), qPrintable(error));
-        QCOMPARE(q.target.memProfile, QString("dynamic"));
-        QCOMPARE(q.target.memMode.value("display"), QString("alloc"));
+        QVERIFY(q.target.allocate);
         QCOMPARE(q.target.memSize.value("screen"), 9000);
-        QVERIFY(q.target.legacyMemory.isEmpty());
     }
 
     // The pool follows the runtime's formula: its worked example is 280 bytes, and the largest screen counts.
@@ -424,11 +416,11 @@ private slots:
         QCOMPARE(e.largestBytes, e.pages.at(1).bytes);
         QVERIFY(e.largestBytes > 280);
         QCOMPARE(e.stride, 256);                                       // 128 pixels of 16 bits
-        QCOMPARE(e.need("screen", false), (e.largestBytes + 216 + 7) & ~7);       // the largest screen, and the free list of a static block
-        QCOMPARE(e.need("display", false), (e.stride * 16 * 2 + 4 + 7) & ~7);        // 16 lines of the display twice, with a header
+        QCOMPARE(e.need("screen", false), (e.largestBytes + e.largestBytes / 4 + 256 + 7) & ~7);  // one page, with a margin
+        QCOMPARE(e.need("bands", false), e.stride * 16 * 2);                       // 16 lines of the display, twice
         QCOMPARE(e.need("storage", false), e.external ? 512 : 0);
         // It is in the build report.
-        QVERIFY2(StaticExporter::run(p, StaticExportOptions()).needs.join('\n').contains("Screen: allocated"), "report");
+        QVERIFY2(StaticExporter::run(p, StaticExportOptions()).needs.join('\n').contains("Screen: "), "report");
     }
 
     // The build refuses what the target left out, and says so with the screen. The C export writes the target into config.h.
@@ -453,67 +445,61 @@ private slots:
         QVERIFY2(b.errors.join(' ').contains("a uses <chart>"), qPrintable(b.errors.join(' ')));
         // Inside the profile, the build works and the report and config.h say what the target is.
         p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
-        p.target = Targets::withSwitch(p.target, "MUI_CFG_KINETIC", false);
+        p.target = Targets::withSwitch(p.target, "MUI_USE_FLICK", false);
         r = StaticExporter::run(p, options);
         QVERIFY2(r.ok, qPrintable(r.errors.join(' ')));
         QVERIFY(r.needs.join('\n').contains("The target of this project"));
         QFile config(QDir(r.outputDir).filePath("config.h"));
         QVERIFY(config.open(QIODevice::ReadOnly));
         const QString text = QString::fromUtf8(config.readAll());
-        QVERIFY(text.contains("The target of the project") && text.contains("#define MUI_CFG_KINETIC 0"));
-        // Where the memory of each feature comes from: the standard profile allocates the screen and the image rows, and the
-        // display band, the storage buffer, and the script block are static blocks. The profile of the project changes it.
+        QVERIFY(text.contains("The target of the project") && text.contains("#include \"mui_conf.h\""));
+        // The exported code carries the library's own configuration header, and one place for memory.
         const auto exported = [&](const char *name) {
             QFile f(QDir(StaticExporter::run(p, options).outputDir).filePath(name));
             return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
         };
-        QCOMPARE(p.target.memProfile, QString("standard"));
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 1") && exported("config.h").contains("#define MUI_RT_MEM_DISPLAY 0") && exported("config.h").contains("#define MUI_RT_MEM_DISPLAY_SIZE"));
-        QVERIFY(exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 1"));
-        QVERIFY(exported("ui.c").contains("g_mem_display") && !exported("ui.c").contains("g_mem_screen") && exported("ui.c").contains("return UI_MALLOC(n)"));
-        QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Display band: static"));
-        p.target.memProfile = "constrained";
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 0") && exported("config.h").contains("#define MUI_CFG_STDLIB_ALLOC 0"));
-        QVERIFY(exported("ui.c").contains("g_mem_screen") && !exported("ui.c").contains("malloc"));
-        p.target.memProfile = "dynamic";
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_DISPLAY 1") && !exported("ui.c").contains("g_arena"));
-        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("allocated. There is nothing to size"), "report");
-        p.target.memProfile = "standard";
-        p.target.memMode.insert("screen", "static");
+        QVERIFY2(exported("mui_conf.h").contains("#define MUI_USE_LABEL 1") && exported("mui_conf.h").contains("#define MUI_USE_FLICK 0"), qPrintable(exported("mui_conf.h")));
+        QVERIFY(!exported("mui_conf.h").contains("#define MUI_USE_CHART 1\n"));
+        QVERIFY(exported("config.h").contains("#define UI_MEM_SCREEN ") && exported("config.h").contains("#define UI_MEM_BANDS "));
+        QVERIFY(exported("ui.c").contains("config.memory.screen.ptr = screen_mem") && !exported("ui.c").contains("malloc"));
+        QVERIFY(StaticExporter::run(p, options).needs.join('\n').contains("Memory: fixed buffers"));
+        p.target.allocate = true;
+        QVERIFY(exported("ui.c").contains("config.alloc = malloc") && !exported("ui.c").contains("_mem[") && !exported("config.h").contains("UI_MEM_SCREEN"));
+        QVERIFY2(StaticExporter::run(p, options).needs.join('\n').contains("your allocator"), "report");
+        p.target.allocate = false;
         p.target.memSize.insert("screen", 9000);
-        QVERIFY(exported("config.h").contains("#define MUI_RT_MEM_SCREEN 0") && exported("config.h").contains("#define MUI_RT_MEM_SCREEN_SIZE 9000"));
-        p.target.memMode.clear();
+        QVERIFY(exported("config.h").contains("#define UI_MEM_SCREEN 9000"));
         p.target.memSize.clear();
         // A script feature that the target turned off fails the build at its line.
         p.screenText.insert("a", "<mui><label id=\"t\"/><script type=\"muis\">void tick() { }\nvoid on_open() {\n    after(100, tick);\n}</script></mui>");
-        p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", false);
+        p.target = Targets::withSwitch(p.target, "MUI_USE_TIMERS", false);
         r = StaticExporter::run(p, options);
-        QVERIFY2(!r.ok && r.errors.join(' ').contains("MUI_RT_TIMERS"), qPrintable(r.errors.join(' ')));
+        QVERIFY2(!r.ok && r.errors.join(' ').contains("MUI_USE_TIMERS"), qPrintable(r.errors.join(' ')));
         b = BundleBuilder::run(p);
-        QVERIFY2(!b.ok && b.errors.join(' ').contains("MUI_RT_TIMERS"), qPrintable(b.errors.join(' ')));
-        p.target = Targets::withSwitch(p.target, "MUI_RT_TIMERS", true);
+        QVERIFY2(!b.ok && b.errors.join(' ').contains("MUI_USE_TIMERS"), qPrintable(b.errors.join(' ')));
+        p.target = Targets::withSwitch(p.target, "MUI_USE_TIMERS", true);
         QVERIFY2(StaticExporter::run(p, options).ok, "with the timers on it builds");
         p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
         // The runtime's limits: a table with the defaults, and the ones in a screen are checked when they are set.
         QVERIFY(Targets::limitRows().size() >= 20);
         bool tabsRow = false;
-        for (const Targets::LimitRow &row : Targets::limitRows()) tabsRow = tabsRow || (row.key == "MUI_CFG_TABS_MAX" && row.defaultValue == 6 && row.enforced);
+        for (const Targets::LimitRow &row : Targets::limitRows()) tabsRow = tabsRow || (row.key == "MUI_MAX_TABS" && row.defaultValue == 6 && row.enforced);
         QVERIFY(tabsRow);
         TargetProfile lowered;
-        lowered.limits.insert("MUI_RT_TIMER_MAX", 2);        // 8 by default, 36 bytes each
+        lowered.limits.insert("MUI_MAX_TIMERS", 2);        // 8 by default, 36 bytes each
         QCOMPARE(Targets::limitRamSaved(lowered), 6 * 36);
         QCOMPARE(Targets::limitRamSaved(TargetProfile()), 0);
-        p.target.limits.insert("MUI_CFG_TABS_MAX", 2);
-        p.target.limits.insert("MUI_RT_DEPTH_MAX", 2);
-        p.target.limits.insert("MUI_SC_ID", 4);
+        p.target.limits.insert("MUI_MAX_TABS", 2);
+        p.target.limits.insert("MUI_MAX_DEPTH", 2);
+        p.target.limits.insert("MUI_MAX_SCRIPT_ID", 4);
         p.screenText.insert("a", "<mui><tabview><tab/><tab/><tab/></tabview><panel><panel><label id=\"longname\"/></panel></panel></mui>");
         const QList<Targets::Violation> lv = Targets::violations(p);
         QStringList lw;
         for (const Targets::Violation &x : lv) lw << x.what;
         QVERIFY2(lw.join('|').contains("tabs of a tab view") && lw.join('|').contains("nesting of <label>") && lw.join('|').contains("longname"), qPrintable(lw.join('|')));
-        p.target.limits.remove("MUI_CFG_TABS_MAX");
-        p.target.limits.remove("MUI_RT_DEPTH_MAX");
-        p.target.limits.remove("MUI_SC_ID");
+        p.target.limits.remove("MUI_MAX_TABS");
+        p.target.limits.remove("MUI_MAX_DEPTH");
+        p.target.limits.remove("MUI_MAX_SCRIPT_ID");
         p.screenText.insert("a", "<mui><label text=\"x\"/></mui>");
         // Limits: too many screens, or too many elements on one.
         p.target.limits.insert("screens", 1);

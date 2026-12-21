@@ -33,7 +33,7 @@ struct PoolEstimate {
     // that the firmware sets (16 in the exported ui_port_display()).
     int need(const QString &feature, bool forExport, int bandLines = 16) const;
     // Lines for a build report: each feature, static with the size to set, or allocated.
-    QStringList describe(const TargetProfile &target, int bandLines = 16) const;
+    QStringList describe(const TargetProfile &target, int bandLines = 16, bool onePage = false) const;
     // The bytes of one copy of a template, or 0 if there is none: the figure to add for each copy that can be on a screen.
     int copyBytes = 0;
     QString copyName;

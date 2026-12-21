@@ -87,16 +87,6 @@ const void *resolve(char kind, const char *name, void *user)
     return nullptr;
 }
 
-const mui_rt_tag_t *const g_tags[] = {
-    &mui_rt_tag_mui,   &mui_rt_tag_panel,   &mui_rt_tag_label,   &mui_rt_tag_button,
-    &mui_rt_tag_checkbox, &mui_rt_tag_toggle, &mui_rt_tag_slider,    &mui_rt_tag_progress,
-    &mui_rt_tag_separator, &mui_rt_tag_textfield, &mui_rt_tag_image, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
-    &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
-    &mui_rt_tag_listbox, &mui_rt_tag_scrollview,
-    &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio, &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner,
-    &mui_rt_tag_scrollbar, &mui_rt_tag_chart,
-};
-
 void flushNothing(void *, const mui_rect_t *, const uint8_t *, uint32_t) {}
 
 // Writes the tree the way the runtime reads it, with the element's uid as its
@@ -149,17 +139,17 @@ bool Renderer::prepare(int w, int h)
     m_frame = QImage(w, h, QImage::Format_ARGB32);
     m_frame.fill(0);
 
-    mui_display_t d;
-    std::memset(&d, 0, sizeof d);
-    d.width = int16_t(w);
-    d.height = int16_t(h);
-    d.band_lines = 1;
-    d.flush = flushNothing;
-    d.framebuffer = m_frame.bits();
-    if (!mui_init(&d)) return false;
+    mui_config_t c;
+    std::memset(&c, 0, sizeof c);
+    c.width = int16_t(w);
+    c.height = int16_t(h);
+    c.flush = flushNothing;
+    c.framebuffer = m_frame.bits();
+    c.alloc = std::malloc;
+    c.free = std::free;
+    if (!mui_begin(&c)) return false;
     mui_style_dark();
     mui_style()->font = &g_font;
-    mui_rt_register(g_tags, uint8_t(sizeof g_tags / sizeof g_tags[0]));
     mui_rt_set_resolver(resolve, nullptr);
     mui_rt_set_preview(true);      // draw every dialog open, so you can design it
     m_w = w;

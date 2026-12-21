@@ -59,7 +59,7 @@ static int crc_follows(const char *name)
 int main(void)
 {
     static const int32_t each[] = { 20, 3, 60, 1, 565, 1, 500, 0, 0 };
-    mui_display_t d;
+    mui_config_t d;
     memset(&d, 0, sizeof d);
     d.width = 320;
     d.height = 240;
@@ -133,7 +133,7 @@ int main(void)
     ui_tick(20);
     CHECK(g_full > 0);
     /* A script's animate() works, so the export turned animation on. */
-    CHECK(MUI_CFG_ANIM);
+    CHECK(MUI_USE_ANIM);
     CHECK(ui_main_list->rect.x == 10);
     mui_emit(ui_main_move, MUI_EV_CLICKED);
     ui_tick(20);

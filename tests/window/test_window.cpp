@@ -1771,9 +1771,8 @@ private slots:
         QCOMPARE(abs("b"), b);
     }
 
-    // The group of the export: a panel with no box, as the code that the exporter writes calls it, behind MUI_CFG_PANEL_NONE, and config.h
-    // turns the switch on only when a screen has a group.
-    void theExportTurnsTheBoxOffBehindTheSwitch()
+    // The group of the export: a panel with no box, as the code that the exporter writes calls it.
+    void theExportTurnsTheBoxOff()
     {
         QTemporaryDir dir;
         Project p;
@@ -1792,13 +1791,8 @@ private slots:
         QFile c(QDir(r.outputDir).filePath("ui.c"));
         QVERIFY(c.open(QIODevice::ReadOnly));
         const QString code = QString::fromUtf8(c.readAll());
-        const int at = code.indexOf("mui_panel_set_box(");
-        QVERIFY(at > 0);
-        QVERIFY(code.lastIndexOf("#if MUI_CFG_PANEL_NONE", at) > code.lastIndexOf("#endif", at));     // inside its own switch
+        QVERIFY(code.contains("mui_panel_set_box("));
         QVERIFY(!code.contains("mui_panel_set_color"));                                               // "none" is not a color
-        QFile h(QDir(r.outputDir).filePath("config.h"));
-        QVERIFY(h.open(QIODevice::ReadOnly));
-        QVERIFY(QString::fromUtf8(h.readAll()).contains("#define MUI_CFG_PANEL_NONE 1"));
     }
 
     // A row whose values differ is blank and says "(mixed)", so that the box can't be read as one value. Typing a value sets all.
@@ -2616,7 +2610,7 @@ private slots:
         // Turn the chart and the shadow off for the board.
         m_win->m_project.edit("Target", [](Project &p) {
             p.target = Targets::withTag(p.target, "chart", false);
-            p.target = Targets::withSwitch(p.target, "MUI_CFG_SHADOW", false);
+            p.target = Targets::withSwitch(p.target, "MUI_USE_SHADOW", false);
         });
         QVERIFY(!itemOf("chart")->flags().testFlag(Qt::ItemIsEnabled));
         QVERIFY(itemOf("chart")->toolTip(0).contains("chart"));
@@ -2637,7 +2631,7 @@ private slots:
         QTest::mouseClick(add, Qt::LeftButton);
         panel->editor()->setPlainText(".x { shadow: 3; radius: 2 }");
         panel->checkNow();
-        QVERIFY2(panel->problemText().contains("leaves out MUI_CFG_SHADOW"), qPrintable(panel->problemText()));
+        QVERIFY2(panel->problemText().contains("leaves out MUI_USE_SHADOW"), qPrintable(panel->problemText()));
         // Back to Full: all of it returns.
         m_win->m_project.edit("Target", [](Project &p) { p.target = TargetProfile(); });
         QVERIFY(itemOf("chart")->flags().testFlag(Qt::ItemIsEnabled));
@@ -2841,28 +2835,23 @@ private slots:
         emit preset->activated(preset->currentIndex());
         QVERIFY(rowOf("textarea")->checkState(0) == Qt::Unchecked);
         QVERIFY(rowOf("label")->checkState(0) == Qt::Checked);
-        QVERIFY(rowOf("MUI_CFG_BORDER")->checkState(0) == Qt::Checked);
+        QVERIFY(rowOf("MUI_USE_STYLES")->checkState(0) == Qt::Checked);
         // A preset says what the runtime measured for it. Your own profile says that its sizes are estimates.
         auto *presetNote = dialog.findChild<QLabel *>("presetNote");
         Targets::Preset standard;
         for (const Targets::Preset &pr : Targets::presets()) if (pr.name == "standard") standard = pr;
         QVERIFY2(presetNote->text().contains(QString::number(standard.flash) + " bytes of flash") && presetNote->text().contains(QString::number(standard.ram) + " bytes of RAM") && standard.flash > 0, qPrintable(presetNote->text()));
         // The float row and the Display tab's box are one setting.
-        QVERIFY(rowOf("MUI_SC_FLOAT")->checkState(0) == Qt::Unchecked);
+        QVERIFY(rowOf("MUI_USE_FLOAT")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
-        // The memory profile sets the five features, and a row that you change is kept as yours.
-        auto *profile = dialog.findChild<QComboBox *>("targetMemoryProfile");
-        QVERIFY(profile && profile->currentData().toString() == "standard");
-        QCOMPARE(dialog.findChild<QComboBox *>("memMode:screen")->currentData().toString(), QString("alloc"));
-        QCOMPARE(dialog.findChild<QComboBox *>("memMode:display")->currentData().toString(), QString("static"));
-        profile->setCurrentIndex(profile->findData("constrained"));
-        emit profile->activated(profile->currentIndex());
-        QCOMPARE(dialog.findChild<QComboBox *>("memMode:screen")->currentData().toString(), QString("static"));
-        auto *screenMode = dialog.findChild<QComboBox *>("memMode:image");
-        screenMode->setCurrentIndex(screenMode->findData("alloc"));
-        dialog.findChild<QSpinBox *>("memSize:display")->setValue(5120);
+        // Memory is buffers or your allocator, with a size of your own for a buffer.
+        auto *memory = dialog.findChild<QComboBox *>("targetMemory");
+        QVERIFY(memory && !memory->currentData().toBool());
+        dialog.findChild<QSpinBox *>("memSize:bands")->setValue(5120);
+        memory->setCurrentIndex(1);
+        QVERIFY(!dialog.findChild<QSpinBox *>("memSize:bands")->isEnabled());
         // The runtime's limits are in a table with the default, and a value that you set is saved with the profile.
-        auto *timers = dialog.findChild<QSpinBox *>("limit:MUI_RT_TIMER_MAX");
+        auto *timers = dialog.findChild<QSpinBox *>("limit:MUI_MAX_TIMERS");
         QVERIFY(timers && dialog.findChild<QTableWidget *>("limitTable")->rowCount() >= 20);
         timers->setValue(4);
         // Limits are numbers, and Ok writes the profile into the project, as one undo step.
@@ -2872,11 +2861,9 @@ private slots:
         QCOMPARE(p.undo()->index() - steps, 1);
         QCOMPARE(p.target.preset, QString("standard"));
         QCOMPARE(p.target.limits.value("screens"), 3);
-        QCOMPARE(p.target.limits.value("MUI_RT_TIMER_MAX"), 4);
-        QCOMPARE(p.target.memProfile, QString("constrained"));
-        QCOMPARE(p.target.memMode.value("image"), QString("alloc"));
-        QCOMPARE(p.target.memMode.size(), 1);
-        QCOMPARE(p.target.memSize.value("display"), 5120);
+        QCOMPARE(p.target.limits.value("MUI_MAX_TIMERS"), 4);
+        QVERIFY(p.target.allocate);
+        QCOMPARE(p.target.memSize.value("bands"), 5120);
         QVERIFY(p.noFloat && !Targets::tagAllowed(p.target, "textarea"));
         p.undo()->undo();
         QVERIFY(p.target.isFull() && !p.noFloat);
@@ -2894,7 +2881,7 @@ private slots:
         const QString path = m_dir->filePath("firmware_config.h");
         QFile f(path);
         QVERIFY(f.open(QIODevice::WriteOnly));
-        const QByteArray original = "#define MUI_USE_CHART 0\n#define MUI_USE_ARC 0\n#define MUI_CFG_SHADOW 0\n#define MUI_SC_FLOAT 0\n";
+        const QByteArray original = "#define MUI_USE_CHART 0\n#define MUI_USE_ARC 0\n#define MUI_USE_SHADOW 0\n#define MUI_USE_FLOAT 0\n";
         f.write(original);
         f.close();
         ProjectPropertiesDialog dialog(&p, 3);
@@ -2909,7 +2896,7 @@ private slots:
         };
         QVERIFY(rowOf("chart")->checkState(0) == Qt::Unchecked && rowOf("arc")->checkState(0) == Qt::Unchecked);
         QVERIFY(rowOf("label")->checkState(0) == Qt::Checked);
-        QVERIFY(rowOf("MUI_CFG_SHADOW")->checkState(0) == Qt::Unchecked);
+        QVERIFY(rowOf("MUI_USE_SHADOW")->checkState(0) == Qt::Unchecked);
         QVERIFY(!dialog.findChild<QCheckBox *>("scriptFloat")->isChecked());
         QVERIFY(dialog.findChild<QLabel *>("targetNote")->text().contains("Matched firmware_config.h"));
         QCOMPARE(dialog.findChild<QComboBox *>("targetPreset")->currentText(), QString("Custom"));
@@ -2925,7 +2912,7 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), original);
         dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-        QVERIFY(p.noFloat && p.target.offTags.contains("chart") && p.target.offSwitches.contains("MUI_CFG_SHADOW"));
+        QVERIFY(p.noFloat && p.target.offTags.contains("chart") && p.target.offSwitches.contains("MUI_USE_SHADOW"));
     }
 
     // A template is made in the tree, designed on the canvas like a screen, and deleted and brought back.

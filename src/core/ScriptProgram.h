@@ -12,7 +12,7 @@
 #include "core/Document.h"
 
 extern "C" {
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 #include "mui_sc_xml.h"
 }
 

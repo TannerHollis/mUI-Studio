@@ -395,8 +395,22 @@ BundleReport run(const Project &project)
         write(QStringLiteral("board_api.h"), apiHeader);
         write(QStringLiteral("board_api.c"), apiSource);
     }
+    // The configuration of a firmware for this bundle.
+    mui_bundle_uses_t uses{};
+    char why[96];
+    if (!mui_bundle_uses(&uses, image.file, image.file_size, 0, why)) rep.errors << QObject::tr("Could not read the bundle back: %1").arg(QString::fromUtf8(why));
     mui_bundle_free(&image);
-    if (rep.errors.isEmpty()) rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Pool::estimate(project).describe(project.target) + Targets::describe(project);
+    if (rep.errors.isEmpty()) {
+        const QByteArray conf = Targets::confHeader(project.target, project.noFloat, uses);
+        QSaveFile f(out.filePath(QStringLiteral("mui_conf.h")));
+        if (!conf.isEmpty() && f.open(QIODevice::WriteOnly) && f.write(conf) == conf.size() && f.commit()) rep.files << QStringLiteral("mui_conf.h");
+        else rep.errors << QObject::tr("Could not write %1.").arg(out.filePath(QStringLiteral("mui_conf.h")));
+    }
+    if (rep.errors.isEmpty()) {
+        rep.needs = RuntimeNeedsOf::scan(project, code).describe() + Pool::estimate(project).describe(project.target, 16, true) + Targets::describe(project);
+        if (uses.script_memory)
+            rep.needs << QObject::tr("The scripts need %1 bytes: give them as mui_rt_app_t.script, or give mui_config_t an allocator.").arg(uses.script_memory);
+    }
     rep.ok = rep.errors.isEmpty();
     return rep;
 }

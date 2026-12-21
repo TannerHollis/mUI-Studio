@@ -20,6 +20,7 @@
 #include "core/ScriptCheck.h"
 #include "core/ScriptStarter.h"
 #include "core/TargetProfile.h"
+#include "mui/mui_rt_target.h"
 #include "core/ScriptSyntax.h"
 #include "render/Renderer.h"
 
@@ -820,18 +821,18 @@ private slots:
     {
         TargetProfile profile;
         QCOMPARE(Targets::scriptWithout(profile, false), quint16(0));
-        profile = Targets::withSwitch(profile, "MUI_SC_STRINGS", false);
-        profile = Targets::withSwitch(profile, "MUI_RT_TIMERS", false);
+        profile = Targets::withSwitch(profile, "MUI_USE_STRINGS", false);
+        profile = Targets::withSwitch(profile, "MUI_USE_TIMERS", false);
         const quint16 without = Targets::scriptWithout(profile, false);
         QVERIFY(without != 0);
         const QList<ScriptCheck::TypedBlock> blocks{ { "void tick() { }\nvoid f() {\n    after(100, tick);\n}\n" } };
         QVERIFY(ScriptCheck::checkTyped(blocks).isEmpty());                                  // the board has them
         const QList<ScriptCheck::Problem> refused = ScriptCheck::checkTyped(blocks, {}, {}, nullptr, {}, false, without);
         QVERIFY(!refused.isEmpty());
-        QVERIFY2(refused.first().message.contains("MUI_RT_TIMERS"), qPrintable(refused.first().message));
+        QVERIFY2(refused.first().message.contains("MUI_USE_TIMERS"), qPrintable(refused.first().message));
         QCOMPARE(refused.first().line, 3);
-        // What requires a switch goes off with it: MUI_SC_ATTACH needs the handlers.
-        QVERIFY(Targets::scriptWithout(Targets::withSwitch(TargetProfile(), "MUI_RT_HANDLERS", false), false) != 0);
+        // What requires a switch goes off with it.
+        QVERIFY(Targets::scriptWithout(Targets::withSwitch(TargetProfile(), "MUI_USE_SCRIPTS", false), false) & MUI_RT_SCRIPT_TIMERS);
         QCOMPARE(Targets::scriptWithout(Targets::withTag(TargetProfile(), "chart", false), false), quint16(0));
     }
 

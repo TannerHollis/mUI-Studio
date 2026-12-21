@@ -22,9 +22,9 @@ add_executable(exported exported.c ${EXPORTED} ${MUI_CORE})
 target_include_directories(exported PRIVATE ${C_DIR} ${MUI_ROOT}/include)
 target_compile_definitions(exported PRIVATE MUI_CONFIG_FILE="config.h")
 
-add_executable(bundled bundle.c ${BUNDLE} ${MUI_CORE} ${MUI_RT} ${MUI_ROOT}/rt/sc/mui_rt_sc.c ${MUI_ROOT}/rt/sc/mui_sc_vm.c)
-target_compile_definitions(bundled PRIVATE MUI_CFG_STDLIB_ALLOC=1 MUI_RT_MEM_PROFILE=MUI_RT_MEM_DYNAMIC)
-target_include_directories(bundled PRIVATE ${BUNDLE_DIR} ${MUI_ROOT}/include ${MUI_ROOT}/rt/include ${MUI_ROOT}/rt/sc)
+add_executable(bundled bundle.c ${BUNDLE} ${MUI_CORE} ${MUI_RT})
+target_compile_definitions(bundled PRIVATE MUI_CONFIG_FILE="mui_conf.h")
+target_include_directories(bundled PRIVATE ${BUNDLE_DIR} ${BUNDLE_DIR}/.. ${MUI_ROOT}/include ${MUI_ROOT}/rt/include)
 
 if(NOT MSVC)
     target_link_libraries(exported PRIVATE m)

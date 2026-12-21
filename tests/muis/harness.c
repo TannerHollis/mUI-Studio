@@ -46,7 +46,7 @@ static void click(const mui_obj_t *o)
 
 int main(void)
 {
-    mui_display_t d;
+    mui_config_t d;
     memset(&d, 0, sizeof d);
     d.width = 320;
     d.height = 240;

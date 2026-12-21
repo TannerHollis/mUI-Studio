@@ -6,7 +6,7 @@
 #include "core/ScriptCheck.h"
 #include "core/ScriptIntel.h"
 #include "core/ScriptSyntax.h"
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 
 using ScriptCheck::checkTyped;
 

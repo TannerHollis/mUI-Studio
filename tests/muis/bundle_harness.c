@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /* A firmware for the bundle that Studio builds from the fixture in this folder: it compiles the C arrays and the
- * generated board_api.c, starts the script engine with mui_rt_sc_start(), and clicks through the screens. */
+ * generated board_api.c, starts the runtime with mui_rt_begin(), and clicks through the screens.
+ * The library in it is built with the mui_conf.h of the same bundle. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mui/mui_rt_sc.h"
@@ -45,7 +47,6 @@ static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint
 static void turn(void)
 {
     mui_tick(20);
-    mui_rt_tick(20);
     mui_refresh();
 }
 
@@ -61,34 +62,23 @@ static void click(const mui_obj_t *o)
 
 int main(void)
 {
-    mui_display_t d;
+    mui_config_t d;
     memset(&d, 0, sizeof d);
     d.width = 320;
     d.height = 240;
-    d.band_lines = 16;
     d.flush = flush;
-    CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_slider,
-                                                &mui_rt_tag_progress,
-                                                &mui_rt_tag_panel,
-                                                &mui_rt_tag_listbox, &mui_rt_tag_scrollview,
-                                                &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio, &mui_rt_tag_textarea,
-                                                &mui_rt_tag_scrollbar, &mui_rt_tag_tooltip, &mui_rt_tag_chart,
-                                                &mui_rt_tag_arc, &mui_rt_tag_spinner };
-    mui_rt_register(tags, 17);
-
-    static uint32_t memory[512];
-    mui_rt_sc_config_t config;
-    memset(&config, 0, sizeof config);
-    config.memory = memory;
-    config.memory_size = sizeof memory;
-    config.boards = board_api_table;
-    config.board_count = BOARD_API_COUNT;
-    config.load = load;
-    config.save = save;
-    CHECK(mui_rt_set_bundle(&mui_ui));
-    CHECK(mui_rt_sc_start(&mui_ui, &config) == MUI_SC_OK);
-    CHECK(mui_rt_navigate(MUI_SCREEN_MAIN));
+    d.alloc = malloc;
+    d.free = free;
+    CHECK(mui_begin(&d));
+    mui_rt_app_t app;
+    memset(&app, 0, sizeof app);
+    app.opened = &mui_ui;
+    app.start = MUI_SCREEN_MAIN;
+    app.boards = board_api_table;
+    app.board_count = BOARD_API_COUNT;
+    app.load = load;
+    app.save = save;
+    CHECK(mui_rt_begin(&app));
     turn();
 
     click(element("go"));

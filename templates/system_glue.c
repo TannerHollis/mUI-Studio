@@ -147,7 +147,7 @@ static void ui_timers_run(uint32_t ms)
     }
 }
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 static void ui_set_value(void *target, int32_t v)
 {
     mui_obj_t *o = (mui_obj_t *)target;
@@ -173,11 +173,11 @@ static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms, in
     int32_t from = 0;
     const char *text = NULL;
     if (!o || ms < 0 || ms > 65535 || !muis_element_get(id, n, &from, &text) || text) return false;
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
     /* the order of the names that animate() takes */
     static const mui_ease_t eases[] = {
         MUI_EASE_LINEAR, MUI_EASE_IN, MUI_EASE_OUT, MUI_EASE_IN_OUT,
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
         MUI_EASE_OVERSHOOT, MUI_EASE_BOUNCE
 #endif
     };
@@ -186,7 +186,7 @@ static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms, in
     if (!strcmp(n, "y")) return mui_obj_animate(o, MUI_PROP_Y, to, (uint16_t)ms, ease);
     if (!strcmp(n, "w")) return mui_obj_animate(o, MUI_PROP_WIDTH, to, (uint16_t)ms, ease);
     if (!strcmp(n, "h")) return mui_obj_animate(o, MUI_PROP_HEIGHT, to, (uint16_t)ms, ease);
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     if (!strcmp(n, "opacity")) return mui_obj_animate(o, MUI_PROP_OPACITY, to, (uint16_t)ms, ease);
 #endif
     if (!strcmp(n, "value")) {
@@ -244,7 +244,7 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
         *result = ui_element(texts[0]) != NULL;
         return true;
     case MUIS_SYS_SOURCE: {         /* texts[0] is a buffer of 32 bytes for the id */
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         const mui_obj_t *from = mui_event_source();
         const ui_element_t *e = from && g_current ? g_current->elements : NULL;
         for (; e && e->id; e++)
@@ -260,7 +260,7 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
         *result = (int32_t)g_millis;
         return true;
     case MUIS_SYS_STOP:
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         mui_event_stop();
 #endif
         return true;

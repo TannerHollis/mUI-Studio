@@ -4,16 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const mui_rt_tag_t *const g_tags[] = {
-    &mui_rt_tag_mui,      &mui_rt_tag_panel,    &mui_rt_tag_label,     &mui_rt_tag_button,
-    &mui_rt_tag_checkbox, &mui_rt_tag_toggle,   &mui_rt_tag_slider,    &mui_rt_tag_progress,
-    &mui_rt_tag_separator, &mui_rt_tag_textfield, &mui_rt_tag_image,   &mui_rt_tag_row,
-    &mui_rt_tag_column,   &mui_rt_tag_grid,     &mui_rt_tag_tabview,   &mui_rt_tag_tab,
-    &mui_rt_tag_keyboard, &mui_rt_tag_dialog,   &mui_rt_tag_listbox,   &mui_rt_tag_scrollview,
-    &mui_rt_tag_combobox, &mui_rt_tag_roller,   &mui_rt_tag_radio,     &mui_rt_tag_textarea,
-    &mui_rt_tag_arc,      &mui_rt_tag_spinner,  &mui_rt_tag_scrollbar, &mui_rt_tag_chart,
-};
-
 static uint16_t *g_frame;
 static int g_w, g_h;
 
@@ -32,18 +22,18 @@ static int prepare(int w, int h)
     }
     uint16_t *frame = (uint16_t *)calloc((size_t)w * (size_t)h, sizeof *frame);
     if (!frame) return 0;
-    mui_display_t d;
-    memset(&d, 0, sizeof d);
-    d.width = (int16_t)w;
-    d.height = (int16_t)h;
-    d.band_lines = 1;
-    d.flush = flush_nothing;
-    d.framebuffer = (uint8_t *)frame;
-    if (!mui_init(&d)) {
+    mui_config_t c;
+    memset(&c, 0, sizeof c);
+    c.width = (int16_t)w;
+    c.height = (int16_t)h;
+    c.flush = flush_nothing;
+    c.framebuffer = (uint8_t *)frame;
+    c.alloc = malloc;
+    c.free = free;
+    if (!mui_begin(&c)) {
         free(frame);
         return 0;
     }
-    mui_rt_register(g_tags, (uint8_t)(sizeof g_tags / sizeof g_tags[0]));
     mui_rt_set_preview(true);       /* draw every dialog open, as the canvas does */
     g_frame = frame;
     g_w = w;

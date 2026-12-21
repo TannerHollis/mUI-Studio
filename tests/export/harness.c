@@ -29,13 +29,13 @@ static void write_frame(FILE *f)
     for (int y = 0; y < MUI_PROJECT_HEIGHT; y++) {
         for (int x = 0; x < MUI_PROJECT_WIDTH; x++) {
             uint32_t c = 0;
-#if MUI_CFG_FORMAT == MUI_FMT_ARGB8888
+#if MUI_FORMAT == MUI_FMT_ARGB8888
             c = ((const uint32_t *)g_frame)[y * MUI_PROJECT_WIDTH + x];
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB565
+#elif MUI_FORMAT == MUI_FMT_RGB565
             const uint16_t v = ((const uint16_t *)g_frame)[y * MUI_PROJECT_WIDTH + x];
             const uint32_t r = v >> 11, g = (v >> 5) & 63, b = v & 31;
             c = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
-#elif MUI_CFG_FORMAT == MUI_FMT_MONO1
+#elif MUI_FORMAT == MUI_FMT_MONO1
             const int on = (fb[y * MUI_STRIDE(MUI_PROJECT_WIDTH) + x / 8] >> (7 - x % 8)) & 1;
             c = on ? 0xFFFFFFu : 0u;
 #else
@@ -72,7 +72,7 @@ void ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)
 
 int main(int argc, char **argv)
 {
-    mui_display_t d;
+    mui_config_t d;
     memset(&d, 0, sizeof d);
     d.width = MUI_PROJECT_WIDTH;
     d.height = MUI_PROJECT_HEIGHT;

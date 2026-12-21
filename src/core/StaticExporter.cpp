@@ -156,8 +156,6 @@ bool writeText(const QString &path, const QString &text)
 struct Usage {
     QSet<QString> tags;
     bool style = false, border = false, shadow = false, opacity = false;
-    bool panelNone = false;     // a panel with bg="none"
-    bool flexWrap = false, flexAutosize = false;
     bool nav = false;           // a goto or back attribute
 };
 
@@ -322,6 +320,9 @@ private:
             }
         }
         const mui_sc_input_t in = program.input();
+        mui_sc_result_t compiled{};       // the image says what the scripts use
+        if (mui_sc_compile(&in, &compiled) && compiled.image) m_scriptImage = QByteArray(reinterpret_cast<const char *>(compiled.image), qsizetype(compiled.size));
+        mui_sc_result_free(&compiled);
         mui_sc_c_t files{};
         const bool ok = mui_sc_emit_c(&in, &files);
         for (size_t i = 0; i < files.result.diag_count; ++i)
@@ -530,7 +531,7 @@ private:
                     longest = qMax(longest, int(values.size()));
                     series << values;
                 }
-                const int count = qMin(3, int(series.size()));                       // MUI_CFG_CHART_SERIES_MAX
+                const int count = qMin(3, int(series.size()));                       // MUI_MAX_CHART_SERIES
                 const int points = attrRange(n, QStringLiteral("points"), longest > 1 ? longest : 20, 2, 1024);
                 L(QStringLiteral("%1 = mui_chart_create(%2, %3, %4);").arg(v, parent).arg(points).arg(count));
                 L(QStringLiteral("if (!%1) return false;").arg(v));
@@ -562,18 +563,12 @@ private:
                 if (justify.contains(n->attr(QStringLiteral("justify")))) L(QStringLiteral("mui_flex_set_justify(%1, %2);").arg(v, justifyNames[justify.indexOf(n->attr(QStringLiteral("justify")))]));
                 if (across.contains(n->attr(QStringLiteral("align")))) L(QStringLiteral("mui_flex_set_align(%1, %2);").arg(v, alignNames[across.indexOf(n->attr(QStringLiteral("align")))]));
                 if (parseBool(n, QStringLiteral("wrap"), false)) {
-                    m_usage.flexWrap = true;
-                    L(QStringLiteral("#if MUI_CFG_FLEX_WRAP"));
                     L(QStringLiteral("mui_flex_set_wrap(%1, true);").arg(v));
-                    L(QStringLiteral("#endif"));
                 }
                 // A container in a flex container fits its content, unless the document gives it a size.
                 const bool fit = inFlex && !n->has(QStringLiteral("w")) && !n->has(QStringLiteral("h"));
                 if (parseBool(n, QStringLiteral("autosize"), fit)) {
-                    m_usage.flexAutosize = true;
-                    L(QStringLiteral("#if MUI_CFG_FLEX_AUTOSIZE"));
                     L(QStringLiteral("mui_flex_set_autosize(%1, true);").arg(v));
-                    L(QStringLiteral("#endif"));
                 }
             } else if (tag == QLatin1String("grid")) {
                 m_usage.tags.insert(QStringLiteral("grid"));
@@ -629,7 +624,7 @@ private:
             if (parseBool(n, QStringLiteral("disabled"), false)) L(QStringLiteral("mui_obj_set_enabled(%1, false);").arg(v));
             const QString touch = n->attr(QStringLiteral("touch"));
             if (touch == QLatin1String("block") || touch == QLatin1String("pass")) {
-                L(QStringLiteral("#if MUI_CFG_TOUCH_THROUGH"));
+                L(QStringLiteral("#if MUI_USE_TOUCH_EXTRAS"));
                 L(QStringLiteral("mui_obj_set_touch(%1, %2);").arg(v, touch == QLatin1String("pass") ? "MUI_TOUCH_PASS" : "MUI_TOUCH_BLOCK"));
                 L(QStringLiteral("#endif"));
             }
@@ -640,7 +635,7 @@ private:
                 if (a.endsWith(QLatin1Char('%'))) { ok = parseInt(a.chopped(1), &o); o = 255 * o / 100; } else ok = parseInt(a, &o);
                 if (ok) {
                     m_usage.opacity = true;
-                    L(QStringLiteral("#if MUI_CFG_OPACITY"));
+                    L(QStringLiteral("#if MUI_USE_OPACITY"));
                     L(QStringLiteral("mui_obj_set_opacity(%1, %2);").arg(v).arg(qBound(0, o, 255)));
                     L(QStringLiteral("#endif"));
                 }
@@ -751,22 +746,16 @@ private:
 
             // Style attributes, as the runtime applies them.
             static const char *const styleKeys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
-            // A panel with `bg="none"` draws no box. The switch MUI_CFG_PANEL_NONE turns that on in the core, and config.h sets it when a
-            // screen uses it. With the switch off, the call is not compiled, as the runtime ignores the value.
+            // A panel with `bg="none"` draws no box.
             const bool noBox = n->isGroup();
-            if (noBox) {
-                m_usage.panelNone = true;
-                L(QStringLiteral("#if MUI_CFG_PANEL_NONE"));
-                L(QStringLiteral("mui_panel_set_box(%1, false);").arg(v));
-                L(QStringLiteral("#endif"));
-            }
+            if (noBox) L(QStringLiteral("mui_panel_set_box(%1, false);").arg(v));
             bool anyStyle = false;
             for (const char *k : styleKeys) anyStyle = anyStyle || (n->has(QLatin1String(k)) && !(noBox && QLatin1String(k) == QLatin1String("bg")));
             if (anyStyle) {
                 m_usage.style = true;
                 const QString st = QStringLiteral("st_%1_%2").arg(sc.sid).arg(serial);
                 sc.globals << QStringLiteral("static mui_style_t %1;").arg(st);
-                L(QStringLiteral("#if MUI_CFG_OBJ_STYLE"));
+                L(QStringLiteral("#if MUI_USE_STYLES"));
                 L(QStringLiteral("%1 = *mui_obj_style(%2);").arg(st, v));
                 quint32 col;
                 if (n->has(QStringLiteral("bg")) && parseColor(n->attr(QStringLiteral("bg")), &col)) {
@@ -782,7 +771,7 @@ private:
                 if (n->has(QStringLiteral("radius"))) L(QStringLiteral("%1.radius = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("radius"), 0)));
                 {   // The runtime always recomputes the border color, so an inherited border follows the text color.
                     m_usage.border = true;
-                    L(QStringLiteral("#if MUI_CFG_BORDER"));
+                    L(QStringLiteral("#if MUI_USE_STYLES"));
                     if (n->has(QStringLiteral("border"))) L(QStringLiteral("%1.border = (uint8_t)%2;").arg(st).arg(attrU8(n, QStringLiteral("border"), 0)));
                     const bool bc = n->has(QStringLiteral("border-color")) && parseColor(n->attr(QStringLiteral("border-color")), &col);
                     L(QStringLiteral("%1.border_color = %2;").arg(st, bc ? hex(col) : QStringLiteral("(%1.border ? %1.text : 0)").arg(st)));
@@ -790,7 +779,7 @@ private:
                 }
                 if (n->has(QStringLiteral("shadow"))) {
                     m_usage.shadow = true;
-                    L(QStringLiteral("#if MUI_CFG_SHADOW"));
+                    L(QStringLiteral("#if MUI_USE_SHADOW"));
                     L(QStringLiteral("%1.shadow = (uint8_t)%2; %1.shadow_dy = 2; %1.shadow_alpha = 90; %1.shadow_color = 0;").arg(st).arg(attrU8(n, QStringLiteral("shadow"), 0)));
                     L(QStringLiteral("#endif"));
                 }
@@ -1012,6 +1001,14 @@ private:
 
         if (m_muis && (!put(QStringLiteral("muis_scripts.h"), m_muisHeader) || !put(QStringLiteral("muis_scripts.c"), m_muisSource))) return false;
 
+        mui_bundle_uses_t uses{};
+        if (!findUses(&uses)) return false;
+        const QByteArray conf = Targets::confHeader(m_p.target, m_p.noFloat, uses);
+        if (conf.isEmpty() || !writeText(QDir(dir).filePath(QStringLiteral("mui_conf.h")), QString::fromUtf8(conf))) {
+            m_r.errors << QObject::tr("Can't write %1.").arg(QStringLiteral("mui_conf.h"));
+            return false;
+        }
+        m_r.files << QStringLiteral("mui_conf.h");
         if (!put(QStringLiteral("config.h"), configH()) || !put(QStringLiteral("ui.h"), uiH()) || !put(QStringLiteral("ui.c"), uiC()) ||
             !put(QStringLiteral("ui_hooks.h"), hooksH()) || !put(QStringLiteral("ui_port.h"), portH()) || !put(QStringLiteral("README.txt"), readme()))
             return false;
@@ -1041,72 +1038,66 @@ private:
         return false;
     }
 
+    // What the screens, the templates, and the scripts use, as the library's own tool finds it in compiled files.
+    bool findUses(mui_bundle_uses_t *uses)
+    {
+        char why[96];
+        auto add = [&](const Screen &s, const QString &name) {
+            const QByteArray text = XmlIO::write(s.doc.root(), s.doc.device()).toUtf8();
+            uint8_t *compiled = nullptr;
+            uint32_t size = 0;
+            bool ok = mui_bundle_compile_screen(text.constData(), size_t(text.size()), &compiled, &size, why);
+            ok = ok && mui_bundle_uses(uses, compiled, size, 0, why);
+            free(compiled);
+            if (!ok) m_r.errors << QObject::tr("%1: %2").arg(name, QString::fromUtf8(why));
+            return ok;
+        };
+        for (const auto &s : m_screens)
+            if (!add(*s, s->name)) return false;
+        for (const auto &t : m_templates)
+            if (!add(*t, Project::templateName(t->name))) return false;
+        if (!m_scriptImage.isEmpty() && !mui_bundle_uses(uses, m_scriptImage.constData(), uint32_t(m_scriptImage.size()), 0, why)) {
+            m_r.errors << QString::fromUtf8(why);
+            return false;
+        }
+        return true;
+    }
+
     QString configH() const
     {
         const PoolEstimate est = Pool::estimate(m_p);
-        static const QStringList widgets = { "label", "button", "image", "panel", "separator", "progress", "slider", "toggle", "checkbox", "textfield", "tabview", "dialog", "keyboard", "grid", "flex", "listbox", "scrollview",
-                                             "radio", "combobox", "textarea", "arc", "spinner", "roller", "scrollbar", "tooltip", "chart" };
         QString c;
-        c += QStringLiteral("/* Generated by mUI Studio from the project's settings and from what its screens use.\n"
-                            " * Studio writes this file again on every export, so change the project and not this file. */\n"
+        c += QStringLiteral("/* Generated by mUI Studio from the project's settings. Studio writes this file again on every export,\n"
+                            " * so change the project and not this file. */\n"
                             "#ifndef UI_CONFIG_H\n#define UI_CONFIG_H\n\n");
         c += QStringLiteral("/* The display: %1 x %2, %3. */\n").arg(m_p.display.width).arg(m_p.display.height).arg(m_p.display.format);
-        c += QStringLiteral("#define MUI_CFG_FORMAT %1\n").arg(fmtMacro());
-        if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MUI_CFG_RGB565_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
+        c += QStringLiteral("#define MUI_FORMAT %1\n").arg(fmtMacro());
+        if (m_p.display.format == QLatin1String("rgb565")) c += QStringLiteral("#define MUI_BYTE_SWAP %1\n").arg(m_p.display.swapBytes ? 1 : 0);
         c += QStringLiteral("#define MUI_PROJECT_WIDTH %1\n#define MUI_PROJECT_HEIGHT %2\n").arg(m_p.display.width).arg(m_p.display.height);
 
-        c += QStringLiteral("\n/* Where the memory of each feature comes from: 0 is a static block of the size below, and 1 is your allocator. The profile is %1. */\n").arg(m_p.target.memProfile);
-        bool anyAlloc = false;
-        for (const Targets::MemFeature &f : Targets::memFeatures()) {
-            const bool alloc = Targets::memAlloc(m_p.target, f.key);
-            const int set = Targets::memSizeSet(m_p.target, f.key);
-            const int size = set > 0 ? set : (est.need(f.key, true) > 0 ? est.need(f.key, true) : f.defaultSize);
-            if (f.key != QLatin1String("script")) anyAlloc = anyAlloc || alloc;
-            c += QStringLiteral("#define %1 %2\n#define %1_SIZE %3\n").arg(f.macro).arg(alloc ? 1 : 0).arg(size);
+        if (!m_p.target.allocate) {
+            c += QStringLiteral("\n/* The bytes of the buffers that ui.c gives the library. */\n");
+            for (const Targets::MemFeature &f : Targets::memFeatures()) {
+                const int bytes = memBytes(est, f.key);
+                if (bytes > 0) c += QStringLiteral("#define %1 %2\n").arg(f.macro).arg(bytes);
+            }
         }
-        c += anyAlloc ? QStringLiteral("#define MUI_CFG_STDLIB_ALLOC 1   /* a feature is allocated: malloc() and free(), until you call mui_set_allocator() */\n")
-                      : QStringLiteral("#define MUI_CFG_STDLIB_ALLOC 0   /* every feature is static: no malloc() */\n");
-
         const QStringList target = Targets::describe(m_p);
         if (!target.isEmpty()) {
             c += QStringLiteral("\n/* The target of the project, which Studio keeps the screens inside:\n");
             for (const QString &line : target) c += QStringLiteral(" * %1\n").arg(line.trimmed());
             c += QStringLiteral(" */\n");
         }
-        c += QStringLiteral("\n/* The widgets that the screens use. */\n");
-        for (const QString &w : widgets) c += QStringLiteral("#define MUI_USE_%1 %2\n").arg(w.toUpper(), m_usage.tags.contains(w) ? "1" : "0");
-
-        c += QStringLiteral("\n/* Drawing features. */\n");
-        c += QStringLiteral("#define MUI_CFG_OBJ_STYLE %1\n#define MUI_CFG_BORDER %2\n#define MUI_CFG_SHADOW %3\n#define MUI_CFG_OPACITY %4\n#define MUI_CFG_GRADIENT 0\n")
-                 .arg(m_usage.style ? 1 : 0).arg(m_usage.border ? 1 : 0).arg(m_usage.shadow ? 1 : 0).arg(m_usage.opacity ? 1 : 0);
-
-        c += QStringLiteral("#define MUI_CFG_PANEL_NONE %1\n").arg(m_usage.panelNone ? 1 : 0);
-
-        c += QStringLiteral("\n/* Layout features. */\n#define MUI_CFG_FLEX_WRAP %1\n#define MUI_CFG_FLEX_AUTOSIZE %2\n").arg(m_usage.flexWrap ? 1 : 0).arg(m_usage.flexAutosize ? 1 : 0);
-
-        const bool anim = m_muisSource.contains(QStringLiteral("sys_(%1u,").arg(int(MUI_SC_SYS_ANIMATE)));    // a call of animate()
-        c += QStringLiteral("\n/* Animation, which scripts turn on with animate(). */\n#define MUI_CFG_ANIM %1\n#define MUI_CFG_STATE_ANIM %1\n#define MUI_CFG_EASING_EXTRA %1\n").arg(anim ? 1 : 0);
-
-        bool argb = false, pal = false, alpha = false, rle = false, kern = false;
-        for (const Resource &r : m_p.resources) {
-            if (r.kind == Resource::Kind::Font) { kern = kern || r.kerning; continue; }
-            if (r.kind == Resource::Kind::Data) continue;
-            argb = argb || r.imageType == QLatin1String("argb");
-            pal = pal || r.imageType.startsWith(QLatin1Char('p'));
-            alpha = alpha || r.imageType == QLatin1String("native-alpha");
-            rle = rle || r.rle;
-        }
-        c += QStringLiteral("\n/* The image and font formats that the resources use. */\n");
-        c += QStringLiteral("#define MUI_CFG_IMG_ARGB %1\n#define MUI_CFG_IMG_PALETTE %2\n#define MUI_CFG_IMG_ALPHA %3\n#define MUI_CFG_IMG_RLE %4\n")
-                 .arg(argb ? 1 : 0).arg(pal ? 1 : 0).arg(alpha ? 1 : 0).arg(rle ? 1 : 0);
-        c += QStringLiteral("#define MUI_CFG_IMG_SCALE 0\n#define MUI_CFG_IMG_NINE 0\n#define MUI_CFG_FONT_KERNING %1\n").arg(kern ? 1 : 0);
-
-        c += QStringLiteral("\n/* Flick scrolling, and the bounce at the ends, for lists and scroll views. */\n#define MUI_CFG_KINETIC %1\n#define MUI_CFG_BOUNCE %1\n\n/* Input features that the screens don't use. */\n#define MUI_CFG_LONG_PRESS 0\n#define MUI_CFG_SWIPE 0\n#define MUI_CFG_MULTITOUCH 0\n").arg(Targets::switchAllowed(m_p.target, "MUI_CFG_KINETIC") ? 1 : 0);
-
-        c += QStringLiteral("\n/* Scripts. */\n");
-        c += m_muis ? QStringLiteral("/* The scripts are in muis_scripts.c. */\n") : QStringLiteral("/* The screens have no scripts. */\n");
-        c += QStringLiteral("\n#endif\n");
+        c += QStringLiteral("\n/* The widgets and features that the screens and scripts use. */\n#include \"mui_conf.h\"\n\n#endif\n");
         return c;
+    }
+
+    // The size of a buffer of ui.c, or 0 for none. The exported C has no script memory: its scripts are C.
+    int memBytes(const PoolEstimate &est, const QString &key) const
+    {
+        if (key == QLatin1String("script")) return 0;
+        const int set = Targets::memSizeSet(m_p.target, key);
+        return set > 0 ? set : est.need(key, true);
     }
 
     QString uiH() const
@@ -1179,8 +1170,9 @@ private:
         if (m_muis)
             r += QStringLiteral("  - The functions at the end of muis_scripts.h that your scripts use: board_<name>(), muis_print(),\n"
                                 "    muis_load(), and muis_save(). ui.c has muis_element_get() and muis_element_set().\n"
+                                "    A board function must not call mui_deinit(): the script that called it is still running.\n"
                                 "  - To raise an event, call muis_call(\"name\", signature, args).\n");
-        r += QStringLiteral("\nRun it\n  mui_display_t display = {0};\n  ui_port_display(&display);\n  ui_init(&display);\n  for (;;) { ui_tick(elapsed_ms); mui_refresh_step(); }\n\n"
+        r += QStringLiteral("\nRun it\n  mui_config_t config = {0};\n  ui_port_display(&config);\n  ui_init(&config);\n  for (;;) { ui_tick(elapsed_ms); mui_refresh_step(); }\n\n"
                             "Program the .bin files in the project's output folder at the addresses in assets.h.\n");
         return r;
     }
@@ -1263,33 +1255,22 @@ private:
         }
         const QString font = defaultFont();
         if (hasExternal())
-            c += QStringLiteral("#include \"ui_port.h\"\n\n#ifndef UI_STORAGE_BUFFER\n#define UI_STORAGE_BUFFER 512     /* Bytes for reading external memory. */\n#endif\n\nstatic const mui_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
-        QStringList staticKinds;      // the kinds of memory (MUI_MEM_*) that are static blocks
-        bool allocKinds = false;
-        for (const QString &f : { QStringLiteral("screen"), QStringLiteral("image"), QStringLiteral("display"), QStringLiteral("storage") }) {
-            if (Targets::memAlloc(m_p.target, f)) allocKinds = true;
-            else staticKinds << f;
+            c += QStringLiteral("#include \"ui_port.h\"\n\nstatic const mui_storage_t k_storage = { ui_port_read, ui_port_idle, 0, 0, 0 };\n\n");
+        const PoolEstimate est = Pool::estimate(m_p);
+        c += QStringLiteral("bool ui_init(const mui_config_t *display)\n{\n    mui_config_t config = *display;\n");
+        if (m_p.target.allocate) {
+            c += QStringLiteral("    if (!config.alloc) {          /* or give your own heap in `display` */\n        config.alloc = malloc;\n        config.free = free;\n    }\n");
+        } else {
+            for (const Targets::MemFeature &f : Targets::memFeatures()) {
+                if (memBytes(est, f.key) <= 0) continue;
+                // Widgets are larger on a host with 64-bit pointers, such as a simulator.
+                const QString bytes = f.key == QLatin1String("screen") ? QStringLiteral("%1 * (sizeof(void *) / 4)").arg(f.macro) : f.macro;
+                c += QStringLiteral("    static uint64_t %1_mem[(%2 + 7) / 8];\n"
+                                    "    if (!config.memory.%1.ptr) {\n        config.memory.%1.ptr = %1_mem;\n        config.memory.%1.size = sizeof %1_mem;\n    }\n").arg(f.key, bytes);
+            }
         }
-        const bool arenas = !staticKinds.isEmpty();
-        if (arenas) {
-            c += tpl("arena_head.c");
-            if (allocKinds) c += tpl("arena_malloc.c");
-            for (const QString &f : std::as_const(staticKinds))
-                c += QStringLiteral("static uint64_t g_mem_%1[(MUI_RT_MEM_%2_SIZE * (sizeof(void *) / 4) + 7) / 8];\n").arg(f, f.toUpper());
-            c += QStringLiteral("\nstatic void *ui_alloc(size_t n, uint8_t kind, void *ctx)\n{\n    ui_arena_t *a = kind < 4 ? &g_arena[kind] : NULL;\n    ui_block_t **link;\n    (void)ctx;\n");
-            c += allocKinds ? QStringLiteral("    if (!a || !a->mem) return UI_MALLOC(n);\n") : QStringLiteral("    if (!a || !a->mem) return NULL;\n");
-            c += tpl("arena_alloc.c");
-            c += allocKinds ? QStringLiteral("        UI_FREE(p);\n") : QString();
-            c += QStringLiteral("        return;\n    }\n    {\n        ui_block_t *b = (ui_block_t *)p - 1;\n        b->h.next = a->free;\n        a->free = b;\n    }\n}\n\n");
-        }
-        c += QStringLiteral("bool ui_init(const mui_display_t *display)\n{\n%2    if (!mui_init(display)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction(), arenas ? [&] {
-            QString s;
-            const QStringList names = { QStringLiteral("screen"), QStringLiteral("image"), QStringLiteral("display"), QStringLiteral("storage") };
-            for (int k = 0; k < 4; ++k)
-                if (staticKinds.contains(names[k])) s += QStringLiteral("    g_arena[%1].mem = (uint8_t *)g_mem_%2;\n    g_arena[%1].size = sizeof g_mem_%2;\n").arg(k).arg(names[k]);
-            return s + QStringLiteral("    mui_set_allocator(ui_alloc, ui_release, NULL);\n");
-        }() : QString());
-        if (hasExternal()) c += QStringLiteral("    if (!mui_storage_init(&k_storage, NULL, UI_STORAGE_BUFFER)) return false;\n");
+        if (hasExternal()) c += QStringLiteral("    config.storage = &k_storage;\n");
+        c += QStringLiteral("    if (!mui_begin(&config)) return false;\n    %1();                 /* The style of the project, as Studio shows it. */\n").arg(m_p.display.styleFunction());
         if (!font.isEmpty()) c += QStringLiteral("    mui_style()->font = &%1;\n").arg(font);
         if (m_muis) c += QStringLiteral("    if (!muis_init()) return false;\n");
         c += QStringLiteral("    return ui_open(&k_screens[0]);\n}\n\n");
@@ -1310,6 +1291,7 @@ private:
     QSet<QString> m_usedRes;
     bool m_muis = false;            // the scripts are in the typed language
     QString m_muisHeader, m_muisSource;
+    QByteArray m_scriptImage;
     QHash<QString, int> m_screenNumbers;
     QHash<QString, QHash<QString, bool>> m_typedFunctions;     // by screen: name, and whether it fits a handler
     Usage m_usage;

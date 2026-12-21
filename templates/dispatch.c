@@ -14,7 +14,7 @@ static void ui_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)
     if (!h->script[i]) return;
 #if UI_NAV
     if (h->script[i][0] == '@') {
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         mui_event_stop();             /* the innermost goto or back wins */
 #endif
         ui_navigate_request(strcmp(h->script[i], "@back") ? h->script[i] + 6 : "");

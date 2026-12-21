@@ -40,7 +40,7 @@ Scripts are in muis, and the export turns them into `muis_scripts.c` and
 `muis_scripts.h`, with no VM and no bytecode. Add `muis_scripts.c` to your
 build. A project that still has a TinyScript script doesn't export: rewrite the
 script in muis. The [script language
-reference](../docs/SCRIPT_LANGUAGE_DESIGN.md) describes muis.
+reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/SCRIPT_LANGUAGE_DESIGN.md) describes muis.
 
 A handler that a screen names, as in `onclick="save"`, runs the script function
 of that name, if there is one. The function takes nothing, or the element, such
@@ -129,8 +129,8 @@ parent, the copy goes to the screen. Your firmware can call
 ## Layout and styles
 
 For the attributes of each tag, see the [tags and attributes
-reference](../docs/RUNTIME_TAGS.md). For the order in which the runtime applies
-rules, see [Style a document](../docs/RUNTIME.md#style-a-document).
+reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME_TAGS.md). For the order in which the runtime applies
+rules, see [Style a document](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME.md#style-a-document).
 
 The elements `row`, `column`, and `grid` export as flex and grid containers. Each
 child gets its `grow`, `margin`, and `self` values, or its place in the grid, in

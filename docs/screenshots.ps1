@@ -1,15 +1,16 @@
-# Regenerates the pictures in studio/docs/images from the built program.
+# SPDX-License-Identifier: GPL-3.0-only
+# Regenerates the pictures in docs/images from the built program.
 #
-#   powershell -File studio\docs\screenshots.ps1
+#   powershell -File docs\screenshots.ps1
 #
-# Run studio\build.bat first. The pictures come from the real window on your desktop,
+# Run build.bat first. The pictures come from the real window on your desktop,
 # so close other mUI Studio windows, and keep the desktop at 100% scaling for pictures
 # of the same size.
-$root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $exe = Join-Path $root "out\studio\mui-studio.exe"
 $out = Join-Path $PSScriptRoot "images"
-$project = Join-Path $root "studio\examples\thermostat.muiproj"
-if (-not (Test-Path $exe)) { throw "Build Studio first: studio\build.bat" }
+$project = Join-Path $root "examples\thermostat.muiproj"
+if (-not (Test-Path $exe)) { throw "Build Studio first: build.bat" }
 Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue      # a real platform, so that text has fonts
 
 function Grab($name, $arguments) {

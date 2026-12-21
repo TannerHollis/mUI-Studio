@@ -21,7 +21,7 @@ See [Create a project](guide/02-window-and-projects.md#create-a-project).
 
 ## Design a screen
 
-See [Design a screen](guide/03-design-a-screen.md#design-a-screen).
+See [Design a screen](guide/03-design-a-screen.md).
 
 ## Lay out elements
 
@@ -53,7 +53,7 @@ See [Add fonts and images](guide/06-templates-and-assets.md#add-fonts-and-images
 
 ## Export
 
-See [Export](guide/07-export.md#export).
+See [Export](guide/07-export.md).
 
 ## Test your board events
 
@@ -93,4 +93,4 @@ See [Regenerate the pictures](guide/11-how-studio-works.md#regenerate-the-pictur
 
 ## Troubleshooting
 
-See [Troubleshooting](guide/10-troubleshooting.md#troubleshooting).
+See [Troubleshooting](guide/10-troubleshooting.md).

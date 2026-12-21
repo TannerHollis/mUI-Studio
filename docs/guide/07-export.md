@@ -6,11 +6,9 @@ code needs no parser and no script VM on the device.
 To export, choose **Project > Export C Code** (F8). Studio writes the files to
 the `c` folder inside the project's output folder.
 
-## Export
-
 Studio has two kinds of export.
 
-### Export C code
+## Export C code
 
 Choose **Project > Export C Code** (F8). Studio writes the C files and the
 `config.h` file to the `c` folder inside the output folder of the project. The
@@ -18,7 +16,7 @@ code needs no parser and no script interpreter on the device. For what you
 compile and what you write yourself, see
 [Export a project as C code](07-export.md).
 
-### Build a screen bundle
+## Build a screen bundle
 
 A bundle holds the screens, scripts, fonts, and images in one place, and the runtime
 finds each one by name. Use it in place of `assets.h`.
@@ -60,7 +58,7 @@ The bundle has two limits:
 - The runtime doesn't look up fonts and images in the bundle by itself. Your
   resolver gets them with `mui_bundle_find()`.
 
-### Read the memory map
+## Read the memory map
 
 The **Output** tab and the **Build Output** panel show a map of each memory: what
 goes where, and how much is free. The map updates as you change a font, an

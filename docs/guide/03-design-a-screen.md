@@ -1,7 +1,5 @@
 # Design a screen
 
-## Design a screen
-
 1. Choose **Project > Add New Screen**, or double-click a screen in the Project
    Explorer. To rename, duplicate, or remove a screen, right-click it there.
    Renaming a screen also changes each **Go to screen** that names it, but not
@@ -23,14 +21,14 @@ see the whole screen, choose **View > Fit to Window** (Ctrl+Shift+0).
 An element that uses an image or a font that Studio is still building, or that
 failed to build, shows a badge. Hover over the badge to read why.
 
-### Name an element
+## Name an element
 
 Give an element a **Name** (the `id` attribute) if a script or your C code
 refers to it. An id can contain letters, digits, and underscores. In C, the
 element becomes a pointer such as `ui_main_title`. Each name is for one element.
 If another element has the same name, the **Name** row turns amber.
 
-### Select more than one element
+## Select more than one element
 
 - Shift+click or Ctrl+click an element to add it to the selection, or to take it
   out.
@@ -48,7 +46,7 @@ panel shows the rows that every selected element has. A value that differs
 shows "(mixed)" on its label, and its box is blank with "(mixed)" in it. What you
 type applies to every selected element in one undo step. The status bar shows how many are selected.
 
-### Resize and move with the keyboard
+## Resize and move with the keyboard
 
 | Keys | What they do |
 | --- | --- |
@@ -57,7 +55,7 @@ type applies to every selected element in one undo step. The status bar shows ho
 | Ctrl+arrow keys | Make the element 1 pixel wider or taller (or narrower or shorter). In a grid, change the span by 1. |
 | Ctrl+Shift+arrow keys | The same, by 10 pixels. |
 
-### Snap and guides
+## Snap and guides
 
 While you drag an element or one of its handles, it jumps to a line when it is
 near one:
@@ -86,7 +84,7 @@ pixels *on the screen*, so it gets smaller in design pixels as you zoom in.
 Guides belong to the screen, and Studio saves them in the project file. They are
 never in the screen's markup or in an export, and neither is the grid.
 
-### Arrange elements
+## Arrange elements
 
 The **Arrange** menu, the toolbar, and the right-click menu on the canvas have the
 same commands. A command is dimmed when it can't apply to the selection.
@@ -123,7 +121,7 @@ places them. For them, Align and Distribute change the container instead:
 Same size and the parent commands do nothing to the children of a row, column, or
 grid. Bring Forward and Send Backward move a child one place along its container.
 
-### Duplicate and copy
+## Duplicate and copy
 
 Press Ctrl+D to duplicate the selected elements, each next to its original. Press
 Ctrl+C and Ctrl+V to copy and paste the selection. Elements that sit inside
@@ -131,7 +129,7 @@ another selected element are copied once, with it. Each paste goes a little
 further down and right than the one before. Use **Arrange > Step and Repeat**
 to make a row of copies in one step.
 
-### Edit properties
+## Edit properties
 
 The **Properties** panel shows the selected element. The top line gives its name
 and its type. The box under it filters the rows: type part of a label, or of the
@@ -171,7 +169,7 @@ panel, "Also set in the file", lists the values that the panel hides. Right-clic
 that line and choose **Remove these from the file** to delete them in one undo
 step.
 
-#### Units and numbers
+### Units and numbers
 
 - The boxes for **Left**, **Top**, **Width**, and **Height** take a number of
   pixels (`40`) or a percent of the parent (`50%`). A dim "px" shows at the end of
@@ -183,7 +181,7 @@ step.
 - A color is a name such as `red`, or `#rgb` or `#rrggbb`. A box with text that is not
   a color turns red, and the element keeps the last good color.
 
-#### Lists
+### Lists
 
 Some values are lists. Studio gives them a list editor with buttons to add (+),
 remove (âˆ’), and move a row up or down (â–² and â–¼). Double-click a row to change it.

@@ -1,7 +1,5 @@
 # Troubleshooting
 
-## Troubleshooting
-
 **On Windows, the build says it can't find Visual Studio.** Install Visual Studio 2022 with
 the **Desktop development with C++** workload. `build.bat` finds it with
 `vswhere`.

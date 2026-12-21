@@ -14,7 +14,7 @@
 
   <rect x="176" y="30" width="118" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
   <text x="235" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Compiled screen</text>
-  <text x="235" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">markup, each id u + uid,/text>
+  <text x="235" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">markup, each id u + uid,</text>
   <text x="235" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">then compiled</text>
 
   <rect x="336" y="18" width="150" height="88" rx="6" fill="#e6f4ea" stroke="#188038"/>

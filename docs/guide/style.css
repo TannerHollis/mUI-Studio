@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The look of the PDF. The colors are those of the mUI icon: blue, magenta, and cream. */
+:root { --ink: #1f2a2e; --soft: #586e75; --line: #d9dcd6; --blue: #1f76b4; --deep: #073642; --pink: #b82a6e; --paper: #faf8f1; }
+
+@page {
+  size: letter; margin: 22mm 19mm 20mm;
+  @top-left { font: 600 8pt "Segoe UI"; color: #586e75; content: ""; }
+  @top-right { font: 8pt "Segoe UI"; color: #586e75; content: ""; }
+  @bottom-left { font: 8pt "Segoe UI"; color: #7b8a8f; content: "The mUI Studio Guide"; }
+  @bottom-right { font: 600 8.5pt "Segoe UI"; color: #1f2a2e; content: counter(page); }
+}
+@page cover { margin: 0; background: #002b36; @bottom-left { content: none; } @bottom-right { content: none; } }
+@page part { margin: 0; background: #002b36; @bottom-left { content: none; } @bottom-right { content: none; } }
+
+* { box-sizing: border-box; }
+html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body { margin: 0; font: 10.2pt/1.52 "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+a { color: var(--blue); text-decoration: none; }
+p { margin: 0 0 8pt; orphans: 3; widows: 3; }
+.file { color: var(--soft); font-size: .88em; overflow-wrap: anywhere; }
+
+article { break-before: page; }
+article > header { margin: 0 0 20pt; padding-bottom: 12pt; border-bottom: 2.5pt solid var(--blue); }
+article > header h1 { font-size: 27pt; margin: 0; }
+.kicker { font: 600 9.5pt "Segoe UI"; letter-spacing: .09em; text-transform: uppercase; color: var(--pink); margin-bottom: 4pt; }
+h1, h2, h3, h4 { line-height: 1.22; font-weight: 600; break-after: avoid; }
+h2 { font-size: 16.5pt; margin: 22pt 0 7pt; }
+h3 { font-size: 12.6pt; margin: 16pt 0 5pt; }
+h4 { font-size: 10.6pt; margin: 12pt 0 4pt; }
+h2 .num, h3 .num { color: var(--blue); font-weight: 400; margin-right: 3pt; }
+
+ul, ol { margin: 0 0 9pt; padding-left: 19pt; }
+li { margin: 0 0 3.5pt; }
+li > p { margin-bottom: 5pt; }
+li::marker { color: var(--blue); font-weight: 600; }
+
+code { font: .88em "Cascadia Mono", Consolas, monospace; background: #f1efe6; border-radius: 2.5pt; padding: .5pt 2.5pt; overflow-wrap: anywhere; }
+a code { color: var(--blue); }
+h1 code, h2 code, h3 code, .toc code { background: none; padding: 0; }
+.code { margin: 8pt 0 11pt; border: .7pt solid var(--line); border-radius: 5pt; background: var(--paper); box-decoration-break: clone; }
+.code pre { margin: 0; padding: 7pt 10pt; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code pre code { font-size: 7.8pt; line-height: 1.47; background: none; padding: 0; }
+.code.shell { background: var(--deep); border-color: var(--deep); }
+.code.shell code { color: #fdf6e3; }
+.code.diagram { background: #fff; }
+.code i { font-style: normal; }
+i.c { color: #62727a; } i.s { color: #a8461a; } i.k { color: #1b629a; font-weight: 600; } i.t { color: #00695c; }
+i.f { color: #a32561; } i.n { color: #8a5a00; } i.d { color: #7a5c00; }
+
+.keep, figure, aside { break-inside: avoid; }
+p:has(+ figure), p:has(+ .keep), p:has(+ table), p:has(+ ul), p:has(+ ol) { break-after: avoid; }
+figure { margin: 12pt 0 14pt; text-align: center; }
+figure svg, figure img { max-width: 100%; height: auto; }
+figure img { border: .7pt solid var(--line); border-radius: 4pt; max-height: 190mm; }
+figcaption { font-size: 8.8pt; color: var(--soft); margin-top: 5pt; text-align: left; }
+figcaption b { color: var(--ink); }
+
+table.data { border-collapse: collapse; width: 100%; margin: 7pt 0 12pt; font-size: 9pt; line-height: 1.4; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; background: #e5eff6; color: var(--deep); font-weight: 600; padding: 5pt 7pt; border-bottom: 1.2pt solid var(--blue); }
+td { padding: 4.5pt 7pt; border-bottom: .6pt solid var(--line); vertical-align: top; }
+td code, th code { overflow-wrap: break-word; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr:nth-child(even) td { background: #fcfbf7; }
+
+aside { margin: 10pt 0 12pt; padding: 8pt 12pt 3pt; border-left: 3.5pt solid var(--blue); background: #e5eff6; border-radius: 0 5pt 5pt 0; }
+aside .name { font-weight: 600; color: var(--blue); margin-bottom: 1.5pt; }
+aside p { margin-bottom: 6pt; }
+aside.tip, aside.try { border-color: #5f7300; background: #f3f5e2; }
+aside.tip .name, aside.try .name { color: #556700; }
+aside.key { border-color: #d33682; background: #fbeaf2; }
+aside.key .name { color: var(--pink); }
+aside.important, aside.limit { border-color: #b58900; background: #fdf6e3; }
+aside.important .name, aside.limit .name { color: #8a6800; }
+aside.goals { background: #fff; border: .8pt solid var(--line); border-left: 3.5pt solid var(--blue); }
+
+section.example { border: 1pt solid #a9cbe3; border-top: 4pt solid var(--blue); border-radius: 5pt; padding: 4pt 13pt 5pt; margin: 15pt 0; box-decoration-break: clone; }
+section.example > h3 { color: var(--blue); margin-top: 8pt; }
+section.example > h3 + p { break-inside: avoid; break-after: avoid; }
+
+.cover { page: cover; break-after: page; position: relative; height: 279mm; overflow: hidden; background: #002b36; color: #fdf6e3; }
+.cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover .words { position: absolute; left: 25mm; top: 71mm; right: 30mm; }
+.cover .title { font: 600 50pt/1.05 "Segoe UI"; margin-bottom: 5mm; }
+.cover .about { font: 400 15pt/1.5 "Segoe UI"; color: #c9d3d2; max-width: 145mm; }
+
+.toc h1 { font-size: 26pt; margin: 0 0 10pt; }
+.toc a { color: var(--ink); display: flex; align-items: baseline; gap: 3pt; }
+.toc .dots { flex: 1; border-bottom: .9pt dotted #a9b4b4; margin: 0 5pt; }
+.toc .num { display: inline-block; color: var(--blue); }
+.toc-part { margin: 13pt 0 3pt; break-after: avoid; }
+.toc-part a { font: 600 9pt "Segoe UI"; letter-spacing: .06em; text-transform: uppercase; color: var(--pink); }
+.toc-1 { font-weight: 600; margin-top: 5pt; break-after: avoid; }
+.toc-1 .num { min-width: 18pt; }
+.toc-2 { font-size: 9.2pt; padding-left: 20pt; line-height: 1.5; }
+.toc-2 .num { min-width: 27pt; }
+
+.part { page: part; break-before: page; height: 279mm; padding: 84mm 24mm 0; background: #002b36; color: #fdf6e3; overflow: hidden; }
+.part h1 { font-size: 38pt; margin: 4pt 0 24pt; }
+.part .kicker { color: #ee7fb0; font-size: 13pt; }
+.part ul { list-style: none; padding: 0; border-top: 1.5pt solid #268bd2; }
+.part li { font-size: 13pt; padding: 7pt 0; margin: 0; border-bottom: .6pt solid #35525b; }
+.part a { color: #fdf6e3; }
+.part .num { color: #6db6e6; display: inline-block; width: 28pt; }
+
+@media screen {
+  body { max-width: 840px; margin: 0 auto; padding: 0 24px; }
+  .part { height: auto; padding: 60px 40px; }
+}

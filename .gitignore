@@ -1,3 +1,6 @@
 out/
 examples/resources/
 examples/build/
+docs/guide/*.html
+!docs/guide/cover.html
+__pycache__/

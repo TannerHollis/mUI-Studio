@@ -1,0 +1,17 @@
+# Part 1: Start
+01-get-started.md
+02-window-and-projects.md
+# Part 2: Design screens
+03-design-a-screen.md
+04-layout-and-style.md
+05-scripts.md
+06-templates-and-assets.md
+# Part 3: Put it on the device
+07-export.md
+08-exported-code.md
+09-target.md
+10-troubleshooting.md
+# Part 4: Look inside
+11-how-studio-works.md
+# Appendix
+A-shortcuts.md

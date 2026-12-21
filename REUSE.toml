@@ -13,3 +13,14 @@ SPDX-License-Identifier = "GPL-3.0-only"
 path = "templates/**"
 SPDX-FileCopyrightText = "2026 TannerHollis"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The builder of the guide, copied from mUI, keeps the library's license.
+[[annotations]]
+path = ["docs/guide/build.py", "docs/guide/style.css", "docs/guide/cover.html", "docs/guide/web/**", ".github/workflows/guide.yml"]
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["docs/guide/order.txt", "docs/guide/mUI-Studio-Guide.pdf"]
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "GPL-3.0-only"

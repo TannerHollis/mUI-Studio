@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Checks one script as the user types, with the same transpiler that the C
 // export uses, so the editor reports what the export would.
 //

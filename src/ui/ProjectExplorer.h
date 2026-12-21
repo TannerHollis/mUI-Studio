@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The project tree: the root script, the screens with their scripts, and the
 // resources. Double-click a screen to open it, or a resource to edit how it is
 // baked. Click a script of a screen to edit it.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Raises a board event in the scripts of one screen, without a board. The scripts run in the VM that the device
 // uses, against a copy of the screen's elements, so that you can draw the screen afterward.
 #pragma once

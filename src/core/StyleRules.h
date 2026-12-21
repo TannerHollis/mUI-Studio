@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The rules of a `<style>` element, as the runtime reads them: `selector, selector { key: value; ... }`.
 // A selector is a tag name or a `.class`. An attribute on the element beats a class rule, a class rule
 // beats a tag rule, and a later rule beats an earlier one.

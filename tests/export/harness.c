@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Draws the exported C project once, and writes the framebuffer to a file.
  *
  * The test compares the file with what Studio's canvas draws for the same

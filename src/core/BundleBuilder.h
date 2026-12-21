@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Builds the screen bundle of a project: the screens, fonts, and images, found by name on the device.
 //
 // The `bundle/bin` folder of the output folder gets `ui.bin`, or one file for each section, and `ui_bundle.h` with the

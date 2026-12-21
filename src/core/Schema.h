@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // What Studio knows about each tag: how it appears in the toolbox, and which
 // properties it has. The names match the attributes that the runtime reads
 // (see rt/src/mui_rt.c and rt/src/mui_rt_tags.c).

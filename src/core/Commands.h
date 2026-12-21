@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Undo commands. Every edit goes through one of these, so that undo and redo
 // work the same everywhere, and typing in a field merges into one step.
 #pragma once

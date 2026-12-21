@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The geometry of placing elements: where a moved or resized element snaps to, how a set of elements aligns and spreads out.
 // It works on rectangles only, with no widgets and no document, so a test can run it without a window.
 //

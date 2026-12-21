@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Exports a project as C code, from the command line.
 //
 //   studio_export_c <project.muiproj>

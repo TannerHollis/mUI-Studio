@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The document model: the tree of elements that Studio edits.
 //
 // It mirrors the XML file one to one, with attributes in the order the author

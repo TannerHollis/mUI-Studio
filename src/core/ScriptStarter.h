@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The comments that a new script starts with. They say what goes where, in sections, and they define
 // nothing: every line is a comment, and the lines that start with "//   " are examples that compile when you
 // remove the two slashes.

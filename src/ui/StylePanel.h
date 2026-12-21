@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Shows the rules of the `<style>` element of the open screen, and sends each edit to the document through its
 // undo stack. The canvas draws the classes with the runtime, so a change shows as you type.
 #pragma once

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Tests for the document model, the XML round trip, undo, and the renderer.
 #include <QtTest>
 #include <functional>
@@ -171,7 +172,7 @@ private slots:
     {
         Document doc;
         QString error;
-        QVERIFY2(XmlIO::load(doc, QStringLiteral(MUI_ROOT_DIR "/studio/tests/export/settings.screen"), &error), qPrintable(error));
+        QVERIFY2(XmlIO::load(doc, QStringLiteral(STUDIO_DIR "/tests/export/settings.screen"), &error), qPrintable(error));
         const RenderResult r = Renderer::instance().render(doc);
         QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join("; ")));
         // The canvas is not one flat color, and the image area has the stand-in's pixels.

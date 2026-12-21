@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The screen bundle that Build Bundle writes: its settings, its files, and what stops it.
 #include <QtTest>
 

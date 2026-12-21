@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Visual Studio style themes: flat panes, thin dividers, and one blue accent, plus two in the colors of the icon.
 // ThemeManager (ui/ThemeManager.h) switches them at run time.
 #pragma once

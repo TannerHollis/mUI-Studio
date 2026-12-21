@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Runs the C export of a project whose scripts are in the typed language: it clicks the buttons and looks at what
  * the scripts did. The fixture is in this folder. */
 #include <stdio.h>

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # Compiles and runs what `aTemplateWorksFromNewProjectToTheDevice` in tests/window/test_window.cpp made through the
 # Studio window: the exported C code, and the screen bundle. The test_window test runs first, as a fixture.
 cmake_minimum_required(VERSION 3.19)

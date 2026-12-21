@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Compiles what Build Bundle writes, and reads it back with the runtime. The plain build takes the C arrays of
  * `bundle/c` and the one ui.bin. With SPLIT, it takes the descriptor in `bundle/bin/ui_bundle.c` and reads the
  * split files through a storage driver, at the addresses that Studio chose. */

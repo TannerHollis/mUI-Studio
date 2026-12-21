@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Checks that the exported C code draws what the canvas draws.
 //
 // CMake builds the fixture project into C, compiles it with the library, and

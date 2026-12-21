@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Adapted from CodeBlockTextEdit in the LogicElementsUI repository
 // (src/dialogs/CodeBlockTextEdit.cpp). See ScriptEdit.h.
 #include "ui/ScriptEdit.h"

@@ -1,6 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # mUI Studio: a visual editor for mUI user interfaces.
 #
-#   cmake -S studio -B out/studio -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+#   cmake -S . -B out/studio -G Ninja -DCMAKE_BUILD_TYPE=Release ^
 #         -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
 #   cmake --build out/studio
 #
@@ -50,10 +51,17 @@ function(studio_deploy target)
     endif()
 endfunction()
 
-# Where the library and the runtime are. Point it at another checkout to build
-# Studio against a fixed version of them.
-set(MUI_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. CACHE PATH "The mUI source tree that Studio draws with")
-set(ROOT ${MUI_ROOT})
+# The library and the runtime (Apache-2.0) come from the mUI repository. Studio compiles their sources itself, so
+# it only fetches them: SOURCE_SUBDIR names a folder that doesn't exist, so that mUI's own targets aren't added.
+# NOTE: the tag v0.2.0 is a placeholder that does NOT exist yet. Until it does, build against a local checkout:
+#   -DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>
+include(FetchContent)
+FetchContent_Declare(mui
+    GIT_REPOSITORY https://github.com/TannerHollis/mUI.git
+    GIT_TAG v0.2.0
+    SOURCE_SUBDIR cmake-only-fetch)
+FetchContent_MakeAvailable(mui)
+set(ROOT ${mui_SOURCE_DIR})
 
 # ------------------------------------------------------------ the real library
 
@@ -102,9 +110,16 @@ add_custom_command(OUTPUT ${FONT_C}
     COMMAND studio_bake font ${UI_FONT} 13 8 studio_font ${FONT_C} --ranges ascii,latin1 --kern
     DEPENDS studio_bake ${UI_FONT} VERBATIM)
 
+# The example project takes its font and image from the mUI sources.
+foreach(f resources/fonts/Ubuntu-Regular.ttf resources/test_image.png)
+    get_filename_component(leaf ${f} NAME)
+    configure_file(${ROOT}/${f} ${CMAKE_CURRENT_SOURCE_DIR}/examples/resources/${leaf} COPYONLY)
+endforeach()
+
 # --------------------------------------------------------------------- the app
 
 set(CORE_SOURCES
+    templates/templates.qrc src/core/Templates.cpp
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
     src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp src/core/RuntimeNeeds.cpp src/core/ScriptStarter.cpp src/core/TargetProfile.cpp src/core/PoolEstimate.cpp)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
@@ -138,6 +153,7 @@ endif()
 
 add_executable(mui-studio WIN32 src/main.cpp ${UI_SOURCES} resources/studio.qrc ${STUDIO_RC})
 add_dependencies(mui-studio studio_icon)
+target_compile_definitions(mui-studio PRIVATE STUDIO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(mui-studio PRIVATE studio_core Qt6::Svg)
 if(WIN32)
     target_link_libraries(mui-studio PRIVATE dwmapi)     # the title bars
@@ -155,7 +171,7 @@ foreach(t ${TEST_SOURCES})
     get_filename_component(name ${t} NAME_WE)
     add_executable(${name} ${t})
     add_dependencies(${name} studio_bake)
-    target_compile_definitions(${name} PRIVATE MUI_ROOT_DIR="${ROOT}")
+    target_compile_definitions(${name} PRIVATE MUI_ROOT_DIR="${ROOT}" STUDIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(${name} PRIVATE studio_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
     studio_deploy(${name})
@@ -431,7 +447,7 @@ if(WIN32)
     add_dependencies(test_window studio_icon)
     target_compile_definitions(test_window PRIVATE STUDIO_ICO_FILE="${STUDIO_ICO}")
 endif()
-target_compile_definitions(test_window PRIVATE MUI_ROOT_DIR="${ROOT}" E2E_DIR="${CMAKE_CURRENT_BINARY_DIR}/e2e_project")
+target_compile_definitions(test_window PRIVATE MUI_ROOT_DIR="${ROOT}" STUDIO_VERSION="${PROJECT_VERSION}" E2E_DIR="${CMAKE_CURRENT_BINARY_DIR}/e2e_project")
 target_link_libraries(test_window PRIVATE studio_core Qt6::Test Qt6::Svg)
 if(MSVC)
     target_compile_options(test_window PRIVATE /W3 /permissive- /utf-8)

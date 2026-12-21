@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The completion list and the signature hint of the script editor. They are views of
 // core/ScriptIntel: this class asks it what to offer, and ScriptEdit tells this class
 // about the keys.

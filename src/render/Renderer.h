@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Draws a document with the real mUI library and the real runtime.
 //
 // The library keeps one global instance, so there is one Renderer, and it must

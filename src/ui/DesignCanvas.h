@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The design surface. It shows the frame that the real library drew, and lets
 // you select, move and resize elements, and drop new ones from the toolbox.
 #pragma once

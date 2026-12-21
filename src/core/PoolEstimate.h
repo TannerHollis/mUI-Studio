@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // How much memory a project needs, for each feature that the runtime places (docs/MEMORY_DESIGN.md): the screen that is
 // loaded, the image rows, the display band, the storage buffer, and the script block. A feature is static, a block of a
 // size that you set when you build, or allocated, from your allocator. This follows the runtime's formula for a 32-bit

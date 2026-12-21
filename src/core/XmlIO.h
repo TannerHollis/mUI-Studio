@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Reads and writes the XML that the mUI runtime loads.
 //
 // The reader accepts what the device's parser accepts: attributes in single or

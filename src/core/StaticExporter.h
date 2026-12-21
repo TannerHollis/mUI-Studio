@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Exports a project as C code for static compilation.
 //
 // The output is a self-contained folder: the widget tree as C, the scripts

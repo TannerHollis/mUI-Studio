@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // One of the two files that every screen shares, as a page of the tab strip: the global script or the board
 // declarations. The page keeps the text until you save, as a screen keeps its changes, and the editor has its own
 // Undo and Redo, because the history of a screen does not cover a file.

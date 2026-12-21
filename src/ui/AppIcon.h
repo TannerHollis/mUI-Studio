@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The icon of the program: "m" over "UI". Up to 32 pixels, the sizes of a title bar and a taskbar, it is the mark
 // alone, drawn pixel by pixel for 16, 20 and 24, and twice the 16 pixel drawing for 32. Larger sizes are the same mark
 // on a cream tile. All are SVG files in resources/icon, and the build renders the same files into the program's .ico, so the

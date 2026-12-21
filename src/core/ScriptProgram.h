@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The scripts of a project in the typed script language, put together for its compiler: the global script, the board
 // declarations, the scripts and element ids of each screen, and the templates. The screen bundle and the C export both use it, so
 // that they number the screens alike.

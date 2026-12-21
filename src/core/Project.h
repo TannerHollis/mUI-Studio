@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // A project: the hardware description, the screens, and the resources.
 //
 // It lives in one `.muiproj` file, with the screens. The display and the

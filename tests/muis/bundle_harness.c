@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* A firmware for the bundle that Studio builds from the fixture in this folder: it compiles the C arrays and the
  * generated board_api.c, starts the script engine with mui_rt_sc_start(), and clicks through the screens. */
 #include <stdio.h>

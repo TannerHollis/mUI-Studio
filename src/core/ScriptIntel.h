@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // What an editor needs to know about a script to help the person who writes it:
 // what can follow the cursor, the signature of the call that the cursor is in,
 // and a line of help for a word.

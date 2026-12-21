@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The Build Output pane: what the exporter did, and how full each memory is.
 #pragma once
 

@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The text that this file writes into a user's project is also offered under Apache-2.0 (see templates/README.md).
 #include "mui/mui_bundle.h"
 #include "core/Schema.h"
 #include "core/StaticExporter.h"
+#include "core/Templates.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -29,165 +32,6 @@ namespace {
 
 // What the typed scripts need from ui.c: their handlers, and the elements that they name. It reads and writes a widget
 // as the runtime does (rt/src/mui_rt_props.c), for the members that the compiler knows.
-const char *const kElementGlue = R"(/* ---- the scripts */
-
-static void ui_script_call(const char *name, const char *id)
-{
-    if (!id[0] && g_target) id = "~self";       /* an element with no id can still be `self` */
-    const int32_t self = id[0] ? muis_element(id) : -1;
-    if (muis_call(name, "ve", &self) || muis_fault != MUIS_OK) return;
-    muis_call(name, "v", NULL);
-}
-
-static mui_obj_t *ui_element(const char *id)
-{
-    const ui_element_t *e = g_current ? g_current->elements : NULL;
-    if (!strcmp(id, "~self")) return g_target && mui_obj_valid(g_target) ? g_target : NULL;
-    for (; e && e->id; e++)
-        if (!strcmp(e->id, id)) return *e->object && mui_obj_valid(*e->object) ? *e->object : NULL;
-    return NULL;
-}
-
-bool muis_element_get(const char *id, const char *n, int32_t *number, const char **text)
-{
-    mui_obj_t *o = ui_element(id);
-    if (!o) return false;
-    if (!strcmp(n, "x")) *number = o->rect.x;
-    else if (!strcmp(n, "y")) *number = o->rect.y;
-    else if (!strcmp(n, "w")) *number = o->rect.w;
-    else if (!strcmp(n, "h")) *number = o->rect.h;
-    else if (!strcmp(n, "hidden")) *number = (o->flags & MUI_F_HIDDEN) != 0;
-    else if (!strcmp(n, "enabled")) *number = !(o->flags & MUI_F_DISABLED);
-#if MUI_CFG_OPACITY
-    else if (!strcmp(n, "opacity")) *number = mui_obj_opacity(o);
-#endif
-#if MUI_USE_DIALOG
-    else if (!strcmp(n, "choice") && mui_is_dialog(o)) *number = mui_dialog_choice(o);
-#endif
-    else if (!strcmp(n, "text")) {
-        *text = NULL;
-#if MUI_USE_TEXTAREA
-        if (mui_is_textarea(o)) *text = mui_textarea_text(o);
-#endif
-#if MUI_USE_LABEL
-        if (mui_is_label(o)) *text = mui_label_text(o);
-#endif
-#if MUI_USE_BUTTON
-        if (mui_is_button(o)) *text = mui_button_text(o);
-#endif
-#if MUI_USE_TEXTFIELD
-        if (mui_is_textfield(o)) *text = mui_textfield_text(o);
-#endif
-        return *text != NULL;
-    }
-#if MUI_USE_CHECKBOX
-    else if (!strcmp(n, "checked") && mui_is_checkbox(o)) *number = mui_checkbox_checked(o);
-#endif
-#if MUI_USE_TOGGLE
-    else if (!strcmp(n, "checked") && mui_is_toggle(o)) *number = mui_toggle_on(o);
-#endif
-#if MUI_USE_SLIDER
-    else if (!strcmp(n, "value") && mui_is_slider(o)) *number = mui_slider_value(o);
-#endif
-#if MUI_USE_PROGRESS
-    else if (!strcmp(n, "value") && mui_is_progress(o)) *number = mui_progress_value(o);
-#endif
-#if MUI_USE_TABVIEW
-    else if (!strcmp(n, "selected") && mui_is_tabview(o)) *number = mui_tabview_selected(o);
-#endif
-#if MUI_USE_LISTBOX
-    else if (!strcmp(n, "selected") && mui_is_listbox(o)) *number = mui_listbox_selected(o);
-#endif
-#if MUI_USE_COMBOBOX
-    else if (!strcmp(n, "selected") && mui_is_combobox(o)) *number = mui_combobox_selected(o);
-#endif
-#if MUI_USE_ROLLER
-    else if (!strcmp(n, "selected") && mui_is_roller(o)) *number = mui_roller_selected(o);
-#endif
-#if MUI_USE_RADIO
-    else if (!strcmp(n, "checked") && mui_is_radio(o)) *number = mui_radio_selected(o);
-#endif
-#if MUI_USE_ARC
-    else if (!strcmp(n, "value") && mui_is_arc(o)) *number = mui_arc_value(o);
-#endif
-#if MUI_USE_SCROLLBAR
-    else if (!strcmp(n, "value") && mui_is_scrollbar(o)) *number = mui_scrollbar_value(o);
-#endif
-    else return false;
-    return true;
-}
-
-bool muis_element_set(const char *id, const char *n, int32_t v, const char *text)
-{
-    mui_obj_t *o = ui_element(id);
-    if (!o) return false;
-    int32_t was = 0;                /* bindings write on every tick, so skip what changes nothing */
-    const char *old = NULL;
-    if (muis_element_get(id, n, &was, &old) && (text ? old && !strcmp(old, text) : !old && was == v)) return true;
-    if (text) {
-        if (strcmp(n, "text")) return false;
-#if MUI_USE_LABEL
-        if (mui_is_label(o)) { mui_label_set_text(o, text); return true; }
-#endif
-#if MUI_USE_BUTTON
-        if (mui_is_button(o)) { mui_button_set_text(o, text); return true; }
-#endif
-#if MUI_USE_TEXTFIELD
-        if (mui_is_textfield(o)) { mui_textfield_set(o, text); return true; }
-#endif
-#if MUI_USE_TEXTAREA
-        if (mui_is_textarea(o)) { mui_textarea_set(o, text); return true; }
-#endif
-        return false;
-    }
-    if (!strcmp(n, "x")) mui_obj_set_pos(o, (int16_t)v, o->rect.y);
-    else if (!strcmp(n, "y")) mui_obj_set_pos(o, o->rect.x, (int16_t)v);
-    else if (!strcmp(n, "w")) mui_obj_set_size(o, (int16_t)v, o->rect.h);
-    else if (!strcmp(n, "h")) mui_obj_set_size(o, o->rect.w, (int16_t)v);
-    else if (!strcmp(n, "hidden")) mui_obj_set_hidden(o, v != 0);
-    else if (!strcmp(n, "enabled")) mui_obj_set_enabled(o, v != 0);
-#if MUI_CFG_OPACITY
-    else if (!strcmp(n, "opacity")) mui_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
-#endif
-#if MUI_USE_CHECKBOX
-    else if (!strcmp(n, "checked") && mui_is_checkbox(o)) mui_checkbox_set(o, v != 0);
-#endif
-#if MUI_USE_TOGGLE
-    else if (!strcmp(n, "checked") && mui_is_toggle(o)) mui_toggle_set(o, v != 0);
-#endif
-#if MUI_USE_SLIDER
-    else if (!strcmp(n, "value") && mui_is_slider(o)) mui_slider_set(o, (int16_t)v);
-#endif
-#if MUI_USE_PROGRESS
-    else if (!strcmp(n, "value") && mui_is_progress(o)) mui_progress_set(o, (int16_t)v);
-#endif
-#if MUI_USE_TABVIEW
-    else if (!strcmp(n, "selected") && mui_is_tabview(o)) mui_tabview_select(o, (uint8_t)v);
-#endif
-#if MUI_USE_LISTBOX
-    else if (!strcmp(n, "selected") && mui_is_listbox(o)) mui_listbox_select(o, (int16_t)v);
-#endif
-#if MUI_USE_COMBOBOX
-    else if (!strcmp(n, "selected") && mui_is_combobox(o)) mui_combobox_select(o, (int16_t)v);
-#endif
-#if MUI_USE_ROLLER
-    else if (!strcmp(n, "selected") && mui_is_roller(o)) mui_roller_select(o, (int16_t)v);
-#endif
-#if MUI_USE_RADIO
-    else if (!strcmp(n, "checked") && mui_is_radio(o)) { if (v) mui_radio_select(o); }    /* another one clears it */
-#endif
-#if MUI_USE_ARC
-    else if (!strcmp(n, "value") && mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
-#endif
-#if MUI_USE_SCROLLBAR
-    else if (!strcmp(n, "value") && mui_is_scrollbar(o)) mui_scrollbar_set(o, (int16_t)v);
-#endif
-    else return false;
-    return true;
-}
-
-)";
-
 struct Screen {
     QString name;               // the file name without the extension
     QString file;
@@ -333,341 +177,6 @@ struct ScreenCode {
 };
 
 // The rest of what the typed scripts ask of the firmware: timers, screen changes, and elements.
-const char *const kSystemGlue = R"(/* ---- what else the scripts ask for */
-
-#ifndef UI_TIMERS
-#define UI_TIMERS 8               /* Timers that run at once. */
-#endif
-
-static struct { int id; uint32_t ms, left; bool every; char name[24]; } g_timers[UI_TIMERS];
-static int g_timer_id;
-
-/* ---- rows that items() gave, and handlers that on() attached */
-
-#ifndef UI_ROWS
-#define UI_ROWS 8                 /* List boxes, combo boxes, and rollers with rows from a script. */
-#endif
-#ifndef UI_ON
-#define UI_ON 8                   /* Elements with a handler from a script. */
-#endif
-
-static struct { mui_obj_t *obj; void *block; } g_rows[UI_ROWS];
-static struct {
-    mui_obj_t *obj;
-    ui_handlers_t handlers;
-#ifdef UI_DIALOGS
-    ui_dialog_t dialog;
-#endif
-    char id[32], name[3][32];
-} g_on[UI_ON];
-static uint32_t g_millis;
-
-static bool ui_on_used(int i)
-{
-    const mui_obj_t *o = g_on[i].obj;
-    if (!o || !mui_obj_valid(o)) return false;
-#ifdef UI_DIALOGS
-    if (o->user == &g_on[i].dialog) return true;
-#endif
-    return o->user == &g_on[i].handlers;
-}
-
-/* Sets or, with no name, removes the handler of one event. */
-static bool ui_on(mui_obj_t *o, const char *id, int ev, const char *name)
-{
-    const ui_handlers_t *now = NULL;
-    if (o->cb == ui_dispatch) now = (const ui_handlers_t *)o->user;
-#ifdef UI_DIALOGS
-    if (o->cb == ui_dialog_dispatch) now = ((const ui_dialog_t *)o->user)->handlers;
-#endif
-    if (!name && !now) return true;
-    if (name && strlen(name) >= sizeof g_on[0].name[0]) return false;
-    int at = -1;
-    for (int i = 0; i < UI_ON; i++)
-        if (g_on[i].obj == o && ui_on_used(i)) at = i;
-    if (at < 0) {
-        for (int i = 0; at < 0 && i < UI_ON; i++)
-            if (!ui_on_used(i)) at = i;
-        if (at < 0) {
-            muis_print("on(): no room for another element. Build with a larger UI_ON.");
-            return false;
-        }
-        memset(&g_on[at], 0, sizeof g_on[at]);
-        if (now) g_on[at].handlers = *now;
-        else if (strcmp(id, "~self") && strlen(id) < sizeof g_on[at].id) strcpy(g_on[at].id, id);
-        if (!now) g_on[at].handlers.id = g_on[at].id;
-        g_on[at].obj = o;
-    }
-    g_on[at].handlers.hook[ev] = NULL;
-    g_on[at].handlers.script[ev] = name ? strcpy(g_on[at].name[ev], name) : NULL;
-#ifdef UI_DIALOGS
-    if (o->cb == ui_dialog_dispatch) {
-        if (o->user != &g_on[at].dialog) g_on[at].dialog = *(const ui_dialog_t *)o->user;
-        g_on[at].dialog.handlers = &g_on[at].handlers;
-        mui_obj_set_callback(o, ui_dialog_dispatch, &g_on[at].dialog);
-        return true;
-    }
-#endif
-    mui_obj_set_callback(o, ui_dispatch, &g_on[at].handlers);
-    return true;
-}
-
-/* Gives a list its rows from the text "a|b|c", and keeps a copy of them. */
-static bool ui_items(mui_obj_t *o, const char *text)
-{
-    void (*set)(mui_obj_t *, const char *const *, uint16_t) = NULL;
-#if MUI_USE_LISTBOX
-    if (mui_is_listbox(o)) set = mui_listbox_set_items;
-#endif
-#if MUI_USE_COMBOBOX
-    if (mui_is_combobox(o)) set = mui_combobox_set_items;
-#endif
-#if MUI_USE_ROLLER
-    if (mui_is_roller(o)) set = mui_roller_set_items;
-#endif
-    if (!set) return false;
-    int at = -1;
-    for (int i = 0; i < UI_ROWS; i++)
-        if (g_rows[i].obj == o) at = i;
-    for (int i = 0; at < 0 && i < UI_ROWS; i++)
-        if (!g_rows[i].obj || !mui_obj_valid(g_rows[i].obj)) at = i;
-    if (at < 0) {
-        muis_print("items(): no room for another list. Build with a larger UI_ROWS.");
-        return false;
-    }
-    const size_t len = strlen(text);
-    size_t count = len ? 1 : 0;
-    for (size_t i = 0; i < len; i++) count += text[i] == '|';
-    if (count > 32) count = 32;
-    const char **rows = (const char **)mui_malloc(count * sizeof *rows + len + 1);
-    if (!rows) return false;
-    char *p = (char *)(rows + count);
-    memcpy(p, text, len + 1);
-    for (size_t i = 0; i < count; i++) {
-        rows[i] = p;
-        p = strchr(p, '|');
-        if (p) *p++ = 0;
-    }
-    set(o, rows, (uint16_t)count);
-    mui_free(g_rows[at].block);
-    g_rows[at].block = (void *)rows;
-    g_rows[at].obj = o;
-    return true;
-}
-
-/* A screen that goes away takes its timers, rows, and handlers with it. */
-static void ui_timers_clear(void)
-{
-    for (int i = 0; i < UI_ROWS; i++) mui_free(g_rows[i].block);
-    memset(g_rows, 0, sizeof g_rows);
-    memset(g_on, 0, sizeof g_on);
-    memset(g_timers, 0, sizeof g_timers);
-}
-
-static void ui_timers_run(uint32_t ms)
-{
-    g_millis += ms;
-    for (int i = 0; i < UI_TIMERS; i++) {
-        if (!g_timers[i].id) continue;
-        if (g_timers[i].left > ms) {
-            g_timers[i].left -= ms;
-            continue;
-        }
-        char name[24];
-        memcpy(name, g_timers[i].name, sizeof name);
-        if (g_timers[i].every) g_timers[i].left = g_timers[i].ms;
-        else g_timers[i].id = 0;
-        ui_script_call(name, "");
-    }
-}
-
-#if MUI_CFG_ANIM
-static void ui_set_value(void *target, int32_t v)
-{
-    mui_obj_t *o = (mui_obj_t *)target;
-    if (!mui_obj_valid(o)) return;
-#if MUI_USE_SLIDER
-    if (mui_is_slider(o)) mui_slider_set(o, (int16_t)v);
-#endif
-#if MUI_USE_PROGRESS
-    if (mui_is_progress(o)) mui_progress_set(o, (int16_t)v);
-#endif
-#if MUI_USE_ARC
-    if (mui_is_arc(o)) mui_arc_set(o, (int16_t)v);
-#endif
-#if MUI_USE_SCROLLBAR
-    if (mui_is_scrollbar(o)) mui_scrollbar_set(o, (int16_t)v);
-#endif
-}
-#endif
-
-static bool ui_animate(const char *id, const char *n, int32_t to, int32_t ms, int32_t easing)
-{
-    mui_obj_t *o = ui_element(id);
-    int32_t from = 0;
-    const char *text = NULL;
-    if (!o || ms < 0 || ms > 65535 || !muis_element_get(id, n, &from, &text) || text) return false;
-#if MUI_CFG_ANIM
-    /* the order of the names that animate() takes */
-    static const mui_ease_t eases[] = {
-        MUI_EASE_LINEAR, MUI_EASE_IN, MUI_EASE_OUT, MUI_EASE_IN_OUT,
-#if MUI_CFG_EASING_EXTRA
-        MUI_EASE_OVERSHOOT, MUI_EASE_BOUNCE
-#endif
-    };
-    const mui_ease_t ease = (uint32_t)easing < sizeof eases / sizeof eases[0] ? eases[easing] : MUI_EASE_OUT;
-    if (!strcmp(n, "x")) return mui_obj_animate(o, MUI_PROP_X, to, (uint16_t)ms, ease);
-    if (!strcmp(n, "y")) return mui_obj_animate(o, MUI_PROP_Y, to, (uint16_t)ms, ease);
-    if (!strcmp(n, "w")) return mui_obj_animate(o, MUI_PROP_WIDTH, to, (uint16_t)ms, ease);
-    if (!strcmp(n, "h")) return mui_obj_animate(o, MUI_PROP_HEIGHT, to, (uint16_t)ms, ease);
-#if MUI_CFG_OPACITY
-    if (!strcmp(n, "opacity")) return mui_obj_animate(o, MUI_PROP_OPACITY, to, (uint16_t)ms, ease);
-#endif
-    if (!strcmp(n, "value")) {
-        mui_anim_t a;
-        memset(&a, 0, sizeof a);
-        a.target = o;
-        a.set = ui_set_value;
-        a.from = from;
-        a.to = to;
-        a.duration_ms = (uint16_t)ms;
-        a.ease = ease;
-        return mui_anim_start(&a);
-    }
-#else
-    (void)easing;
-#endif
-    return muis_element_set(id, n, to, NULL);
-}
-
-bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
-{
-    switch (what) {
-    case MUIS_SYS_AFTER:
-    case MUIS_SYS_EVERY:
-        for (int i = 0; numbers[0] >= 0 && i < UI_TIMERS; i++) {
-            if (g_timers[i].id || strlen(texts[0]) >= sizeof g_timers[i].name) continue;
-            g_timers[i].id = ++g_timer_id;
-            g_timers[i].ms = g_timers[i].left = (uint32_t)numbers[0];
-            g_timers[i].every = what == MUIS_SYS_EVERY;
-            strcpy(g_timers[i].name, texts[0]);
-            *result = g_timers[i].id;
-            break;
-        }
-        return true;
-    case MUIS_SYS_CANCEL:
-        for (int i = 0; i < UI_TIMERS; i++)
-            if (numbers[0] && g_timers[i].id == numbers[0]) {
-                g_timers[i].id = 0;
-                *result = 1;
-            }
-        return true;
-    case MUIS_SYS_NAVIGATE:
-        if (ui_find(texts[0])) {
-            ui_navigate_request(texts[0]);
-            *result = 1;
-        }
-        return true;
-    case MUIS_SYS_BACK:
-        if (g_depth > 0) {
-            ui_navigate_request("");
-            *result = 1;
-        }
-        return true;
-    case MUIS_SYS_FIND:
-        *result = ui_element(texts[0]) != NULL;
-        return true;
-    case MUIS_SYS_SOURCE: {         /* texts[0] is a buffer of 32 bytes for the id */
-#if MUI_CFG_CLICK_UP
-        const mui_obj_t *from = mui_event_source();
-        const ui_element_t *e = from && g_current ? g_current->elements : NULL;
-        for (; e && e->id; e++)
-            if (*e->object == from && strlen(e->id) < 32) {
-                strcpy((char *)texts[0], e->id);
-                *result = 1;
-                break;
-            }
-#endif
-        return true;
-    }
-    case MUIS_SYS_MILLIS:
-        *result = (int32_t)g_millis;
-        return true;
-    case MUIS_SYS_STOP:
-#if MUI_CFG_CLICK_UP
-        mui_event_stop();
-#endif
-        return true;
-    default:
-        break;
-    }
-    mui_obj_t *o = ui_element(texts[0]);
-    if (!o) return false;
-    switch (what) {
-    case MUIS_SYS_ON:
-        *result = ui_on(o, texts[0], numbers[0] % 3, texts[1]);
-        return true;
-    case MUIS_SYS_OFF:
-        *result = ui_on(o, texts[0], numbers[0] % 3, NULL);
-        return true;
-    case MUIS_SYS_GET: {
-        int32_t n = 0;
-        const char *text = NULL;
-        *result = muis_element_get(texts[0], texts[1], &n, &text) && !text ? n : 0;
-        return true;
-    }
-    case MUIS_SYS_SET:
-        *result = muis_element_set(texts[0], texts[1], numbers[0], NULL);
-        return true;
-    case MUIS_SYS_ITEMS:
-        *result = ui_items(o, texts[1]);
-        return true;
-    case MUIS_SYS_FOCUS:
-        mui_focus(o);
-        *result = 1;
-        return true;
-    case MUIS_SYS_POINT_SET:        /* the series, the point or -1 to push, and the value */
-    case MUIS_SYS_POINT:
-#if MUI_USE_CHART
-        if (mui_is_chart(o) && (uint32_t)numbers[0] <= 255 && numbers[1] >= -1 && numbers[1] <= 0xFFFF) {
-            const uint8_t series = (uint8_t)numbers[0];
-            if (what == MUIS_SYS_POINT_SET) {
-                const int16_t v = (int16_t)(numbers[2] < -32768 ? -32768 : numbers[2] > 32767 ? 32767 : numbers[2]);
-                if (numbers[1] < 0) mui_chart_push(o, series, v);
-                else mui_chart_set(o, series, (uint16_t)numbers[1], v);
-                *result = 1;
-            } else *result = mui_chart_value(o, series, (uint16_t)numbers[1]);
-            return true;
-        }
-#endif
-        return false;
-    case MUIS_SYS_REMOVE:
-        mui_obj_delete(o);
-        *result = 1;
-        return true;
-    case MUIS_SYS_CLEAR:
-        while (o->child) mui_obj_delete(o->child);
-        *result = 1;
-        return true;
-    case MUIS_SYS_ANIMATE:
-        *result = ui_animate(texts[0], texts[1], numbers[0], numbers[1], numbers[2]);
-        return true;
-    case MUIS_SYS_IS: {
-        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
-                                             "selected", "choice", "text" };
-        int32_t n = 0;
-        const char *text = NULL;
-        if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
-        *result = muis_element_get(texts[0], names[numbers[0]], &n, &text);
-        return true;
-    }
-    default:
-        return false;
-    }
-}
-
-)";
-
 class Builder {
 public:
     Builder(const Project &p, const StaticExportOptions &o, StaticExportReport &r) : m_p(p), m_o(o), m_r(r) {}
@@ -1382,35 +891,8 @@ private:
     // The table of the copies, which finds their parts.
     QString copyTable() const
     {
-        const QString idCode = QStringLiteral(
-            "static mui_obj_t *ui_copy_element(const char *id)\n{\n    int number = 0;\n    const char *p = id + 1;\n"
-            "    while (*p >= '0' && *p <= '9') number = number * 10 + (*p++ - '0');\n"
-            "    for (int i = 0; i < UI_COPIES; i++) {\n        const ui_copy_t *c = &g_copies[i];\n"
-            "        if (c->number != number || !c->root || !mui_obj_valid(c->root)) continue;\n        if (!*p) return c->root;\n"
-            "        for (int k = 0; *p == '.' && c->names[k]; k++)\n            if (!strcmp(c->names[k], p + 1)) return c->parts[k] && mui_obj_valid(c->parts[k]) ? c->parts[k] : NULL;\n"
-            "    }\n    return NULL;\n}\n\n"
-            "/* The id of `o` if a copy holds it: `part` is the name that the template gives it. Else `part`. */\n"
-            "static const char *ui_copy_id(const mui_obj_t *o, const char *part, char id[32])\n{\n"
-            "    const ui_copy_t *c = ui_copy_around(o);\n    if (!c) return part;\n    char digits[5];\n    int n = 0, d = 0, number = c->number;\n"
-            "    do digits[d++] = (char)('0' + number % 10); while ((number /= 10) != 0);\n    id[n++] = '#';\n    while (d) id[n++] = digits[--d];\n"
-            "    if (o != c->root && part[0]) {\n        id[n++] = '.';\n        while (*part && n < 31) id[n++] = *part++;\n    }\n    id[n] = 0;\n    return id;\n}\n\n");
-        return QStringLiteral(
-            "/* ---- the copies of templates */\n\n#ifndef UI_COPIES\n#define UI_COPIES 32            /* Copies on a screen at one time. */\n#endif\n\n"
-            "typedef struct { mui_obj_t *root; int number; const char *const *names; mui_obj_t *parts[%1]; } ui_copy_t;\n"
-            "static ui_copy_t g_copies[UI_COPIES];\nstatic int g_number;\n\n"
-            "static ui_copy_t *ui_copy_slot(void)\n{\n    for (int i = 0; i < UI_COPIES; i++)\n        if (!g_copies[i].root || !mui_obj_valid(g_copies[i].root)) return &g_copies[i];\n    return NULL;\n}\n\n"
-            "/* The copy that `o` is in, or is */\nstatic const ui_copy_t *ui_copy_around(const mui_obj_t *o)\n{\n"
-            "    for (; o; o = o->parent)\n        for (int i = 0; i < UI_COPIES; i++)\n            if (g_copies[i].root == o) return &g_copies[i];\n    return NULL;\n}\n\n"
-            "%2"
-            "/* Forgets the copies and parts that are about to go: `gone`, unless `keep`, and all that it holds. */\n"
-            "static void ui_copy_forget_one(mui_obj_t **p, const mui_obj_t *gone, bool keep)\n{\n"
-            "    if (!*p || !mui_obj_valid(*p)) return;\n    for (const mui_obj_t *o = keep ? (*p)->parent : *p; o; o = o->parent)\n        if (o == gone) { *p = NULL; return; }\n}\n\n"
-            "static void ui_copy_forget(const mui_obj_t *gone, bool keep)\n{\n    for (int i = 0; i < UI_COPIES; i++) {\n"
-            "        for (int k = 0; k < %1; k++) ui_copy_forget_one(&g_copies[i].parts[k], gone, keep);\n"
-            "        ui_copy_forget_one(&g_copies[i].root, gone, keep);\n    }\n}\n\n"
-            "mui_obj_t *ui_copy_of(mui_obj_t *o)\n{\n    const ui_copy_t *c = ui_copy_around(o);\n    return c ? c->root : NULL;\n}\n\n"
-            "mui_obj_t *ui_part(mui_obj_t *copy, const char *name)\n{\n    const ui_copy_t *c = ui_copy_around(copy);\n    if (!c || c->root != copy || !name) return NULL;\n"
-            "    for (int k = 0; c->names[k]; k++)\n        if (!strcmp(c->names[k], name)) return c->parts[k] && mui_obj_valid(c->parts[k]) ? c->parts[k] : NULL;\n    return NULL;\n}\n\n")
+        const QString idCode = tpl("copy_ids.c");
+        return tpl("copies.c")
             .arg(qMax(1, m_maxParts)).arg(m_muis ? idCode : QString());
     }
 
@@ -1497,7 +979,8 @@ private:
     {
         const QString dir = m_r.outputDir;
         auto put = [&](const QString &name, const QString &text) {
-            if (!writeText(QDir(dir).filePath(name), text)) { m_r.errors << QObject::tr("Can't write %1.").arg(name); return false; }
+            const bool code = name.endsWith(QLatin1String(".c")) || name.endsWith(QLatin1String(".h"));
+            if (!writeText(QDir(dir).filePath(name), code ? withLicense(text) : text)) { m_r.errors << QObject::tr("Can't write %1.").arg(name); return false; }
             m_r.files << name;
             return true;
         };
@@ -1629,15 +1112,14 @@ private:
     QString uiH() const
     {
         QString h;
-        h += QStringLiteral("/* Generated by mUI Studio. Do not edit. */\n#ifndef UI_H\n#define UI_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        h += QStringLiteral("/* Starts the library on your display and shows the first screen. Call it once,\n * after you set up the board. Returns false if something failed. */\nbool ui_init(const mui_display_t *display);\n\n");
-        h += QStringLiteral("/* Shows a screen by name. Returns false if there is no such screen. */\nbool ui_show(const char *screen);\n\n");
-        h += QStringLiteral("/* Call it from your main loop with the milliseconds since the last call. It runs\n * animation, script timers, and screen changes that scripts asked for. Then call\n * mui_refresh_step() or mui_refresh(). */\nvoid ui_tick(uint32_t ms);\n\n");
+        h += tpl("ui_h_head.h");
+        h += tpl("ui_h_init.h");
+        h += tpl("ui_h_show.h");
+        h += tpl("ui_h_tick.h");
         if (m_muis || m_usage.nav)
-            h += QStringLiteral("/* Asks ui_tick() to show a screen, or to go back when the name is empty. The goto and\n * back attributes, and scripts, call it. */\nvoid ui_navigate_request(const char *name);\n\n");
+            h += tpl("ui_h_navigate.h");
         if (!m_templates.empty())
-            h += QStringLiteral("/* Adds a copy of a template as the last child of `parent`, or of the current screen\n * when `parent` is NULL, and returns it. It returns NULL when UI_COPIES copies are\n * on the screen already, or memory runs out. ui_part() returns the element of that name in a copy, and ui_copy_of() the copy\n * that an element is in. */\nmui_obj_t *ui_add(mui_obj_t *parent, const char *name);\n"
-                                "mui_obj_t *ui_part(mui_obj_t *copy, const char *name);\nmui_obj_t *ui_copy_of(mui_obj_t *o);\n\n");
+            h += tpl("ui_h_templates.h");
         h += QStringLiteral("/* The screens, in the order of the project. */\n");
         for (const ScreenCode &s : m_codes) h += QStringLiteral("#define UI_SCREEN_%1 \"%2\"\n").arg(s.sid.toUpper(), s.name);
         h += QStringLiteral("\n/* The elements that have an id. A pointer is NULL while its screen isn't shown. */\n");
@@ -1651,7 +1133,7 @@ private:
     QString hooksH() const
     {
         QString h;
-        h += QStringLiteral("/* Generated by mUI Studio. Do not edit.\n *\n * The functions that you write. */\n#ifndef UI_HOOKS_H\n#define UI_HOOKS_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        h += tpl("ui_hooks_head.h");
         h += QStringLiteral("/* Event handlers that a screen names and no script defines. The library calls each\n * one from mui_input_pointer() and the other input functions. */\n");
         for (const QString &n : m_hooks) h += QStringLiteral("void ui_on_%1(mui_obj_t *obj, mui_event_t event);\n").arg(n);
         if (m_hooks.isEmpty()) h += QStringLiteral("/* No handler needs your code. */\n");
@@ -1662,12 +1144,12 @@ private:
     QString portH() const
     {
         QString h;
-        h += QStringLiteral("/* Generated by mUI Studio. Do not edit.\n *\n * The functions that only your board can provide. They are in ui_port.c, which Studio\n * writes once and never overwrites. */\n#ifndef UI_PORT_H\n#define UI_PORT_H\n\n#include \"mui/mui.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        h += QStringLiteral("/* Starts sending a band of pixels to the display and returns at once. When the\n * transfer ends, call mui_display_flush_done(), usually from the DMA interrupt. */\nvoid ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);\n\n");
-        h += QStringLiteral("/* Called while the library waits. Put the CPU to sleep here, or leave it empty. */\nvoid ui_port_idle(void *ctx);\n\n");
+        h += tpl("ui_port_head.h");
+        h += tpl("ui_port_flush.h");
+        h += tpl("ui_port_idle.h");
         if (hasExternal())
-            h += QStringLiteral("/* Starts reading `len` bytes at `addr` of external memory into `dst` and returns at\n * once. Then call mui_storage_read_done(). The addresses are the ones in assets.h. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len);\n\n");
-        h += QStringLiteral("/* Fills in the display description for this project. */\nvoid ui_port_display(mui_display_t *display);\n");
+            h += tpl("ui_port_read.h");
+        h += tpl("ui_port_display.h");
         h += QStringLiteral("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
         return h;
     }
@@ -1675,17 +1157,12 @@ private:
     QString portCText() const
     {
         QString c;
-        c += QStringLiteral("/* The board side of the user interface. Fill in the bodies marked TODO.\n *\n * Studio wrote this file once. It never overwrites it, so your changes are safe. */\n#include \"ui_port.h\"\n\n#include \"config.h\"\n\n");
-        c += QStringLiteral("/* TODO: send one band to the display. A band is `area->h` rows of `MUI_STRIDE(area->w)`\n * bytes. Set the display's window to `area` and start the transfer. */\n"
-                            "void ui_port_flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)\n{\n    (void)ctx; (void)area; (void)pixels; (void)len;\n"
-                            "    /* lcd_set_window(area->x, area->y, area->w, area->h); */\n    /* spi_dma_start(pixels, len); */\n"
-                            "    mui_display_flush_done();    /* Remove this line when the DMA interrupt calls it. */\n}\n\n");
-        c += QStringLiteral("void ui_port_idle(void *ctx)\n{\n    (void)ctx;\n    /* __WFI(); */\n}\n\n");
+        c += tpl("ui_port_head.c");
+        c += tpl("ui_port_flush.c");
+        c += tpl("ui_port_idle.c");
         if (hasExternal())
-            c += QStringLiteral("/* TODO: read from your external memory. */\nvoid ui_port_read(void *ctx, uint32_t addr, void *dst, uint32_t len)\n{\n    (void)ctx; (void)addr;\n"
-                                "    /* qspi_read(addr, dst, len); */\n    for (uint32_t i = 0; i < len; i++) ((uint8_t *)dst)[i] = 0;\n    mui_storage_read_done();\n}\n\n");
-        c += QStringLiteral("void ui_port_display(mui_display_t *d)\n{\n    d->width = MUI_PROJECT_WIDTH;\n    d->height = MUI_PROJECT_HEIGHT;\n    d->band_lines = 16;\n"
-                            "    d->double_buffer = true;\n    d->flush = ui_port_flush;\n    d->idle = ui_port_idle;\n}\n");
+            c += tpl("ui_port_read.c");
+        c += tpl("ui_port_display.c");
         return c;
     }
 
@@ -1724,29 +1201,13 @@ private:
         c += nav ? QStringLiteral("#define UI_NAV 1\n") : QStringLiteral("#define UI_NAV 0\n");
         const bool copies = !m_templates.empty() && m_muis;
         if (m_muis) c += QStringLiteral("\nstatic mui_obj_t *g_target;      /* the element of the handler that runs */\n");
-        c += QStringLiteral("\ntypedef void (*ui_hook_t)(mui_obj_t *obj, mui_event_t event);\n"
-                            "typedef struct { const char *id; const char *script[3]; ui_hook_t hook[3]; } ui_handlers_t;\n\n"
-                            "/* Sends a click, a change, or a submit to the hook, the script function, or the screen change\n * that the element names. A name that starts with @ is a goto or back attribute. */\n"
-                            "static void ui_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_handlers_t *h = (const ui_handlers_t *)user;\n    int i = (int)ev;\n"
-                            "    if (i < 0 || i > 2) return;\n    if (h->hook[i]) { h->hook[i](obj, ev); return; }\n    if (!h->script[i]) return;\n"
-                            "#if UI_NAV\n    if (h->script[i][0] == '@') {\n#if MUI_CFG_CLICK_UP\n        mui_event_stop();             /* the innermost goto or back wins */\n#endif\n        ui_navigate_request(strcmp(h->script[i], \"@back\") ? h->script[i] + 6 : \"\");\n        return;\n    }\n#endif\n"
-                            "#if UI_MUIS\n    ui_script_call(h->script[i], h->id);\n#endif\n    (void)obj;\n}\n\n");
+        c += tpl("dispatch.c");
         if (m_muis)
             c.replace(QStringLiteral("    ui_script_call(h->script[i], h->id);\n"),
                       QStringLiteral("    {\n        mui_obj_t *const before = g_target;\n        g_target = obj;\n        ui_script_call(h->script[i], h->id);\n        g_target = before;\n    }\n"));
         if (m_usage.tags.contains(QStringLiteral("dialog")))
-            c += QStringLiteral("/* A dialog deletes itself when the user answers. This runs the handler while the dialog still\n"
-                                " * exists, so that it can read `who->choice`, and then clears the pointers to it, so that\n"
-                                " * nothing reads a deleted dialog afterward. */\n"
-                                "#define UI_DIALOGS 1\ntypedef struct { const ui_handlers_t *handlers; mui_obj_t **id; mui_obj_t **popup; } ui_dialog_t;\n\n"
-                                "static void ui_dialog_dispatch(mui_obj_t *obj, mui_event_t ev, void *user)\n{\n    const ui_dialog_t *d = (const ui_dialog_t *)user;\n"
-                                "    ui_dispatch(obj, ev, (void *)d->handlers);\n    if (ev != MUI_EV_CLICKED) return;\n"
-                                "    if (d->id) *d->id = NULL;\n    *d->popup = NULL;\n}\n\n");
-        c += QStringLiteral("/* A widget that sizes itself to its text gets that size again when the text arrives,\n * unless the screen fixed the size. */\n"
-                            "static void ui_fit(mui_obj_t *o, int fixed_w, int fixed_h, int extra_w, int extra_h, const char *text)\n{\n"
-                            "    const mui_font_t *font = mui_obj_style(o)->font;\n    mui_rect_t r = mui_obj_screen_rect(o);\n"
-                            "    int w = fixed_w ? r.w : mui_text_width(font, text) + extra_w;\n    int h = fixed_h ? r.h : mui_font_height(font) + extra_h;\n"
-                            "    mui_obj_set_size(o, (int16_t)w, (int16_t)h);\n}\n\n");
+            c += tpl("dialog.c");
+        c += tpl("fit.c");
 
         if (m_muis) c += QStringLiteral("typedef struct { const char *id; mui_obj_t **object; } ui_element_t;\n\n");
         for (const ScreenCode &s : m_codes) {
@@ -1772,18 +1233,11 @@ private:
             c += QStringLiteral("}\n\n");
         }
 
-        c += QStringLiteral("/* ---- the screens */\n\ntypedef struct {\n    const char *name;\n    bool (*create)(void);\n    void (*destroy)(void);\n    mui_obj_t **root;\n#if UI_MUIS\n    uint8_t number;                  /* of the screen in muis_scripts.c, or 0 */\n    const ui_element_t *elements;\n#endif\n} ui_screen_t;\n\n"
-                            "static const ui_screen_t k_screens[] = {\n");
+        c += tpl("screen_table.c");
         for (const ScreenCode &s : m_codes)
             c += QStringLiteral("    { %1, %2_create, %2_destroy, &ui_%2_root%3 },\n").arg(cString(s.name), s.sid,
                                                                           m_muis ? QStringLiteral(", %1, k_%2_elements").arg(m_screenNumbers.value(s.name)).arg(s.sid) : QString());
-        c += QStringLiteral("};\n\n#define UI_SCREEN_COUNT (sizeof k_screens / sizeof k_screens[0])\n#define UI_STACK 4\n\n"
-                            "static const ui_screen_t *g_current;\nstatic const ui_screen_t *g_stack[UI_STACK];\nstatic int g_depth;\n\n"
-                            "static const ui_screen_t *ui_find(const char *name)\n{\n    for (size_t i = 0; i < UI_SCREEN_COUNT; i++)\n        if (!strcmp(k_screens[i].name, name)) return &k_screens[i];\n    return NULL;\n}\n\n"
-                            "static bool ui_open(const ui_screen_t *s)\n{\n#if UI_MUIS\n    if (g_current) muis_enter(0);     /* on_close, while its screen is still there */\n#endif\n    if (g_current) g_current->destroy();\n    g_current = NULL;\n"
-                            "#ifdef UI_COPIES\n    /* a dialog of a template is not a child of the screen */\n    for (int i = 0; i < UI_COPIES; i++)\n        if (g_copies[i].root && mui_obj_valid(g_copies[i].root)) mui_obj_delete(g_copies[i].root);\n    memset(g_copies, 0, sizeof g_copies);\n#endif\n"
-                            "    if (!s->create()) { s->destroy(); return false; }\n    g_current = s;\n#if UI_MUIS\n    ui_timers_clear();\n    muis_enter(s->number);\n    muis_bind();\n#endif\n    return true;\n}\n\n"
-                            "bool ui_show(const char *screen)\n{\n    const ui_screen_t *s = ui_find(screen);\n    if (!s) return false;\n    g_depth = 0;\n    return ui_open(s);\n}\n\n");
+        c += tpl("screen_open.c");
         if (!m_templates.empty()) {
             c += copyTable() + m_copyCode;
             c += QStringLiteral("mui_obj_t *ui_add(mui_obj_t *parent, const char *name)\n{\n    if (!parent) parent = g_current ? *g_current->root : NULL;\n    if (!parent || !name) return NULL;\n") +
@@ -1791,7 +1245,7 @@ private:
                  QStringLiteral("    return NULL;\n}\n\n");
         }
         if (m_muis) {
-            QString elementGlue = QString::fromLatin1(kElementGlue), systemGlue = QString::fromLatin1(kSystemGlue);
+            QString elementGlue = tpl("element_glue.c"), systemGlue = tpl("system_glue.c");
             if (copies) {
                 auto change = [](QString &glue, const char *from, const char *to) {
                     Q_ASSERT(glue.contains(QLatin1String(from)));
@@ -1818,18 +1272,13 @@ private:
         }
         const bool arenas = !staticKinds.isEmpty();
         if (arenas) {
-            c += QStringLiteral("/* The static features: each kind of memory has a block of its own that is fixed when you build (its size is in\n * config.h). A block has a header of 8 bytes that keeps its size, and a freed block waits in a list to be used again. */\n"
-                                "typedef union ui_block { struct { size_t size; union ui_block *next; } h; uint64_t align; } ui_block_t;\n"
-                                "typedef struct { uint8_t *mem; size_t size, used; ui_block_t *free; } ui_arena_t;\n\n"
-                                "static ui_arena_t g_arena[4];     /* by kind: MUI_MEM_SCREEN, IMAGE, DISPLAY, STORAGE. mem is NULL for a kind that is allocated */\n");
-            if (allocKinds) c += QStringLiteral("#ifndef UI_MALLOC\n#define UI_MALLOC(n) malloc(n)     /* Define these to send an allocated feature to your own heap. */\n#define UI_FREE(p) free(p)\n#endif\n\n");
+            c += tpl("arena_head.c");
+            if (allocKinds) c += tpl("arena_malloc.c");
             for (const QString &f : std::as_const(staticKinds))
                 c += QStringLiteral("static uint64_t g_mem_%1[(MUI_RT_MEM_%2_SIZE * (sizeof(void *) / 4) + 7) / 8];\n").arg(f, f.toUpper());
             c += QStringLiteral("\nstatic void *ui_alloc(size_t n, uint8_t kind, void *ctx)\n{\n    ui_arena_t *a = kind < 4 ? &g_arena[kind] : NULL;\n    ui_block_t **link;\n    (void)ctx;\n");
             c += allocKinds ? QStringLiteral("    if (!a || !a->mem) return UI_MALLOC(n);\n") : QStringLiteral("    if (!a || !a->mem) return NULL;\n");
-            c += QStringLiteral("    n = (n + 7) & ~(size_t)7;\n    for (link = &a->free; *link; link = &(*link)->h.next)\n        if ((*link)->h.size >= n) {\n            ui_block_t *b = *link;\n            *link = b->h.next;\n            return b + 1;\n        }\n"
-                                "    if (a->used + sizeof(ui_block_t) + n > a->size) return NULL;\n    {\n        ui_block_t *b = (ui_block_t *)(a->mem + a->used);\n        a->used += sizeof(ui_block_t) + n;\n        b->h.size = n;\n        return b + 1;\n    }\n}\n\n"
-                                "static void ui_release(void *p, uint8_t kind, void *ctx)\n{\n    ui_arena_t *a = kind < 4 ? &g_arena[kind] : NULL;\n    (void)ctx;\n    if (!p) return;\n    if (!a || !a->mem) {\n");
+            c += tpl("arena_alloc.c");
             c += allocKinds ? QStringLiteral("        UI_FREE(p);\n") : QString();
             c += QStringLiteral("        return;\n    }\n    {\n        ui_block_t *b = (ui_block_t *)p - 1;\n        b->h.next = a->free;\n        a->free = b;\n    }\n}\n\n");
         }
@@ -1845,12 +1294,8 @@ private:
         if (m_muis) c += QStringLiteral("    if (!muis_init()) return false;\n");
         c += QStringLiteral("    return ui_open(&k_screens[0]);\n}\n\n");
         if (nav)
-            c += QStringLiteral("#if UI_NAV\n/* A change of screen waits for the next ui_tick(), so that a handler never deletes its own element. */\n"
-                                "static char g_nav[24];\nstatic bool g_nav_set;\n\n"
-                                "void ui_navigate_request(const char *name)\n{\n    if (strlen(name) >= sizeof g_nav) return;\n    strcpy(g_nav, name);\n    g_nav_set = true;\n}\n#endif\n\n");
-        c += QStringLiteral("void ui_tick(uint32_t ms)\n{\n    mui_tick(ms);\n#if UI_MUIS\n    ui_timers_run(ms);\n#endif\n"
-                            "#if UI_NAV\n    if (g_nav_set) {\n        g_nav_set = false;\n        if (g_nav[0]) {\n            const ui_screen_t *s = ui_find(g_nav);\n            if (s) {\n                if (g_depth < UI_STACK) g_stack[g_depth++] = g_current;\n                ui_open(s);\n            }\n"
-                            "        } else if (g_depth > 0) {\n            ui_open(g_stack[--g_depth]);\n        }\n    }\n#endif\n#if UI_MUIS\n    muis_bind();\n#endif\n}\n");
+            c += tpl("navigate.c");
+        c += tpl("tick.c");
         return c;
     }
 

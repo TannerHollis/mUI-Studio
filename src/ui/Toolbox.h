@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The list of elements that you can add. Drag one onto the design surface, or
 // double-click it to add it to the selected container.
 #pragma once

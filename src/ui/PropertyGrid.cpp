@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "ui/PropertyGrid.h"
 
 #include "core/TargetProfile.h"

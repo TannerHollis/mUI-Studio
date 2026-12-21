@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The dialogs that describe a project: its hardware, and each resource.
 #pragma once
 

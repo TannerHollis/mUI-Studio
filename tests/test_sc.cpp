@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Tests Studio's use of the typed script language: the check that gives the
 // editor its problems, and that the compiler and VM build into Studio.
 #include <QtTest>

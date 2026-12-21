@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Colors the text of a script. The rules are in core/ScriptSyntax, and the colors
 // come from ThemeManager.
 #pragma once

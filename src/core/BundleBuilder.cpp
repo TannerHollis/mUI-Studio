@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The text that this file writes into a user's project is also offered under Apache-2.0 (see templates/README.md).
 #include "core/Schema.h"
 #include "core/BundleBuilder.h"
 
@@ -15,6 +17,7 @@
 #include "core/RuntimeNeeds.h"
 #include "core/ScriptStarter.h"
 #include "core/PoolEstimate.h"
+#include "core/Templates.h"
 #include "core/TargetProfile.h"
 #include "core/ScriptProgram.h"
 #include "core/XmlIO.h"
@@ -99,30 +102,6 @@ QString assetAt(const Project &project, const QString &memory, quint32 address)
     return m && m->kind == MemoryRegion::Kind::Mapped ? QStringLiteral("MUI_ASSET_MEM((const uint8_t *)%1)").arg(hex32(address))
                                                       : QStringLiteral("MUI_ASSET_EXT(%1)").arg(hex32(address));
 }
-
-const char *const kStorageStub = R"(/* The storage driver of your board, for the memories that the CPU can't read.
- * mUI Studio wrote this file once and doesn't change it again. Fill it in, and
- * call `ui_storage_start()` after `mui_init()`, which clears the driver, and
- * before you open the bundle. */
-#include "mui/mui.h"
-
-static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
-{
-    (void)ctx;
-    (void)addr;
-    (void)dst;
-    (void)len;
-    /* TODO: start reading `len` bytes at `addr` into `dst`. When they have
-     * arrived, call mui_storage_read_done(). */
-    mui_storage_read_failed();
-}
-
-bool ui_storage_start(void)
-{
-    static const mui_storage_t driver = { read_async, NULL, NULL, NULL, 0 };
-    return mui_storage_init(&driver, NULL, 4096);
-}
-)";
 
 }  // namespace
 
@@ -342,7 +321,9 @@ BundleReport run(const Project &project)
 
     // 4. Write the files.
     const QDir out(rep.outputDir);
-    auto write = [&](const QString &file, const QByteArray &data) {
+    auto write = [&](const QString &file, const QByteArray &bytes) {
+        const bool code = file.endsWith(QLatin1String(".c")) || file.endsWith(QLatin1String(".h"));
+        const QByteArray data = code ? withLicense(QString::fromUtf8(bytes)).toUtf8() : bytes;
         QDir().mkpath(QFileInfo(out.filePath(file)).path());
         QSaveFile f(out.filePath(file));
         if (f.open(QIODevice::WriteOnly) && f.write(data) == data.size() && f.commit()) rep.files << file;
@@ -393,7 +374,7 @@ BundleReport run(const Project &project)
     }
     write(QStringLiteral("bin/ui_bundle.h"), (bin + QStringLiteral("\n#endif\n")).toUtf8());
     if (external && !QFileInfo::exists(out.filePath(QStringLiteral("bin/ui_storage.c"))))
-        write(QStringLiteral("bin/ui_storage.c"), kStorageStub);
+        write(QStringLiteral("bin/ui_storage.c"), tpl("ui_storage.c").toUtf8());
 
     const QString header = from + QStringLiteral("#ifndef UI_BUNDLE_DATA_H\n#define UI_BUNDLE_DATA_H\n\n#include \"mui/mui_bundle.h\"\n\n") + names +
                            QStringLiteral("\n/* For mui_rt_set_bundle(). */\nextern const mui_bundle_t mui_ui;\n\n#endif\n");

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Reduces a rendered frame to the color depth of the target display, so the
 // canvas shows what the device would show.
 #pragma once

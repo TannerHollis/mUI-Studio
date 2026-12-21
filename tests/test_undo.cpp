@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Tests that each open screen keeps its own undo history, as the tab strip needs.
 #include <QtTest>
 #include <QUndoGroup>

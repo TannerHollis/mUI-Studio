@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Bakes a project's resources and places them in the project's memories.
 //
 // For each resource it runs `mui_bake`. For each memory it packs that memory's

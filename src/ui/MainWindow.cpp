@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "ui/EventTestDialog.h"
 #include "ui/MainWindow.h"
 
@@ -2158,7 +2159,13 @@ void MainWindow::showAbout()
     box.setIconPixmap(AppIcon::icon().pixmap(64, 64));
     box.setText(
                        tr("<b>mUI Studio</b><br>A visual editor for mUI user interfaces.<br><br>"
-                          "The design surface draws with the same library that runs on your device."));
+                          "The design surface draws with the same library that runs on your device.") +
+                    tr("<br><br>Version %1. Copyright Tanner Hollis.<br>"
+                       "mUI Studio is free software under the GNU General Public License, version 3 only, with no warranty. "
+                       "The code that it writes into your project is under the Apache License 2.0.<br><br>"
+                       "Uses Qt %2 under the GNU Lesser General Public License, version 3, linked dynamically, so you can "
+                       "replace the Qt libraries.<br>Draws with mUI, under the Apache License 2.0.")
+                        .arg(QStringLiteral(STUDIO_VERSION), QString::fromLatin1(qVersion())));
     box.exec();
 }
 

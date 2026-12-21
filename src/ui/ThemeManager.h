@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Switches Studio between its light and dark themes while it runs, remembers the
 // choice, and tells every widget that draws its own colors to redraw.
 //

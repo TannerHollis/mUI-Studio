@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Project > Test Board Events: raise the events that the board declarations list, and see what the scripts of a
 // screen do with them.
 #pragma once

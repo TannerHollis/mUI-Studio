@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Where each resource and document would land in each memory, and how full the memory is, without a
 // build. It lays things out the way the exporter does, and takes the size of each resource from the
 // baker, which it runs in the background and remembers.

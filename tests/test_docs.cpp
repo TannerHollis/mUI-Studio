@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Checks the links in the Studio documents: every relative link points to a file that exists, and every anchor
 // matches a heading in the file that it points to. A page that moves, or a heading that someone renames, fails here
 // and not in a reader's browser.
@@ -12,7 +13,7 @@
 
 namespace {
 
-QString root() { return QDir::cleanPath(QString::fromUtf8(MUI_ROOT_DIR)); }
+QString root() { return QDir::cleanPath(QString::fromUtf8(STUDIO_DIR)); }
 
 QString readText(const QString &path)
 {
@@ -52,7 +53,7 @@ class DocsTest : public QObject {
 private slots:
     void linksInTheStudioDocumentsResolve()
     {
-        const QStringList pages = { "studio/EXPORT.md", "studio/docs/GUIDE.md" };
+        const QStringList pages = { "EXPORT.md", "docs/GUIDE.md", "README.md" };
         static const QRegularExpression link("!?\\[[^\\]]*\\]\\(([^)\\s]+)\\)");
         int checked = 0;
         for (const QString &page : pages) {

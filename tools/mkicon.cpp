@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Draws the icon of the program for the build:
 //
 //   studio_mkicon <full.svg> <simple.svg> <out.ico>

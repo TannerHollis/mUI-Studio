@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Clicks the button of the exported screen, and checks the copy of the template and its parts. */
 #include <stdio.h>
 #include <string.h>

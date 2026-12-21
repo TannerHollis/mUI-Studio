@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The document outline: every element, nested the way the document nests them.
 // Click to select, and drag to move an element into another container.
 #pragma once

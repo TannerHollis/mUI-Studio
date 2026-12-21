@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Splits a line of script into the spans that an editor colors.
 //
 // The words are those of the compiler of muis (`rt/sc`).

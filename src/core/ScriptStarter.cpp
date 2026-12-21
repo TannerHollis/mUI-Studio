@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The text that this file writes into a user's project is also offered under Apache-2.0 (see templates/README.md).
 #include "core/ScriptStarter.h"
 
 #include "core/Project.h"

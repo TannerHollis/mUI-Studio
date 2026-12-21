@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Shows the text of a <script> element of the open screen, and sends each edit
 // to the document through its undo stack, so Undo and Redo work as they do for
 // every other change.

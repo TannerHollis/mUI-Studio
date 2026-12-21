@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "core/TargetProfile.h"
 #include "ui/SharedScriptPage.h"
 

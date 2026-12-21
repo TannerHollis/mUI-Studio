@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // What a project's board supports. The designer is kept inside it: the Toolbox, the Inspector, the script editor, and the
 // build all refuse what is off. Everything is on unless the profile turns it off, so an older project is "Full".
 //

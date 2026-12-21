@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // The bar above the script editor for Find, Replace, and Go to line. Ctrl+F, Ctrl+H, and
 // Ctrl+G in the editor show it, F3 and Shift+F3 find the next and previous match, and
 // Esc hides it. Replacing goes through the editor's text, so Undo undoes it.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Draws a compiled screen with the library built for RGB565, so that the canvas
  * blends as a 16-bit device does.
  *

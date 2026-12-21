@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* Runs the C export of a project with data assets: one is a const array, and one is in the .bin of the external
  * memory. The script reads both, and reports what it read. */
 #include <stdio.h>

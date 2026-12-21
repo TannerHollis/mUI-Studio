@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // A code editor for the text of a <script> element: line numbers, the current
 // line, automatic indent, block indent, and brackets and quotes that close
 // themselves. It takes its colors from ThemeManager.

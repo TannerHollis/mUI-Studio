@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include "ui/ProjectExplorer.h"

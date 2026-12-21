@@ -26,7 +26,7 @@ void on_ok() {
 ]]></script>
 </mui>
   </screen>
-  <resource name="ui_font" kind="font" src="../../resources/fonts/Ubuntu-Regular.ttf" memory="flash" size="14" bpp="4" ranges="ascii,latin1" kerning="true"/>
-  <resource name="logo" kind="image" src="../../resources/test_image.png" memory="qspi" type="native"/>
-  <resource name="logo_mask" kind="image" src="../../resources/test_image.png" memory="qspi" type="a8" rle="true"/>
+  <resource name="ui_font" kind="font" src="resources/Ubuntu-Regular.ttf" memory="flash" size="14" bpp="4" ranges="ascii,latin1" kerning="true"/>
+  <resource name="logo" kind="image" src="resources/test_image.png" memory="qspi" type="native"/>
+  <resource name="logo_mask" kind="image" src="resources/test_image.png" memory="qspi" type="a8" rle="true"/>
 </muiproj>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* The same clicks as exported.c, on the screen bundle in the runtime. */
 #include <stdio.h>
 #include <string.h>

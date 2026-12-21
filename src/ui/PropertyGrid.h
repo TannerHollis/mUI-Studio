@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Edits the properties of the selected element, grouped by category. A value
 // you have set shows in bold; a value that comes from the style shows dim.
 #pragma once

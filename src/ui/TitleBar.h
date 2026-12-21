@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Title bars in the colors of the theme, with the menus of the main window in its bar. Windows still treats each
 // window as an ordinary one, so it moves, resizes, snaps, maximizes, and has a shadow. Elsewhere than Windows, the
 // windows keep their ordinary frames.

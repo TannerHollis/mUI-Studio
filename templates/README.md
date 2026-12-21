@@ -18,6 +18,6 @@ to live in files. Those parts of these files are offered under Apache-2.0 too:
 | `src/core/Exporter.cpp` | `assets.h` |
 | `src/core/ScriptStarter.cpp` | the comments that a new script starts with |
 
-Files that hold font or image data aren't Studio's to license. `ui_assets.c` has no
-SPDX line, and it and `ui_bundle_data.c` say that the data keeps the license of the
+The data in a generated file isn't Studio's to license. `ui_assets.c` and
+`ui_bundle_data.c` say under their SPDX line that the data keeps the license of the
 font or image it came from.

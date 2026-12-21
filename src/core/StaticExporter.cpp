@@ -979,8 +979,7 @@ private:
     {
         const QString dir = m_r.outputDir;
         auto put = [&](const QString &name, const QString &text) {
-            // ui_assets.c is only font and image data, so Studio states no license for it.
-            const bool code = (name.endsWith(QLatin1String(".c")) || name.endsWith(QLatin1String(".h"))) && name != QLatin1String("ui_assets.c");
+            const bool code = name.endsWith(QLatin1String(".c")) || name.endsWith(QLatin1String(".h"));
             if (!writeText(QDir(dir).filePath(name), code ? withLicense(text) : text)) { m_r.errors << QObject::tr("Can't write %1.").arg(name); return false; }
             m_r.files << name;
             return true;

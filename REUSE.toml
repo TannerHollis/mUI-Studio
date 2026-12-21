@@ -1,0 +1,15 @@
+# The license of files that can't or don't carry an SPDX line of their own, in the format
+# of https://reuse.software. Every other file names its license near its top, or in its
+# last line for a script. A later table wins over an earlier one.
+version = 1
+
+[[annotations]]
+path = ["**.md", "**.svg", "**.png", "**.screen", "**.muis", "**.muiproj", "**.muiproj.in", "**.bin",
+        "**.in", ".gitignore", ".gitattributes", "REUSE.toml"]
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "templates/**"
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "Apache-2.0"

@@ -19,5 +19,7 @@ QString tpl(const char *name)
 QString withLicense(const QString &text)
 {
     const QString line = QStringLiteral("/* SPDX-License-Identifier: Apache-2.0 */\n");
-    return text.startsWith(line) ? text : line + text;
+    // The tools of mUI write their own line, which must not get a second one.
+    const bool stated = text.left(text.indexOf(QLatin1Char('\n'))).contains(QLatin1String("SPDX-License-Identifier:"));
+    return stated ? text : line + text;
 }

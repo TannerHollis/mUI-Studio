@@ -379,7 +379,7 @@ BundleReport run(const Project &project)
     const QString header = from + QStringLiteral("#ifndef UI_BUNDLE_DATA_H\n#define UI_BUNDLE_DATA_H\n\n#include \"mui/mui_bundle.h\"\n\n") + names +
                            QStringLiteral("\n/* For mui_rt_set_bundle(). */\nextern const mui_bundle_t mui_ui;\n\n#endif\n");
     write(QStringLiteral("c/ui_bundle_data.h"), header.toUtf8());
-    QByteArray c = (from + QStringLiteral("/* To place an array, define its MUI_..._SECTION macro when you compile this file. */\n"
+    QByteArray c = (QLatin1String(kDataLicenseNote) + from + QStringLiteral("/* To place an array, define its MUI_..._SECTION macro when you compile this file. */\n"
                                           "#include \"ui_bundle_data.h\"\n\n")).toUtf8();
     c += cArray(QStringLiteral("table"), image.table, image.table_size);
     QString sections;

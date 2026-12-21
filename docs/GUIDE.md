@@ -10,9 +10,9 @@ the result as C code or as a bundle for the runtime.
 
 This guide takes you from a new build to a working export. For the details of
 the C export, see [Export a project as C code](../EXPORT.md). For the runtime,
-see [Runtime](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME.md). For the script language and the tags,
-see the [script language reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME_LANGUAGE.md) and the
-[tags and attributes reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME_TAGS.md).
+see [Runtime](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME.md). For the script language and the tags,
+see the [script language reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_LANGUAGE.md) and the
+[tags and attributes reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_TAGS.md).
 
 ## Before you begin
 
@@ -318,7 +318,7 @@ and for its default and range.
 Studio shows only what the runtime uses for the element. A label has no
 **Background**, for example, and a label sends no events, so it has no **On
 click**. The table "What a tag draws" in the
-[tags reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME_TAGS.md) says which style attributes each tag
+[tags reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_TAGS.md) says which style attributes each tag
 uses. **Go to screen** and
 **Go back** are only for elements that send a click, a button and a dialog. Studio
 never removes a value from the file when it hides a row. A line at the end of the
@@ -366,7 +366,7 @@ Inside a row or a column, a child has no **Left** and **Top**. Studio shows
 **Grow**, **Margin**, and **Align self** instead. Inside a grid, a child has **Row**,
 **Col**, **Row span**, **Col span**, and **Cell**.
 
-For the rules that the runtime follows, see [Lay out a document](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME_TAGS.md#lay-out-a-document).
+For the rules that the runtime follows, see [Lay out a document](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_TAGS.md#lay-out-a-document).
 
 To reorder the children of a row or a column, drag a child along the row. A line
 shows where it lands. To add an element at a specific place, drop it where you
@@ -388,7 +388,7 @@ live in the `<style>` element of a screen.
 3. Select an element, and type a class name in its **Class** property. Studio
    suggests the classes that your rules define.
 
-For the rules that the runtime accepts, see [Style a document](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/RUNTIME.md#style-a-document).
+For the rules that the runtime accepts, see [Style a document](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME.md#style-a-document).
 
 A rule can set `bg`, `color`, `radius`, `border`, `border-color`, and `shadow`.
 An attribute on the element itself wins over a rule. The panel names the rules
@@ -398,7 +398,7 @@ a property that a rule can't set. The canvas applies your rules as you type.
 ## Write a script
 
 Scripts are in muis, a small language like C. The [script language
-reference](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
+reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/SCRIPT_LANGUAGE_DESIGN.md) describes it.
 
 1. Right-click a screen in the Project Explorer and choose **Add Script**, or
    press F4 on a screen that has no script. The script opens in a tab next to
@@ -442,7 +442,7 @@ stop. Rewrite the script in muis. Editing it in Studio makes it a muis script.
 
 **Project > Global Script** and **Project > Board Declarations** open two files
 that all screens share, each in a tab, written in muis (see
-[the language design](https://github.com/TannerHollis/mUI/blob/v0.2.0/docs/SCRIPT_LANGUAGE_DESIGN.md)):
+[the language design](https://github.com/TannerHollis/mUI/blob/HEAD/docs/SCRIPT_LANGUAGE_DESIGN.md)):
 
 - **Global script** (`global.muis`): variables and functions for every screen.
 - **Board declarations** (`board.muis`): the functions that your firmware

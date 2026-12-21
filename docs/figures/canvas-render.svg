@@ -1,0 +1,51 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 250" width="660" height="250" font-family="Segoe UI, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/>
+    </marker>
+  </defs>
+  <rect width="660" height="250" fill="#ffffff"/>
+
+  <rect x="16" y="30" width="118" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="75" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Document</text>
+  <text x="75" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">the tree that</text>
+  <text x="75" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">Studio edits</text>
+
+  <rect x="176" y="30" width="118" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="235" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Compiled screen</text>
+  <text x="235" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">markup, each id u + uid,/text>
+  <text x="235" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">then compiled</text>
+
+  <rect x="336" y="18" width="150" height="88" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="411" y="42" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">The real library</text>
+  <text x="411" y="60" text-anchor="middle" font-size="10.3" fill="#5f6368">mui_rt_load_screen()</text>
+  <text x="411" y="74" text-anchor="middle" font-size="10.3" fill="#5f6368">mui_refresh()</text>
+  <text x="411" y="92" text-anchor="middle" font-size="10.3" fill="#5f6368">built for 32-bit color</text>
+
+  <rect x="528" y="30" width="116" height="64" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="586" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Quantizer</text>
+  <text x="586" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">reduces the colors to</text>
+  <text x="586" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">the display format</text>
+
+  <line x1="134" y1="62" x2="174" y2="62" stroke="#5f6368" stroke-width="1.3" marker-end="url(#a)"/>
+  <line x1="294" y1="62" x2="334" y2="62" stroke="#5f6368" stroke-width="1.3" marker-end="url(#a)"/>
+  <line x1="486" y1="62" x2="526" y2="62" stroke="#5f6368" stroke-width="1.3" marker-end="url(#a)"/>
+  <text x="506" y="54" text-anchor="middle" font-size="10.3" fill="#5f6368">frame</text>
+
+  <rect x="336" y="160" width="308" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="490" y="186" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Canvas</text>
+  <text x="490" y="203" text-anchor="middle" font-size="10.3" fill="#5f6368">paints the picture, and uses the rectangles for</text>
+  <text x="490" y="216" text-anchor="middle" font-size="10.3" fill="#5f6368">selection, handles, hit tests, and snapping</text>
+
+  <line x1="586" y1="94" x2="586" y2="158" stroke="#5f6368" stroke-width="1.3" marker-end="url(#a)"/>
+  <text x="594" y="130" font-size="10.3" fill="#5f6368">picture</text>
+  <line x1="411" y1="106" x2="411" y2="158" stroke="#5f6368" stroke-width="1.3" marker-end="url(#a)"/>
+  <text x="419" y="130" font-size="10.3" fill="#5f6368">rectangle of each element,</text>
+  <text x="419" y="143" font-size="10.3" fill="#5f6368">found again by its uid</text>
+
+  <rect x="16" y="160" width="278" height="64" rx="6" fill="#fce8e6" stroke="#d93025"/>
+  <text x="155" y="186" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Where the canvas can differ</text>
+  <text x="155" y="203" text-anchor="middle" font-size="10.3" fill="#5f6368">a device that isn't 32-bit blends in its own format,</text>
+  <text x="155" y="216" text-anchor="middle" font-size="10.3" fill="#5f6368">so a blended pixel can be one step off</text>
+</svg>

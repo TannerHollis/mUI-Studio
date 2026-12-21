@@ -21,7 +21,9 @@ On Windows, set `CMAKE_EXTRA` the same way and run `build.bat`.
 ## Documents
 
 - [User guide](docs/GUIDE.md)
+- [Keyboard and mouse reference](docs/SHORTCUTS.md)
 - [Export a project as C code](EXPORT.md)
+- [How Studio works](docs/HOW_STUDIO_WORKS.md), for changes to the program
 
 ## License
 

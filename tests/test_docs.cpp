@@ -53,7 +53,8 @@ class DocsTest : public QObject {
 private slots:
     void linksInTheStudioDocumentsResolve()
     {
-        const QStringList pages = { "EXPORT.md", "docs/GUIDE.md", "README.md" };
+        const QStringList pages = { "EXPORT.md", "README.md", "docs/GUIDE.md", "docs/HOW_STUDIO_WORKS.md",
+                                    "docs/SHORTCUTS.md", "docs/TARGET_PROFILE.md" };
         static const QRegularExpression link("!?\\[[^\\]]*\\]\\(([^)\\s]+)\\)");
         int checked = 0;
         for (const QString &page : pages) {

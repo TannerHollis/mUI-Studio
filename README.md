@@ -8,7 +8,7 @@
 
 A desktop editor for [mUI](https://github.com/TannerHollis/mUI), the user interface library for microcontrollers.
 
-**[Get started](#get-started)** &nbsp;·&nbsp; [User guide](docs/GUIDE.md) &nbsp;·&nbsp; [The mUI library guide](https://tannerhollis.github.io/mUI/)
+**[Get started](#get-started)** &nbsp;·&nbsp; [User guide](https://tannerhollis.github.io/mUI-Studio/) &nbsp;·&nbsp; [PDF](docs/guide/mUI-Studio-Guide.pdf) &nbsp;·&nbsp; [The mUI library guide](https://tannerhollis.github.io/mUI/)
 
 <br>
 
@@ -78,7 +78,7 @@ sh build.sh
 out/studio/mui-studio --project examples/thermostat.muiproj
 ```
 
-If Qt isn't in the default folder, set `QT_DIR` first. See [Build and start Studio](docs/GUIDE.md#build-and-start-studio).
+If Qt isn't in the default folder, set `QT_DIR` first. See [Build and start Studio](https://tannerhollis.github.io/mUI-Studio/get-started.html).
 
 CMake fetches the library at the tag `v0.2.0`. To build against a local checkout of mUI instead, set `CMAKE_EXTRA` to `-DFETCHCONTENT_SOURCE_DIR_MUI=/path/to/mUI`.
 
@@ -86,10 +86,10 @@ CMake fetches the library at the tag `v0.2.0`. To build against a local checkout
 
 | If you want to | Read |
 | --- | --- |
-| Learn the editor | [User guide](docs/GUIDE.md) |
-| Look up a key or a mouse action | [Keyboard and mouse reference](docs/SHORTCUTS.md) |
-| Compile the exported C code | [Export a project as C code](EXPORT.md) |
-| Change the program | [How Studio works](docs/HOW_STUDIO_WORKS.md) |
+| Learn the editor | [User guide](https://tannerhollis.github.io/mUI-Studio/) |
+| Look up a key or a mouse action | [Keyboard and mouse reference](https://tannerhollis.github.io/mUI-Studio/shortcuts.html) |
+| Compile the exported C code | [Export a project as C code](https://tannerhollis.github.io/mUI-Studio/exported-code.html) |
+| Change the program | [How Studio works](https://tannerhollis.github.io/mUI-Studio/how-studio-works.html) |
 | Understand the library | [The mUI guide](https://tannerhollis.github.io/mUI/) |
 
 ## License

@@ -80,7 +80,7 @@ out/studio/mui-studio --project examples/thermostat.muiproj
 
 If Qt isn't in the default folder, set `QT_DIR` first. See [Build and start Studio](https://tannerhollis.github.io/mUI-Studio/get-started.html).
 
-CMake fetches the library at the tag `v0.2.0`. To build against a local checkout of mUI instead, set `CMAKE_EXTRA` to `-DFETCHCONTENT_SOURCE_DIR_MUI=/path/to/mUI`.
+CMake fetches the library at the tag `v0.3.0`. To build against a local checkout of mUI instead, set `CMAKE_EXTRA` to `-DFETCHCONTENT_SOURCE_DIR_MUI=/path/to/mUI`.
 
 ## Learn more
 

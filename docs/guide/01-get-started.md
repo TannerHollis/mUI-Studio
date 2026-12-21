@@ -31,7 +31,7 @@ module. Studio is developed and tested with these:
 
 ## Build and start Studio
 
-Studio fetches the mUI library and runtime with CMake, at the tag `v0.2.0`. To build
+Studio fetches the mUI library and runtime with CMake, at the tag `v0.3.0`. To build
 against a local checkout of mUI instead, set `CMAKE_EXTRA` to `-DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>`.
 
 Run the commands from the repository root.

@@ -399,7 +399,7 @@ sensor value. **Project > Test Board Events** lets you raise such an event on th
 The class behind it is `EventTester` (`src/core/EventTester.h`). It does the following:
 
 1. It compiles the scripts of the project with the compiler in `rt/sc`.
-2. It starts the virtual machine `rt/sc/mui_sc_vm.c`, the same one that a device runs, on a copy
+2. It starts the virtual machine `rt/src/mui_sc_vm.c`, the same one that a device runs, on a copy
    of the screen.
 3. When you click **Raise Event**, it passes your values to the handler in the script.
 4. The script reads and writes elements through hooks, and the tester applies each write to its

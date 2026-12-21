@@ -100,7 +100,7 @@ by itself. If a row places a child at x 37, the canvas knows because the library
 
 The canvas is the same code as the device, with these differences that you need to know:
 
-- **Color depth.** `studio_mui` is built for 32-bit color (`MUI_CFG_FORMAT=MUI_FMT_ARGB8888`). For
+- **Color depth.** `studio_mui` is built for 32-bit color (`MUI_FORMAT=MUI_FMT_ARGB8888`). For
   an RGB565 display, a second build of the library, the shared library `studio_canvas565`, draws
   the canvas in RGB565, so it blends as the device does, pixel for pixel. For the other formats,
   `Quantizer` (`src/render/Quantizer.cpp`) reduces the finished 32-bit frame to the colors of
@@ -266,7 +266,7 @@ The following table says what each element of the file means.
 | `resource` | One font or image: a name, the source file, the memory that holds it, and the settings for the baker. |
 | `bundle` | The layout of the bundle: one file or split, and the memories. |
 | `scripts` | The file names of the global script and the board declarations. |
-| `target` | The target profile: what the board supports, with its widgets, features, and limits. `float="false"` means a firmware built with `MUI_SC_FLOAT=0`, so a script that uses `float` is an error in the editor and in the build. |
+| `target` | The target profile: what the board supports, with its widgets, features, and limits. `float="false"` means a firmware built with `MUI_USE_FLOAT=0`, so a script that uses `float` is an error in the editor and in the build. |
 
 Paths in the file are relative to the file. An older project names a file for each screen, as in
 `<screen src="main.screen"/>`, whatever the suffix of the file. Studio still opens it, and saves it in the new form. The screen files
@@ -446,8 +446,8 @@ Studio writes two outputs from one project:
 **Project > Build Resources** (**F7**), written by `Exporter.cpp`, bakes the fonts, images, and
 data into the memories that both outputs use.
 
-After **Build Bundle** or **Export C Code**, the build log lists what the firmware needs: the tags
-to register, the switches to leave on, the limits, the image formats, and whether a script uses
+After **Build Bundle** or **Export C Code**, the build log lists what the firmware needs: the elements,
+the switches that they need, the limits, and whether a script uses
 `float`. It reads the runtime's own tables and the compiled screens. You choose what the firmware
 includes; [Choose what your firmware includes](https://tannerhollis.github.io/mUI/build-test-extend.html#choose-what-your-firmware-includes)
 explains the errors for anything left out.
@@ -462,7 +462,7 @@ firmware's real settings, click **Match my firmware…** and choose its config h
 options, or a report of its `MUI_*` settings. Studio only reads the file. You can also limit the number
 of screens and the elements on a screen. A project that you never set is **Full**.
 
-![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, the memory profile with a static or allocated choice for five features, and the limits with the RAM of each](../images/target-tab.png "The Target tab")
+![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, the memory choice with a size for each buffer, and the limits with the RAM of each](../images/target-tab.png "The Target tab")
 
 Studio then keeps the project inside the profile:
 
@@ -472,24 +472,14 @@ Studio then keeps the project inside the profile:
   the profile leaves out.
 - Nothing is deleted: the file keeps the values, and you can turn the item on again.
 
-The profile also chooses where the memory of each feature comes from, with **Memory profile**:
-**Standard**, the default, **Constrained**, or **Everything dynamic**, the runtime's three profiles.
-The table below it has five rows: **Screen**, **Image rows**, **Display band**, **Storage buffer**,
-and **Script block**. Each is **Static**, a block of a size set when you build, or **Allocator**.
-Change a row to differ from the profile, and type a size to replace the one that the build report
-computes. For a static feature, the build report says to set `MUI_RT_MEM_<FEATURE>_SIZE` to at least
-the size that your screens need. Studio sizes the display band for double buffering with 16 lines, the band that the exported
-`ui_port_display()` sets. **Export C Code** writes `MUI_RT_MEM_<FEATURE>` and
-`MUI_RT_MEM_<FEATURE>_SIZE` for each feature to `config.h`, declares a
-static block in `ui.c` for each static feature, and takes each allocated feature from `UI_MALLOC()`
-and `UI_FREE()`, which are `malloc()` and `free()` until you define them to call your own heap. A
-project from an older Studio, with a Pool, Heap, or Arena mode, opens as Standard, Everything
-dynamic, or Constrained, and the build report says so. For what each profile costs, see
-[Memory](https://tannerhollis.github.io/mUI/core.html#memory).
+The profile also has the **Memory** choice: **Fixed buffers**, the default, or **Your allocator**.
+With fixed buffers, type a size to replace the one that the build report computes. **Export C Code**
+declares the buffers in `ui.c`, or sets `alloc` and `free` to `malloc()` and `free()`. For more
+information, see [Memory](08-exported-code.md#memory).
 
 The build log says what the profile is and what it saves, and the `config.h` of the C export repeats
-it in a comment. The profile saves in the project file as `<target>`. Studio doesn't write the
-firmware's list of tags: it keeps you inside what you chose, and you register the tags. The
+it in a comment. The profile saves in the project file as `<target>`. The `mui_conf.h` that both
+exports write turns on what the project uses, and turns off what the profile leaves out. The
 **Scripts can use float** box on the **Display** tab is the same setting as float in the profile.
 A script that uses a script feature that the profile turns off, such as strings or arrays, is an
 error in the editor and in the builds. For the

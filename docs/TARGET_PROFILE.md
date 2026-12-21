@@ -14,7 +14,7 @@ One profile per project, stored in the `.muiproj` as `<target>`:
 ```xml
 <target preset="standard" float="false">
   <off tag="chart"/> <off tag="arc"/>
-  <off switch="MUI_CFG_SHADOW"/> <off switch="MUI_SC_STRINGS"/>
+  <off switch="MUI_USE_SHADOW"/> <off switch="MUI_USE_STRINGS"/>
   <limit name="screens" value="8"/> <limit name="flash" value="262144"/>
 </target>
 ```
@@ -24,14 +24,14 @@ One profile per project, stored in the `.muiproj` as `<target>`:
   the limits that are set. `preset` is a label for the menu and has no effect.
 - **Tags** are the rows of `mui_rt_target_tags()`: the widgets a screen can use.
   A tag that has `requires` is off when its requirement is off.
-- **Switches** are the rows of `mui_rt_target_switches()`: the engine features
-  (`MUI_CFG_*`), the runtime features (`MUI_RT_*`), and the script features
-  (`MUI_SC_*`). `requires` links them, so turning one off turns off what needs
+- **Switches** are the rows of `mui_rt_target_switches()`: library features,
+  runtime features, and script features,
+  all named `MUI_USE_*`. `requires` links them, so turning one off turns off what needs
   it, and the checklist shows that.
 - **Limits** are numbers: screens, elements per screen, timers, navigation depth,
   template copies, the script memory block, and flash and RAM budgets. They come
   from a table that the runtime keeps next to the other two. The existing
-  `float="false"` becomes the same thing as `MUI_SC_FLOAT` off.
+  `float="false"` becomes the same thing as `MUI_USE_FLOAT` off.
 - `core/TargetProfile.{h,cpp}` holds it: `allows(tag)`, `allows(switch)`,
   `limit(name)`, `violations(project)`, and `estimate(project)` for the flash and
   RAM total. It reads the tables with `mui_rt_target_*()`, so there is one source
@@ -83,7 +83,7 @@ with `mui_rt_target_*()`.
 ## Needs from the runtime
 
 - The limits table: names, defaults, and which one a tool can check
-  (`MUI_RT_ITEMS_MAX`, `MUI_CFG_TABS_MAX`, the VM sizes).
-- The `without` mask of the script compiler for each `MUI_SC_*` switch, and the
+  (`MUI_MAX_ITEMS`, `MUI_MAX_TABS`, the VM sizes).
+- The `without` mask of the script compiler for each script switch, and the
   error text, so that the script editor can say what is off.
 - The size matrix per preset, so that the presets are real numbers.

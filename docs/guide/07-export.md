@@ -11,7 +11,7 @@ Studio has two kinds of export.
 ## Export C code
 
 Choose **Project > Export C Code** (F8). Studio writes the C files and the
-`config.h` file to the `c` folder inside the output folder of the project. The
+`config.h` and `mui_conf.h` files to the `c` folder inside the output folder of the project. The
 code needs no parser and no script interpreter on the device. For what you
 compile and what you write yourself, see
 [Export a project as C code](07-export.md).
@@ -34,8 +34,9 @@ Studio writes the `bundle` folder inside the output folder:
 | `bin/ui.bin` | The whole bundle. |
 | `bin/ui_table.bin`, `bin/ui_fonts.bin`, and so on | A split bundle, one file for each section. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens. |
-| `bin/ui_bundle.c` | For a split bundle, the descriptor that you give to `mui_rt_set_bundle()`. |
-| `bin/ui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Start it after `mui_init()`. Studio doesn't overwrite it. |
+| `bin/ui_bundle.c` | For a split bundle, the descriptor that you give as the `bundle` of your `mui_rt_app_t`. |
+| `bin/ui_storage.c` | For a memory that the CPU can't read, the storage driver that you fill in. Give it to the library in `mui_config_t.storage`. Studio doesn't overwrite it. |
+| `mui_conf.h` | The switches, limits, and color format that the bundle needs. Build the library with `-DMUI_CONFIG_FILE=\"mui_conf.h\"`. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
 | `c/ui_bundle_data.c`, `c/ui_bundle_data.h` | The same bundle as `const` arrays. To place an array, define its macro, such as `MUI_FONTS_SECTION`. |
 
@@ -48,15 +49,15 @@ limits that you set), through the compiler's own profile check, so a screen that
 firmware would refuse fails the build with its line. A board with lower limits
 than the defaults needs them in the Target tab.
 
-To run the scripts, build `rt/sc/mui_rt_sc.c`, `rt/sc/mui_sc_vm.c`, and
-`rt/src/mui_rt_assets.c` into your firmware, and call `mui_rt_sc_start()` after `mui_rt_set_bundle()`.
+To start the firmware, build the library (`src/`) and the runtime (`rt/src/`)
+with that `mui_conf.h`, call `mui_begin()` with your display, and then call
+`mui_rt_begin()` with the bundle. Call `mui_tick()` from your main loop. Fonts
+and images come from the bundle by name. A name that the bundle doesn't have is
+the error `MUI_RT_E_RESOURCE`. The build report gives the memory that the screens,
+images, and scripts need.
 
-The bundle has two limits:
-
-- The runtime runs one script engine. If the bundle has scripts of type `muis`,
-  scripts of other types don't run.
-- The runtime doesn't look up fonts and images in the bundle by itself. Your
-  resolver gets them with `mui_bundle_find()`.
+A board function must not call `mui_deinit()` or `mui_rt_end()`, because the
+script that called it is still running.
 
 ## Read the memory map
 

@@ -13,10 +13,10 @@ own, and **Target** is the last tab.
    and the common widgets), or **Full** (every widget and feature). A project that you never set is Full.
    Or choose **Match my firmware…** and pick your firmware's config header, a
    file of compiler options such as `-DMUI_USE_CHART=0`, or a report with lines
-   such as `MUI_CFG_SHADOW = 0`. Whatever is set to 0 is cleared, and what the file
+   such as `MUI_USE_SHADOW = 0`. Whatever is set to 0 is cleared, and what the file
    does not mention stays on. Studio only reads the file.
 2. Clear what your board does not have or what you do not want. The list has
-   widgets, drawing features, runtime features, and script features, with the
+   widgets and the features of the library, the runtime, and scripts, with the
    flash that leaving each one out saves. A preset is the runtime's own, and the tab
    shows what the runtime measured for it (flash and RAM of a test firmware on a
    Cortex-M0+, without the memory blocks). The sizes next to the items, and the total of a
@@ -24,18 +24,11 @@ own, and **Target** is the last tab.
    it, such as the border when you clear styles, and a combo box when you clear
    list boxes. The total is an estimate, because items that share code save a bit
    less.
-3. Choose the **Memory profile**: where the memory of each feature comes from. There
-   are five features: the screen (widgets, records, and template copies), the image
-   rows, the display band, the storage buffer, and the script block. A feature is
-   **Static**, a block of a size that you set when you build, or **Allocator**, from
-   your allocator (`malloc()` on a PC). **Standard**, the default, allocates the
-   screen and the image rows and makes the rest static. **Constrained** makes every
-   feature static, for a board with no heap. **Everything dynamic** allocates every
-   feature. Change a row of the table to differ from the profile, and type a size
-   to replace the one that the build report computes. The choice is saved in the
-   project, and **Export C Code** writes it to `config.h` (see
-   [Memory](08-exported-code.md#memory)). A project from an older Studio, with a Pool,
-   Heap, or Arena mode, opens as the closest profile, and the build report says so.
+3. Choose the **Memory**: **Fixed buffers**, or **Your allocator** (`malloc()` on
+   a PC). With fixed buffers, you can type a size for the screen, the image rows,
+   the display lines, or the storage buffer to replace the one that the build report
+   computes. The choice is saved in the project (see
+   [Memory](08-exported-code.md#memory)).
 4. Set limits if you want them: the most screens, and the most elements on a
    screen. Below them is the table of the runtime's own limits (tabs of a tab view,
    tracks of a grid, how deep elements nest, timers, and more), each with its
@@ -56,9 +49,9 @@ places before you accept. Nothing is deleted: the file keeps the values, and you
 can turn the item on again.
 
 The build log says what the target is and how much it saves. In the C export,
-`config.h` repeats it in a comment, and sets the switches for what the screens use.
-The target saves in the project file as `<target>`. Studio does not write the
-firmware's list of tags. It only keeps you inside what you chose.
+`config.h` repeats it in a comment, and `mui_conf.h` sets the switches for what the screens use
+and turns off what the target leaves out.
+The target saves in the project file as `<target>`.
 
 Scripts follow the target too. If you clear a script feature, such as strings,
 arrays, templates, timers, `animate()`, or `bind`, the first use in a script is an
@@ -70,7 +63,7 @@ tab.
 
 If your firmware has no floating-point code, clear **Scripts can use float** on
 the **Display** tab of **Project > Project Properties**, and build the firmware
-with `MUI_SC_FLOAT=0`. A script that uses `float` then fails in the editor, in
+with `MUI_USE_FLOAT=0`. A script that uses `float` then fails in the editor, in
 **Test Board Events**, and in **Build Bundle** and **Export C Code**, with the
 line of the first `float`. The setting saves in the project file as
 `<target float="false"/>`.
@@ -81,50 +74,33 @@ After **Build Bundle** or **Export C Code** succeeds, the build log lists what t
 firmware must have for your screens, templates, and scripts. It reads what the
 runtime records when it compiles them, so it matches what the device checks at load:
 
-- The `mui_rt_tag_...` objects to pass to `mui_rt_register()`.
-- The switches to leave on, such as `MUI_RT_SCRIPTS`, `MUI_RT_IDS`, and
-  `MUI_CFG_ANIM`, with the ones that they need, and about how much flash leaving
-  each out saves alone. The sizes are not a sum.
-- The limits that the project exceeds, such as `MUI_RT_ITEMS_MAX`, when a list has
+- The elements that your screens use.
+- The switches that they need, such as `MUI_USE_SCRIPTS` and `MUI_USE_ANIM`,
+  and about how much flash leaving each out saves alone. The sizes are not a sum.
+  `mui_conf.h` turns these on for you.
+- The limits that the project exceeds, such as `MUI_MAX_ITEMS`, when a list has
   more than 32 items.
-- The image formats of your resources, such as `MUI_CFG_IMG_RLE`.
 - Whether a script uses `float`.
-- The memory of each feature (see below).
+- The memory of each need (see below).
 
-The log also gives the memory of the five features, for a 32-bit board. For a
-feature that is **Static**, it gives the size to set in `MUI_RT_MEM_<FEATURE>_SIZE`.
-For one that is **Allocator**, there is nothing to size, and it gives what the
-project asks of your allocator.
+The log gives the memory for a 32-bit board. With fixed buffers, it gives the size
+of each buffer. With your allocator, it gives what the project asks of it.
 
-- The screen: the largest screen counts, because the loader keeps one at a time. Its
-  bytes are the document, each element's widget, its text, `id`, handlers, style,
-  list rows, chart points, and the like, and 216 bytes of free list. The log says
-  how many bytes each copy of a template adds, so add that for each copy that
-  scripts can add at once.
-- The image rows: what the largest image takes while it draws, by the rules of the
-  library. A scaled image takes one more row, which Studio can't know, because the
-  factor is in your code.
+- The screen: the largest screen counts, because the runtime loads one at a time.
+  For a C export, the size includes room for 32 copies of the largest template. For
+  a bundle, the log says how many bytes each copy adds.
+- The image rows: what the largest image takes while it draws. A scaled image takes
+  one more row, at the scaled width, which Studio can't know, because the factor is
+  in your code.
 - The display band: the lines of the band times one line of the display. Studio
   assumes 16 lines and double buffering, as the `ui_port_display()` that it writes
   sets them, so the size is twice the band. With one buffer, halve it.
-- The storage buffer, if the project has external memory, and the script block.
-- The most bytes of strings that the loader reads of one element.
+- The storage buffer, if the project has external memory.
+- For a bundle with scripts, the script memory.
 
-To check on the board, load your largest screen with its template copies and read
-`mui_rt_mem_peak()`. A screen where one element has more than 288 bytes of strings
-fails to compile, and the build log shows the line.
+A screen where one element has more than 288 bytes of strings fails to compile,
+and the build log shows the line.
 
-You choose what the firmware includes. Studio only tells you what the project
-needs (and the target above can keep the project inside what you chose), so that a tag you left out is not a load error on the device. Export C Code
-has no script image, so it finds the features of scripts by reading their text,
-which can name one that a script does not use.
+The C export has no script image, so it finds the features of scripts by reading
+their text, which can name one that a script does not use.
 
-## What the build log says about the firmware
-
-When a bundle or a C export succeeds, the log lists the tags to register, the
-switches to leave on, the limits that the project exceeds, the image formats, and
-whether a script uses `float`. If **Scripts can use float** is off in the project
-properties, a script with `float` fails the export and the bundle, and the project
-needs firmware built with `MUI_SC_FLOAT=0`. A bundle reads the needs that the
-compiler records. The C export reads the text of the scripts, so it can list a
-feature that a script does not use.

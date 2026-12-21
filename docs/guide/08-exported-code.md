@@ -15,7 +15,8 @@ as `button *who`. A name that no script has stays a function that you write, in
 
 You write the functions that the end of `muis_scripts.h` lists and your scripts
 use: the `board` functions, `muis_print()`, and `muis_load()` and `muis_save()` for
-`persist` variables. `ui.c` reads and writes the elements for the scripts. To
+`persist` variables. A board function must not call `mui_deinit()`, because the
+script that called it is still running. `ui.c` reads and writes the elements for the scripts. To
 raise an event, call `muis_call()` from your main loop:
 
 ```c
@@ -34,34 +35,35 @@ which a change of screen clears.
 | `UI_ON` | Elements that have a handler from `on()`. A handler name has at most 31 characters. | 8 |
 
 Past a limit, the call returns false and `muis_print()` names the macro to set
-when you compile, such as `-DUI_ON=16`. A script that uses `items()` needs
-`mui_malloc()`.
+when you compile, such as `-DUI_ON=16`. A script that uses `items()` takes
+memory from the screen.
+
+## Configuration
+
+`config.h` includes `mui_conf.h`, which turns on only what your screens and
+scripts use, and sets the limits of the project. To change a setting, define it in
+`config.h` above the include, or with a compiler option: your value wins.
+
+## Start the library
+
+Fill in a `mui_config_t` with your display, and pass it to `ui_init()`. The
+`ui_port_display()` that Studio writes fills one in. `ui_init()` adds the memory
+and the storage driver that you didn't set, and calls `mui_begin()`. Then call
+`ui_tick()` and `mui_refresh_step()` from your main loop.
 
 ## Memory
 
-The memory profile of the project (Project > Target) decides where the memory of
-each feature comes from. `config.h` has, for the screen, the image rows, the display
-band, the storage buffer, and the script block, `MUI_RT_MEM_<FEATURE>` (0 for a
-static block, 1 for your allocator) and `MUI_RT_MEM_<FEATURE>_SIZE`. The sizes are
-what the build report computes, or the ones that you set, for a 32-bit board. A
-64-bit host doubles them in `ui.c`. `MUI_CFG_STDLIB_ALLOC` is 1 if a feature is
-allocated.
+On the **Target** tab of the project properties, choose where the memory comes
+from:
 
-`ui.c` has a static block for each feature that is static, and routes the library's
-memory by its kind, through `mui_set_allocator()`. A feature that is allocated uses
-`UI_MALLOC()` and `UI_FREE()`, which are `malloc()` and `free()` until you define them
-(with a compiler option) to call your own heap. `config.h` always writes the display size, because the default of the runtime, 4096 bytes,
-is too small for most displays. It counts 16 lines and double buffering, as the
-`ui_port_display()` that Studio writes sets them. The default profile, Standard,
-allocates the screen and the image rows. Choose Constrained for a board with no heap.
-
-## The build report
-
-The build log of **Build Bundle** and **Export C Code** gives the memory of each
-feature (see [Memory](#memory)): for a static feature, the size to set, and for an
-allocated one, what the project asks of your allocator. It follows the runtime's
-formula for a 32-bit board, where a block takes 4 bytes of header and its size
-rounded up to 4. The code is in `src/core/PoolEstimate.cpp`.
+- **Fixed buffers**, the default, for a board with no heap. `ui.c` declares a
+  static buffer for each need: the screen, the image rows, the display band, and
+  the storage buffer. `config.h` gives their sizes in `UI_MEM_SCREEN`,
+  `UI_MEM_IMAGES`, `UI_MEM_BANDS`, and `UI_MEM_STORAGE`, for a 32-bit board.
+  A 64-bit host doubles the screen buffer. The screen size includes room for
+  `UI_COPIES` copies of the largest template.
+- **Your allocator**. `ui.c` sets `alloc` and `free` to `malloc()` and
+  `free()`, unless you set your own in `mui_config_t`.
 
 ## Templates
 
@@ -120,9 +122,8 @@ that the exported code can't.
   the user picks another. Scripts read and write `selected`.
 - **`scrollview`.** The user drags it to see the elements that don't fit.
 
-The C export needs nothing from you. With a bundle, your firmware registers the
-tags, so add `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to your list for
-`mui_rt_register()`, and compile `rt/src/mui_rt_widgets.c`.
+The C export needs nothing from you. With a bundle, `mui_conf.h` turns on the
+widgets that your screens use.
 
 ## More widgets
 
@@ -141,9 +142,6 @@ tags, so add `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to your list for
 - **`chart`.** `values` holds up to three series, such as `1,5,3|2,2,4`.
 
 Every element has **Touch**: **(auto)**, **block**, or **pass**.
-
-With a bundle, register `mui_rt_tag_` and the tag's name for each one that you
-use, as for a list box.
 
 ## Tab views, dialogs, and the keyboard
 

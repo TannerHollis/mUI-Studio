@@ -58,7 +58,7 @@ endfunction()
 include(FetchContent)
 FetchContent_Declare(mui
     GIT_REPOSITORY https://github.com/TannerHollis/mUI.git
-    GIT_TAG v0.3.0
+    GIT_TAG v0.4.0
     SOURCE_SUBDIR cmake-only-fetch)
 FetchContent_MakeAvailable(mui)
 set(ROOT ${mui_SOURCE_DIR})

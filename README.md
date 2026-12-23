@@ -8,7 +8,7 @@
 
 A desktop editor for [mUI](https://github.com/TannerHollis/mUI), the user interface library for microcontrollers.
 
-**[Get started](#get-started)** &nbsp;·&nbsp; [User guide](https://tannerhollis.github.io/mUI-Studio/) &nbsp;·&nbsp; [PDF](docs/guide/mUI-Studio-Guide.pdf) &nbsp;·&nbsp; [The mUI library guide](https://tannerhollis.github.io/mUI/)
+**[Download](#download)** &nbsp;·&nbsp; [Build from source](#build-from-source) &nbsp;·&nbsp; [User guide](https://tannerhollis.github.io/mUI-Studio/) &nbsp;·&nbsp; [PDF](docs/guide/mUI-Studio-Guide.pdf) &nbsp;·&nbsp; [The mUI library guide](https://tannerhollis.github.io/mUI/)
 
 <br>
 
@@ -60,7 +60,15 @@ void on_ok() {
 | **C code** (F8) | C files and a configuration header that you compile into your firmware. The device needs no screen loader and no script VM. | You want the smallest firmware. |
 | **Screen bundle** (Shift+F7) | Screens, scripts, fonts, and images in one place, which the runtime finds by name. | You want to change screens without a new firmware. |
 
-## Get started
+## Download
+
+For Windows, download `mUI-Studio-<version>-windows-x64.zip` from the [latest release](https://github.com/TannerHollis/mUI-Studio/releases/latest). Unpack the whole zip into a folder, and run `mui-studio.exe`. You don't need Qt or Visual Studio. The zip has the thermostat example, in `examples`.
+
+The download isn't code-signed, so Windows SmartScreen can say "Windows protected your PC". Choose **More info**, and then **Run anyway**. The `.sha256` file on the release page has the checksum of the zip.
+
+There are no Linux or macOS downloads yet. Build from source.
+
+## Build from source
 
 You need Qt 6.5 or later, CMake 3.21 or later, and a C and C++ compiler. CMake fetches the mUI library and runtime.
 
@@ -81,6 +89,17 @@ out/studio/mui-studio --project examples/thermostat.muiproj
 If Qt isn't in the default folder, set `QT_DIR` first. See [Build and start Studio](https://tannerhollis.github.io/mUI-Studio/get-started.html).
 
 CMake fetches the library at the tag `v0.4.0`. To build against a local checkout of mUI instead, set `CMAKE_EXTRA` to `-DFETCHCONTENT_SOURCE_DIR_MUI=/path/to/mUI`.
+
+## Make a release
+
+For maintainers. When you push a version tag, GitHub builds, tests, and packs a Windows zip, and leaves a draft release with the zip, its checksum, and the source code of the two Qt modules that the zip uses. You publish the draft by hand.
+
+1. Set the version in `CMakeLists.txt` (`project(mui_studio VERSION x.y.z`) and commit it. If the Qt version changed, also change `QT_VERSION` and the two SHA-256 values in `.github/workflows/release.yml` (Qt publishes them in the `.sha256` file next to each source file on download.qt.io), run `packaging/gen_notices.py`, and update `packaging/windows/SOURCE.txt`.
+2. Dry run: GitHub shows **Run workflow** only for a workflow file that is on the default branch, so `release.yml` must be on `main` first. In **Actions**, choose **Release** and **Run workflow**. It builds, tests, and packs, checks the Qt sources, and keeps the zip as a workflow artifact. It makes no release. Fix what it finds before you tag.
+3. Push the tag, such as `git tag v0.1.0` and `git push origin v0.1.0`. The workflow stops if the tag and the CMake version differ.
+4. When it succeeds, open the draft release under **Releases**. Check the zip, the checksum, and the Qt sources, write what changed, and choose **Publish release**.
+
+To make the zip on your own computer, build Release with `build.bat`, and then run `packaging\package-windows.ps1`. It writes `out\package`. [packaging/windows](packaging/windows) has the texts that go into the zip.
 
 ## Learn more
 

@@ -12,6 +12,27 @@ see [Runtime](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME.md). Fo
 see the [script language reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_LANGUAGE.md) and the
 [tags and attributes reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_TAGS.md).
 
+## Download Studio for Windows
+
+If you only want to use Studio, download it. You don't need Qt or Visual Studio.
+
+1. Download `mUI-Studio-<version>-windows-x64.zip` from the [latest
+   release](https://github.com/TannerHollis/mUI-Studio/releases/latest).
+2. Unpack the whole zip into a folder that you can write to. Don't run Studio
+   from inside the zip.
+3. Start `mui-studio.exe`. To open the example, choose **File > Open**, and pick
+   `examples\thermostat.muiproj`.
+
+The download isn't code-signed, so Windows SmartScreen can say "Windows
+protected your PC". Choose **More info**, and then **Run anyway**. To see the
+message less often, open the **Properties** of the zip before you unpack it, and
+select **Unblock**. The `.sha256` file on the release page has the checksum of
+the zip. To check it, run `certutil -hashfile <zip> SHA256`.
+
+Studio needs 64-bit Windows 10 or 11. There are no Linux or macOS downloads yet,
+so build Studio from source on those systems. The rest of this chapter is
+for building it.
+
 ## Before you begin
 
 You need a C and C++ compiler, CMake, Ninja, and Qt 6.5 or later with the SVG

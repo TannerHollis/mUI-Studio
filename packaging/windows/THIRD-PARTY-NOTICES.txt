@@ -1,0 +1,44 @@
+Software in this package
+========================
+
+mUI Studio (mui-studio.exe, mui_bake.exe, studio_canvas565.dll)
+    Copyright 2026 TannerHollis.
+    GNU General Public License, version 3 only: LICENSE.txt and
+    licenses\GPL-3.0.txt.
+
+mUI library and runtime (compiled into the programs above)
+    Copyright 2026 TannerHollis.
+    Apache License 2.0: licenses\Apache-2.0.txt. The notice of the library is in
+    licenses\mUI-NOTICE.txt.
+
+Qt 6.9.0 (Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, Qt6Svg.dll, and the
+folders platforms, styles, imageformats, and iconengines)
+    Copyright (C) The Qt Company Ltd. and other contributors.
+    Studio uses these modules as shared libraries under the GNU Lesser General
+    Public License, version 3: licenses\LGPL-3.0.txt. That license builds on the
+    GNU General Public License, version 3, in licenses\GPL-3.0.txt.
+    Qt is a trademark of The Qt Company Ltd. See SOURCE.txt for the source code.
+    Qt contains parts from other authors, listed with their licenses in
+    licenses\QT-THIRD-PARTY.txt. This is the list that the Qt sources keep for
+    Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows platform plugin.
+
+libschrift (inside mui_bake.exe)
+    Copyright 2019-2022 Thomas Oltmann and contributors.
+    ISC license: licenses\libschrift-ISC.txt.
+
+LodePNG (inside mui_bake.exe)
+    Copyright (c) 2005-2018 Lode Vandevenne.
+    zlib license: licenses\lodepng-zlib.txt.
+
+Ubuntu Regular font (examples\resources\Ubuntu-Regular.ttf, and the editor
+canvas font, which is made from it and stored inside mui-studio.exe)
+    Copyright 2011 Canonical Ltd.
+    Ubuntu Font Licence, version 1.0: licenses\Ubuntu-Font-Licence-1.0.txt.
+
+Microsoft Visual C++ runtime @REDIST@ (vcruntime140.dll, vcruntime140_1.dll,
+msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll)
+    Copyright Microsoft Corporation. Copied unmodified from the Redist folder
+    of Microsoft Visual Studio, as the distributable code that the Visual Studio
+    license terms allow. Microsoft describes this at
+    https://learn.microsoft.com/cpp/windows/determining-which-dlls-to-redistribute
+    The Universal C Runtime is part of Windows and isn't in this package.

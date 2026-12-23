@@ -24,3 +24,16 @@ SPDX-License-Identifier = "Apache-2.0"
 path = ["docs/guide/order.txt", "docs/guide/mUI-Studio-Guide.pdf"]
 SPDX-FileCopyrightText = "2026 TannerHollis"
 SPDX-License-Identifier = "GPL-3.0-only"
+
+# The notices that go into the Windows package are Studio's own text.
+[[annotations]]
+path = ["packaging/windows/**"]
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# These are the license texts and notices of other software, copied unchanged. Each file names its
+# own authors and license. The copy of the Apache License 2.0 is the one of the mUI library.
+[[annotations]]
+path = ["packaging/licenses/**"]
+SPDX-FileCopyrightText = "The authors named in each file"
+SPDX-License-Identifier = "LicenseRef-third-party-license-texts"

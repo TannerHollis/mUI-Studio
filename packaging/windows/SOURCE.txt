@@ -1,0 +1,48 @@
+Where to get the source code
+============================
+
+mUI Studio @VERSION@ (GNU GPL, version 3)
+-----------------------------------------
+The complete source code of the Studio programs in this package, and the scripts
+that build and pack them, is the tag v@VERSION@ of
+    https://github.com/TannerHollis/mUI-Studio
+Zip of that tag:
+    https://github.com/TannerHollis/mUI-Studio/archive/refs/tags/v@VERSION@.zip
+To build it, follow "Build from source" in README.md. The package script is
+packaging\package-windows.ps1.
+
+mUI library and runtime @LIBRARY_TAG@ (Apache License 2.0)
+-----------------------------------------------------------
+Studio compiles the library into mui-studio.exe and mui_bake.exe. CMake fetches
+it at the tag @LIBRARY_TAG@ of
+    https://github.com/TannerHollis/mUI
+
+Qt 6.9.0 (GNU LGPL, version 3)
+------------------------------
+The Qt DLLs and plugins in this package are the official, unmodified binaries
+of Qt 6.9.0 for MSVC 2022 64-bit, built by The Qt Company. They come from two
+Qt modules only: Qt Base (Qt6Core, Qt6Gui, Qt6Widgets, and the plugins in the
+folders platforms, styles, and imageformats\qgif, qico, and qjpeg) and Qt SVG
+(Qt6Svg, imageformats\qsvg, and iconengines).
+
+The release page of this version has the source code of both modules, as the
+files that The Qt Company publishes:
+    qtbase-everywhere-src-6.9.0.tar.xz
+    qtsvg-everywhere-src-6.9.0.tar.xz
+They are also at
+    https://download.qt.io/archive/qt/6.9/6.9.0/submodules/
+and all of Qt 6.9.0 is at
+    https://download.qt.io/archive/qt/6.9/6.9.0/single/qt-everywhere-src-6.9.0.tar.xz
+To check a file, compare its SHA-256 with the .sha256 file that Qt publishes next
+to it. The values are:
+    c1800c2ea835801af04a05d4a32321d79a93954ee3ae2172bbeacf13d1f0598c  qtbase-everywhere-src-6.9.0.tar.xz
+    ec359d930c95935ea48af58b100c2f5d0d275968ec8ca1e0e76629b7159215fc  qtsvg-everywhere-src-6.9.0.tar.xz
+
+The Qt libraries are linked dynamically, so you can replace them with other
+builds of Qt 6.9 that have the same binary interface: put the DLLs in the folder of
+mui-studio.exe, and the plugins in the folders beside it.
+
+Qt is a trademark of The Qt Company Ltd. See https://www.qt.io/licensing.
+
+If you can't get one of these, open an issue at
+https://github.com/TannerHollis/mUI-Studio/issues and ask for a copy.

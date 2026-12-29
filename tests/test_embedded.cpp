@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // What Studio carries inside its own file: the example project and the license texts.
 #include <QtTest>
+#include <QProcess>
 
 #include "core/Embedded.h"
 #include "core/Project.h"
@@ -56,6 +57,49 @@ private slots:
         QVERIFY(second.endsWith("/thermostat-2/thermostat.muiproj"));
         QVERIFY(Embedded::saveExample(dir.path() + "/nowhere", &err).isEmpty());
         QVERIFY(!err.isEmpty());
+    }
+
+    // The baker is a part of this program: it starts itself with `--mui-bake`. The hook runs before main() when, and only when,
+    // the first argument is exactly that, and the exit code and both streams are the baker's.
+    static void self(const QStringList &args, QByteArray *out, QByteArray *err, int *code)
+    {
+        QProcess p;
+        p.start(QCoreApplication::applicationFilePath(), args);
+        const bool done = p.waitForFinished(30000);
+        *out = p.readAllStandardOutput();
+        *err = p.readAllStandardError();
+        *code = done ? p.exitCode() : -1;
+    }
+
+    void theBakerRunsInsideThisProgram()
+    {
+        QTemporaryDir dir;
+        QString e;
+        const QString project = Embedded::saveExample(dir.path(), &e);
+        QVERIFY2(!project.isEmpty(), qPrintable(e));
+        const QString ttf = QFileInfo(project).path() + "/resources/Ubuntu-Regular.ttf";
+        const QString outC = dir.filePath("f\u00F6nt \u65E5\u672C.c");        // a space and letters outside the Windows code page
+        QByteArray out, err;
+        int code = 0;
+        self({ "--mui-bake", "font", ttf, "12", "4", "demo", outC }, &out, &err, &code);
+        QVERIFY2(code == 0, err.constData());
+        QVERIFY(QFileInfo(outC).size() > 1000);
+        // A failure gives the exit code of the baker and its text on stderr, after the streams are flushed.
+        self({ "--mui-bake", "font", dir.filePath("no such.ttf"), "12", "4", "demo", outC }, &out, &err, &code);
+        QCOMPARE(code, 1);
+        QVERIFY2(err.contains("cannot load font"), err.constData());
+        self({ "--mui-bake" }, &out, &err, &code);
+        QVERIFY(code != 0 && err.contains("usage:"));
+    }
+
+    void onlyTheExactFlagStartsTheBaker()
+    {
+        QByteArray out, err;
+        int code = 0;
+        for (const char *arg : { "--mui-bake2", "--mui-bak", "-mui-bake", "x--mui-bake" }) {
+            self({ arg }, &out, &err, &code);
+            QVERIFY2(!out.contains("usage:") && !err.contains("usage:") && !err.contains("mui_bake"), arg);
+        }
     }
 };
 

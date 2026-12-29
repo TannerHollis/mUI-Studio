@@ -33,7 +33,7 @@ protected your PC". Choose **More info**, and then **Run anyway**. Each file has
 a `.sha256` file on the release page with its checksum. To check it on Windows,
 run `certutil -hashfile <file> SHA256`. On Linux, run `sha256sum -c <file>.sha256`.
 
-Studio needs 64-bit Windows 10 or 11, or 64-bit Linux with glibc 2.35 or newer
+Studio needs 64-bit Windows 10 version 1809 or newer, or Windows 11, or 64-bit Linux with glibc 2.35 or newer
 and an X11 session. On a Wayland desktop, Studio runs through XWayland. A
 desktop without XWayland can't open its window. There is no macOS download yet,
 so build Studio from source there. **Help > Licenses and Source Code** has the

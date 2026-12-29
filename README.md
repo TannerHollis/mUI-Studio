@@ -64,7 +64,7 @@ void on_ok() {
 
 Studio is one file for each system. Download it from the [latest release](https://github.com/TannerHollis/mUI-Studio/releases/latest) and run it. There is nothing to install, and you don't need Qt or Visual Studio.
 
-- **Windows, 64-bit:** `mUI-Studio-<version>-windows-x64.exe`. Put it in any folder and double-click it. Windows 10 or 11.
+- **Windows, 64-bit:** `mUI-Studio-<version>-windows-x64.exe`. Put it in any folder and double-click it. It needs Windows 10 version 1809 (build 17763) or newer, or Windows 11, which is the oldest Windows that Qt 6.9 supports. The program starts the Direct3D 11, Direct3D 12 and DXGI system libraries, which every one of those versions has.
 - **Linux, 64-bit:** `mUI-Studio-<version>-linux-x86_64.tar.gz`. Unpack it with `tar -xzf`, and run `./mui-studio`. It needs glibc 2.35 or newer and an X11 session. On a Wayland desktop it runs through XWayland, which most desktops start by default. A desktop without XWayland isn't supported.
 
 Choose **File > Open Example** to save a copy of the thermostat example where you want it and open it. **Help > Licenses and Source Code** shows the license texts and where to get the source code.

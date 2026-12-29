@@ -69,6 +69,26 @@ private slots:
         QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
     }
 
+    // Studio is one program that bakes inside itself, so a path with any character must reach the baker whole: here a letter of
+    // the Windows code page (ö), one that isn't in it (the Japanese word), and a space. Packing reads the paths from a manifest.
+    void exportWorksInAFolderWithLettersOfAnyLanguage()
+    {
+        QTemporaryDir dir;
+        Project seed;
+        fill(seed, dir);
+        const QString sub = dir.filePath(QString::fromUtf8("Zo\xC3\xAB \xE6\x97\xA5\xE6\x9C\xAC \xC3\xB6"));
+        QVERIFY(QDir().mkpath(sub));
+        Project p;
+        p.create(sub + "/demo.muiproj", "demo");
+        p.display = seed.display;
+        p.memories = seed.memories;
+        p.resources = seed.resources;
+        const ExportReport rep = Exporter::run(p);
+        QVERIFY2(rep.ok, qPrintable(rep.errors.join("\n")));
+        QVERIFY(QFileInfo(sub + "/build/qspi.bin").size() > 0);
+        QVERIFY(QFileInfo(sub + "/build/flash.bin").size() > 0);
+    }
+
     // A name that you type by hand in a .muiproj must be a C identifier, because the baker uses it as MUI_ASSET_<NAME>_ADDR.
     // The project says so, and the export stops before it runs the baker.
     void aHandTypedNameThatIsNotAnIdentifierIsReported()

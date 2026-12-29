@@ -1,0 +1,17 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<RCC>
+  <qresource prefix="/embedded">
+    <file alias="example/thermostat.muiproj">../examples/thermostat.muiproj</file>
+    <file alias="example/resources/Ubuntu-Regular.ttf">../examples/resources/Ubuntu-Regular.ttf</file>
+    <file alias="example/resources/test_image.png">../examples/resources/test_image.png</file>
+    <file alias="legal/THIRD-PARTY-NOTICES.txt">../packaging/THIRD-PARTY-NOTICES.txt</file>
+    <file alias="legal/GPL-3.0.txt">../packaging/licenses/GPL-3.0.txt</file>
+    <file alias="legal/Apache-2.0.txt">../packaging/licenses/Apache-2.0.txt</file>
+    <file alias="legal/mUI-NOTICE.txt">../packaging/licenses/mUI-NOTICE.txt</file>
+    <file alias="legal/LGPL-3.0.txt">../packaging/licenses/LGPL-3.0.txt</file>
+    <file alias="legal/QT-THIRD-PARTY.txt">../packaging/licenses/QT-THIRD-PARTY.txt</file>
+    <file alias="legal/libschrift-ISC.txt">../packaging/licenses/libschrift-ISC.txt</file>
+    <file alias="legal/lodepng-zlib.txt">../packaging/licenses/lodepng-zlib.txt</file>
+    <file alias="legal/Ubuntu-Font-Licence-1.0.txt">../packaging/licenses/Ubuntu-Font-Licence-1.0.txt</file>
+  </qresource>
+</RCC>

@@ -21,6 +21,21 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Test)
 
+# A static Qt (packaging/build-qt-static.ps1 and .sh) makes Studio one file. Then the program also takes the static
+# runtime of Visual C++ (/MT), so that it needs no Visual C++ DLLs, and on Linux it links libstdc++ and libgcc in.
+if(QT6_IS_SHARED_LIBS_BUILD)
+    set(STUDIO_STATIC OFF)
+else()
+    set(STUDIO_STATIC ON)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    message(STATUS "Qt is static: Studio is one file")
+    if(NOT WIN32 AND NOT APPLE)
+        # libstdc++ and libgcc go into the program. glibc and the display libraries stay system libraries: a fully
+        # static program can't load graphics drivers, and glibc doesn't support it well.
+        add_link_options(-static-libstdc++ -static-libgcc)
+    endif()
+endif()
+
 # ------------------------------------------------------------- the Qt libraries
 #
 # A program that uses Qt needs Qt's DLLs next to it. Without them it doesn't start
@@ -30,7 +45,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Test)
 get_target_property(_qmake_exe Qt6::qmake IMPORTED_LOCATION)
 get_filename_component(QT_BIN_DIR ${_qmake_exe} DIRECTORY)
 option(STUDIO_DEPLOY_QT "Copy the Qt DLLs next to each program after it builds" ON)
-if(WIN32 AND STUDIO_DEPLOY_QT)
+if(WIN32 AND STUDIO_DEPLOY_QT AND NOT STUDIO_STATIC)
     find_program(STUDIO_WINDEPLOYQT windeployqt HINTS ${QT_BIN_DIR})
     if(NOT STUDIO_WINDEPLOYQT)
         message(WARNING "windeployqt wasn't found in ${QT_BIN_DIR}, so the programs won't start without Qt on the PATH.")
@@ -56,9 +71,10 @@ endfunction()
 # To build against a local checkout of mUI instead:
 #   -DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>
 include(FetchContent)
+set(STUDIO_MUI_TAG v0.4.0)        # the release of the library that this version of Studio uses; packaging reads it
 FetchContent_Declare(mui
     GIT_REPOSITORY https://github.com/TannerHollis/mUI.git
-    GIT_TAG v0.4.0
+    GIT_TAG ${STUDIO_MUI_TAG}
     SOURCE_SUBDIR cmake-only-fetch)
 FetchContent_MakeAvailable(mui)
 set(ROOT ${mui_SOURCE_DIR})
@@ -79,21 +95,45 @@ if(MSVC)
     target_compile_definitions(studio_mui PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
-# The same library as a 16-bit device builds it, for the pixels of the canvas of
-# an RGB565 project. A shared library that exports one function, so that its names
-# don't collide with the ARGB8888 build above.
-add_library(studio_canvas565 SHARED ${MUI_CORE} ${MUI_RT} src/render/canvas565.c)
-target_include_directories(studio_canvas565 PRIVATE ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc ${ROOT}/rt/src
-    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_definitions(studio_canvas565 PRIVATE MUI_FORMAT=MUI_FMT_RGB565 STUDIO_CANVAS565_BUILD)
-set_target_properties(studio_canvas565 PROPERTIES C_VISIBILITY_PRESET hidden)
+# The same library as a 16-bit device builds it, for the pixels of the canvas of an RGB565 project. The two builds
+# of the library would have the same names, so this one gets its own: a probe build lists the names that the compiler
+# really produced, symtool turns them into a header of #defines (c565_...), and the second build includes that header.
+# After it builds, symtool checks the objects again, and the build stops if a name has no prefix. Nothing is kept by hand.
+set(C565_INCLUDES ${ROOT}/include ${ROOT}/rt/include ${ROOT}/rt/tools ${ROOT}/rt/sc ${ROOT}/rt/src)
+add_executable(studio_symtool tools/symtool.cpp)
+add_library(studio_canvas565_probe OBJECT ${MUI_CORE} ${MUI_RT} src/render/canvas565.c)
+target_include_directories(studio_canvas565_probe PRIVATE ${C565_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(studio_canvas565_probe PRIVATE MUI_FORMAT=MUI_FMT_RGB565)
+set(C565_DIR ${CMAKE_CURRENT_BINARY_DIR}/canvas565)
+file(GENERATE OUTPUT ${C565_DIR}/probe_objects.txt CONTENT "$<JOIN:$<TARGET_OBJECTS:studio_canvas565_probe>,\n>\n")
+set(C565_RENAME ${C565_DIR}/c565_rename.h)
+add_custom_command(OUTPUT ${C565_RENAME}
+    COMMAND studio_symtool rename c565_ studio_canvas565 ${C565_RENAME} @${C565_DIR}/probe_objects.txt
+    DEPENDS studio_symtool studio_canvas565_probe VERBATIM)
+add_custom_target(studio_canvas565_names DEPENDS ${C565_RENAME})
+
+add_library(studio_canvas565_objects OBJECT ${MUI_CORE} ${MUI_RT} src/render/canvas565.c)
+add_dependencies(studio_canvas565_objects studio_canvas565_names)
+target_include_directories(studio_canvas565_objects PRIVATE ${C565_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(studio_canvas565_objects PRIVATE MUI_FORMAT=MUI_FMT_RGB565)
+file(GENERATE OUTPUT ${C565_DIR}/objects.txt CONTENT "$<JOIN:$<TARGET_OBJECTS:studio_canvas565_objects>,\n>\n")
 if(MSVC)
-    target_compile_options(studio_canvas565 PRIVATE /W3)
-    target_compile_definitions(studio_canvas565 PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(studio_canvas565_objects PRIVATE /W3 "/FI${C565_RENAME}")
+    target_compile_definitions(studio_canvas565_objects PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(studio_canvas565_probe PRIVATE /W3)
+    target_compile_definitions(studio_canvas565_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    target_link_options(studio_canvas565 PRIVATE -Wl,-Bsymbolic)
-    target_link_libraries(studio_canvas565 PRIVATE m)
+    target_compile_options(studio_canvas565_objects PRIVATE "SHELL:-include ${C565_RENAME}")
 endif()
+add_library(studio_canvas565 STATIC $<TARGET_OBJECTS:studio_canvas565_objects>)
+set_target_properties(studio_canvas565 PROPERTIES LINKER_LANGUAGE C)
+target_include_directories(studio_canvas565 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(NOT MSVC)
+    target_link_libraries(studio_canvas565 PUBLIC m)
+endif()
+add_custom_command(TARGET studio_canvas565 POST_BUILD
+    COMMAND studio_symtool check c565_ studio_canvas565 @${C565_DIR}/objects.txt
+    COMMENT "Checking that every name of the canvas library has its prefix" VERBATIM)
 
 # ---------------------------------------------------------------- the UI font
 
@@ -123,11 +163,23 @@ endforeach()
 set(CORE_SOURCES
     templates/templates.qrc src/core/Templates.cpp
     src/core/Document.cpp src/core/XmlIO.cpp src/core/Schema.cpp src/core/Commands.cpp
-    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp src/core/RuntimeNeeds.cpp src/core/ScriptStarter.cpp src/core/TargetProfile.cpp src/core/PoolEstimate.cpp)
+    src/core/Project.cpp src/core/Session.h src/core/Exporter.cpp src/core/MemoryMap.cpp src/core/StyleRules.cpp src/core/Arrange.cpp src/core/StaticExporter.cpp src/core/ScriptSyntax.cpp src/core/ScriptCheck.cpp src/core/ScriptIntel.cpp src/core/BundleBuilder.cpp src/core/ScriptProgram.cpp src/core/EventTester.cpp src/core/RuntimeNeeds.cpp src/core/ScriptStarter.cpp src/core/TargetProfile.cpp src/core/PoolEstimate.cpp src/core/Embedded.cpp resources/embedded.qrc)
 set(RENDER_SOURCES src/render/Renderer.cpp src/render/Quantizer.cpp ${FONT_C})
 
-add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES})
+# The baker is inside Studio too (see src/core/BakerHook.cpp): the same source as the build tool, with its main renamed.
+set(BAKER_SOURCES src/core/utf8_fopen.c src/core/baker_inner.c)
+set_source_files_properties(src/core/baker_inner.c PROPERTIES COMPILE_DEFINITIONS
+    "MUI_BAKE_C=\"${ROOT}/tools/mui_bake.c\";MUI_LODEPNG_C=\"${ROOT}/tools/lodepng_c.c\";MUI_SCHRIFT_C=\"${ROOT}/third_party/libschrift/schrift.c\"")
+set_source_files_properties(src/core/baker_inner.c PROPERTIES INCLUDE_DIRECTORIES "${ROOT}/third_party/lodepng;${ROOT}/third_party/libschrift")
+add_library(studio_core STATIC ${CORE_SOURCES} ${RENDER_SOURCES} ${BAKER_SOURCES})
+if(MSVC)
+    set_source_files_properties(${BAKER_SOURCES} PROPERTIES COMPILE_OPTIONS /W3)
+    set_property(SOURCE src/core/baker_inner.c APPEND PROPERTY COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
+endif()
+# Every program that links the core gets the hook as a source of its own. As part of a static library the linker would drop it.
+target_sources(studio_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src/core/BakerHook.cpp)
 target_include_directories(studio_core PUBLIC src)
+target_compile_definitions(studio_core PRIVATE STUDIO_MUI_TAG="${STUDIO_MUI_TAG}")
 target_link_libraries(studio_core PUBLIC Qt6::Widgets studio_mui studio_canvas565)
 
 # The headers are listed so that AUTOMOC sees header-only classes such as Session.
@@ -139,6 +191,9 @@ add_executable(studio_mkicon tools/mkicon.cpp)
 target_include_directories(studio_mkicon PRIVATE src)
 target_link_libraries(studio_mkicon PRIVATE Qt6::Gui Qt6::Svg)
 studio_deploy(studio_mkicon)
+if(STUDIO_STATIC)
+    qt_import_plugins(studio_mkicon INCLUDE Qt6::QOffscreenIntegrationPlugin)    # the build runs it without a display
+endif()
 set(STUDIO_ICO ${CMAKE_CURRENT_BINARY_DIR}/mui-studio.ico)
 add_custom_command(OUTPUT ${STUDIO_ICO}
     COMMAND ${STUDIO_RUN} QT_QPA_PLATFORM=offscreen $<TARGET_FILE:studio_mkicon>
@@ -173,10 +228,13 @@ foreach(t ${TEST_SOURCES})
     get_filename_component(name ${t} NAME_WE)
     add_executable(${name} ${t})
     add_dependencies(${name} studio_bake)
-    target_compile_definitions(${name} PRIVATE MUI_ROOT_DIR="${ROOT}" STUDIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(${name} PRIVATE MUI_ROOT_DIR="${ROOT}" STUDIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}" STUDIO_MUI_TAG="${STUDIO_MUI_TAG}")
     target_link_libraries(${name} PRIVATE studio_core Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
     studio_deploy(${name})
+    if(STUDIO_STATIC)
+        qt_import_plugins(${name} INCLUDE Qt6::QOffscreenIntegrationPlugin)    # the tests run without a display
+    endif()
     if(NOT STUDIO_WINDEPLOYQT AND WIN32)
         set_tests_properties(${name} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT_BIN_DIR}")
     endif()
@@ -459,6 +517,11 @@ add_test(NAME e2e_device COMMAND ${CMAKE_CTEST_COMMAND}
 set_tests_properties(test_window PROPERTIES FIXTURES_SETUP e2e)
 set_tests_properties(e2e_device PROPERTIES FIXTURES_REQUIRED e2e)
 studio_deploy(test_window offscreen)
+# A static Qt has only the platforms that the program links. The window test, and Studio's --grab on a machine without a display, use offscreen.
+if(STUDIO_STATIC)
+    qt_import_plugins(test_window INCLUDE Qt6::QOffscreenIntegrationPlugin)
+    qt_import_plugins(mui-studio INCLUDE Qt6::QOffscreenIntegrationPlugin)
+endif()
 set_tests_properties(test_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 if(NOT STUDIO_WINDEPLOYQT AND WIN32)
     set_tests_properties(test_window PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT_BIN_DIR}")

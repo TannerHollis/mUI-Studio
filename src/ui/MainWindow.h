@@ -173,6 +173,8 @@ private:
                          const std::function<QList<QRect>(const QList<QRect> &, const QRect &)> &fn, bool freeOnly);
     void showPalette();
     void showAbout();
+    void showLicenses();
+    void openExample();
     void applyDefaultLayout();                  // puts every pane where it starts
 
     // Projects
@@ -249,7 +251,7 @@ private:
     QAction *aSelectAll = nullptr, *aSelectScreen = nullptr;
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aExit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDuplicate, *aDelete, *aFront, *aBack;
-    QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout;
+    QAction *aZoomIn, *aZoomOut, *aZoom100, *aFit, *aPalette, *aResetLayout, *aDevice, *aAbout, *aLicenses, *aExample;
     QList<QAction *> m_alignActions, m_distributeActions, m_sizeActions, m_parentActions, m_gapActions;
     QAction *aStepRepeat = nullptr;
     QAction *aGroup = nullptr, *aUngroup = nullptr;

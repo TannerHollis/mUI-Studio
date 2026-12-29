@@ -77,7 +77,7 @@ bool bake(const Project &project, const Resource &r, const QString &dir, QByteAr
         *out = f.readAll();
         return true;
     }
-    *why = QString::fromLocal8Bit(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
+    *why = QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
     if (why->isEmpty()) *why = p.errorString();
     return false;
 }

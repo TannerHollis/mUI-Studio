@@ -6,8 +6,8 @@ Run it when the Qt version changes, with the folder of the Qt sources of that ve
 
     py -3.12 packaging/gen_notices.py C:/Qt/6.9.0/Src
 
-It lists every third-party part that Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows
-platform plugin can contain, each with its copyright lines and license text, as Qt records
+It lists every third-party part that Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows and
+Linux (xcb) platform plugins can contain, each with its copyright lines and license text, as Qt records
 them. It leaves out the parts that only other platforms, Qt's tests, and its tools use.
 """
 import json
@@ -20,10 +20,11 @@ FOLDERS = [
     "qtbase/src/corelib",
     "qtbase/src/gui",
     "qtbase/src/plugins/platforms/windows",
+    "qtbase/src/plugins/platforms/xcb",
     "qtsvg/src/svg",
 ]
 SKIP_PARTS = {          # these are used by other platforms, by Qt's tests, or are not code
-    "android", "gradle", "wasm", "xcb", "forkfd", "libpsl", "sqlite", "pixman", "dbus",
+    "android", "gradle", "wasm", "libpsl", "sqlite", "pixman", "dbus",
     "cocoa", "testlib", "testinternal", "opengl",
 }
 SKIP_IDS = {"qeventdispatcher_cf"}
@@ -51,9 +52,9 @@ def lines(value):
 def main():
     root = pathlib.Path(sys.argv[1])
     licenses = root / "qtbase" / "LICENSES"
-    out = ["Third-party parts of Qt 6.9.0 that the Qt libraries in this package can contain",
+    out = ["Third-party parts of Qt 6.9.0 that the Qt code inside mUI Studio can contain",
            "",
-           "Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows platform plugin include the following",
+           "Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows and Linux platform plugins include the following",
            "parts. This list comes from the attribution files of the Qt sources. A part is listed",
            "when Qt records it for these modules, so a part that your copy of Qt was configured",
            "without can still be listed.",

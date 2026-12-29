@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <QApplication>
+#include <QDir>
+#include <cstdio>
 #include <QCommandLineParser>
 #include <QDialog>
 #include <QLineEdit>
@@ -7,6 +9,7 @@
 #include <QSettings>
 #include <QTimer>
 
+#include "core/Embedded.h"
 #include "ui/AppIcon.h"
 #include "ui/MainWindow.h"
 #include "ui/Theme.h"
@@ -62,6 +65,8 @@ int main(int argc, char **argv)
     parser.addOption(doCmd);
     QCommandLineOption step("step", "Run Step and Repeat with these values. For pictures.", "count,dx,dy");
     parser.addOption(step);
+    QCommandLineOption saveExample("save-example", "Save the thermostat example in <folder>, print the path of its project, and exit.", "folder");
+    parser.addOption(saveExample);
     QCommandLineOption size("size", "Open the window at this size, for pictures.", "WxH");
     parser.addOption(project);
     parser.addOption(screen);
@@ -74,6 +79,17 @@ int main(int argc, char **argv)
     parser.addOption(grab);
     parser.addOption(theme);
     parser.process(app);
+
+    if (parser.isSet(saveExample)) {
+        QString err;
+        const QString path = Embedded::saveExample(parser.value(saveExample), &err);
+        if (path.isEmpty()) {
+            std::fprintf(stderr, "%s\n", qPrintable(err));
+            return 1;
+        }
+        std::printf("%s\n", qPrintable(QDir::toNativeSeparators(path)));
+        return 0;
+    }
 
     // A picture run has settings of its own, so a picture never adds a project to your recent list or changes your layout.
     if (parser.isSet(grab)) {

@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Looks for private data in a package: build paths, user names, e-mail addresses, and PDB paths.
 
-    py -3.12 packaging/scan_private.py out/package/mUI-Studio-0.1.0-windows-x64.zip [extra words...]
+    py -3.12 packaging/scan_private.py out/package/mUI-Studio-0.1.0-windows-x64.exe [extra words...]
 
-It reads the files that Studio makes (the programs, the example, and the texts) as bytes, and as
-UTF-16 too, and prints each hit with its file. It skips the DLLs of Qt and Microsoft, because
-they name the folders where their makers built them. It exits with 1 if it finds anything. The words
-that you give, such as your user name, are searched for in addition. With --all it reads every file.
+It reads the file as bytes, and as UTF-16 too, and prints each hit. The file is a program, or a zip (then
+it reads each file in it). Qt is inside the program, so a path of the machine that built Qt shows here too.
+It exits with 1 if it finds anything. The words that you give, such as your user name, are searched for
+in addition.
 """
 import re
 import sys
@@ -25,6 +25,15 @@ def main():
     rx = re.compile(b"(?i)[ -~]{0,50}(?:" + "|".join(words).encode() + b")[ -~]{0,60}")
     rx16 = [re.compile(("(?i)(?:" + "|".join(words) + ")").encode("utf-16-le"))]
     found = 0
+    if not zipfile.is_zipfile(path):
+        b = open(path, "rb").read()
+        hits = {m.group(0) for m in rx.finditer(b)}
+        if rx16[0].search(b):
+            hits.add(b"(UTF-16 match)")
+        for h in sorted(hits)[:10]:
+            print("%s: %s" % (path, h.decode("latin1")[:150]))
+        print("1 file, %d hits" % len(hits))
+        sys.exit(1 if hits else 0)
     z = zipfile.ZipFile(path)
     for n in z.namelist():
         base = n.rsplit("/", 1)[-1].lower()

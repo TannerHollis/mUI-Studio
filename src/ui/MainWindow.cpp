@@ -41,6 +41,11 @@
 #include "core/XmlIO.h"
 #include "render/Quantizer.h"
 #include "core/Exporter.h"
+#include "core/Embedded.h"
+#include <QFontDatabase>
+#include <QLibraryInfo>
+#include <QPlainTextEdit>
+#include <QSplitter>
 #include "core/BundleBuilder.h"
 #include "core/StaticExporter.h"
 #include "ui/BuildPanel.h"
@@ -457,9 +462,14 @@ void MainWindow::createActions()
     aPalette = act(tr("Command &Palette…"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
     aDevice = act(tr("&Device…"));
     aAbout = act(tr("&About mUI Studio"));
+    aLicenses = act(tr("&Licenses and Source Code…"));
+    aExample = act(tr("Open &Example…"));
+    aExample->setToolTip(tr("Save a copy of the thermostat example where you choose, and open it"));
     connect(aPalette, &QAction::triggered, this, &MainWindow::showPalette);
     connect(aDevice, &QAction::triggered, this, [this] { projectProperties(0); });
     connect(aAbout, &QAction::triggered, this, &MainWindow::showAbout);
+    connect(aLicenses, &QAction::triggered, this, &MainWindow::showLicenses);
+    connect(aExample, &QAction::triggered, this, &MainWindow::openExample);
 
     aThemeSystem = act(tr("Follow &System"));
     aThemeDark = act(tr("&Dark"));
@@ -482,7 +492,7 @@ void MainWindow::createActions()
 void MainWindow::createMenus()
 {
     QMenu *file = menus()->addMenu(tr("&File"));
-    file->addActions({ aNew, aOpen });
+    file->addActions({ aNew, aOpen, aExample });
     m_recentMenu = file->addMenu(tr("Open &Recent"));
     m_recentMenu->setObjectName("recentMenu");
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
@@ -556,6 +566,7 @@ void MainWindow::createMenus()
     design->addAction(aDevice);
 
     QMenu *help = menus()->addMenu(tr("&Help"));
+    help->addAction(aLicenses);
     help->addAction(aAbout);
 }
 
@@ -2163,10 +2174,61 @@ void MainWindow::showAbout()
                     tr("<br><br>Version %1. Copyright Tanner Hollis.<br>"
                        "mUI Studio is free software under the GNU General Public License, version 3 only, with no warranty. "
                        "The code that it writes into your project is under the Apache License 2.0.<br><br>"
-                       "Uses Qt %2 under the GNU Lesser General Public License, version 3, linked dynamically, so you can "
-                       "replace the Qt libraries.<br>Draws with mUI, under the Apache License 2.0.")
-                        .arg(QStringLiteral(STUDIO_VERSION), QString::fromLatin1(qVersion())));
+                       "Uses Qt %2 under the GNU Lesser General Public License, version 3, %3.<br>"
+                       "Draws with mUI, under the Apache License 2.0.<br><br>Help > Licenses and Source Code has the texts, "
+                       "and where to get the source.")
+                        .arg(QStringLiteral(STUDIO_VERSION), QString::fromLatin1(qVersion()),
+                             QLibraryInfo::isSharedBuild()
+                                 ? tr("linked dynamically, so you can replace the Qt libraries")
+                                 : tr("built into this program. The source code of Studio and of Qt, and how to build with your own Qt, are in the licenses")));
     box.exec();
+}
+
+// The notices and license texts, which are inside the program.
+void MainWindow::showLicenses()
+{
+    QDialog d(this);
+    d.setWindowTitle(tr("Licenses and Source Code"));
+    d.resize(900, 600);
+    auto *layout = new QVBoxLayout(&d);
+    auto *split = new QSplitter(&d);
+    auto *list = new QListWidget(split);
+    auto *view = new QPlainTextEdit(split);
+    view->setReadOnly(true);
+    view->setLineWrapMode(QPlainTextEdit::NoWrap);
+    view->setObjectName("licenseText");
+    list->setObjectName("licenseList");
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    view->setFont(mono);
+    const QList<Embedded::Document> docs = Embedded::legalDocuments();
+    for (const Embedded::Document &doc : docs) list->addItem(doc.title);
+    connect(list, &QListWidget::currentRowChanged, view, [view, docs](int row) {
+        if (row >= 0 && row < docs.size()) view->setPlainText(Embedded::text(docs[row].path));
+    });
+    list->setCurrentRow(0);
+    split->setStretchFactor(1, 1);
+    split->setSizes({ 240, 660 });
+    layout->addWidget(split);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &d);
+    connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    layout->addWidget(buttons);
+    d.exec();
+}
+
+// Saves a copy of the thermostat example where the user chooses, and opens it.
+void MainWindow::openExample()
+{
+    if (!confirmLeave()) return;
+    const QString dir = QFileDialog::getExistingDirectory(this, tr("Save the Example In"), QSettings().value("dir").toString());
+    if (dir.isEmpty()) return;
+    QString err;
+    const QString path = Embedded::saveExample(dir, &err);
+    if (path.isEmpty()) {
+        QMessageBox::warning(this, tr("Open Example"), err);
+        return;
+    }
+    QSettings().setValue("dir", dir);
+    openFile(path);
 }
 
 // ------------------------------------------------------------------- projects

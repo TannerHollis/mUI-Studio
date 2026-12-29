@@ -1,0 +1,6 @@
+The development packages that the Linux build needs on Ubuntu or Debian, for Qt's xcb platform. The workflow installs them with apt:
+
+build-essential ninja-build cmake perl python3 pkg-config libfontconfig-dev libfreetype-dev libx11-dev libx11-xcb-dev
+libxcb1-dev libxcb-cursor-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev
+libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev
+libxcb-xkb-dev libxcb-xinput-dev libxcb-util-dev libxkbcommon-dev libxkbcommon-x11-dev

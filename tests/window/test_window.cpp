@@ -1152,12 +1152,12 @@ private slots:
         const QString slow = m_dir->filePath("slow_bake.cmd");
         QFile w(slow);
         QVERIFY(w.open(QIODevice::WriteOnly));
-        w.write(QString("@echo off\r\nping -n 3 127.0.0.1 >nul\r\n\"%1\" %*\r\n").arg(QDir::toNativeSeparators(realBaker)).toLocal8Bit());
+        w.write(QString("@echo off\r\nping -n 3 127.0.0.1 >nul\r\n\"%1\" --mui-bake %*\r\n").arg(QDir::toNativeSeparators(realBaker)).toLocal8Bit());
 #else
         const QString slow = m_dir->filePath("slow_bake.sh");
         QFile w(slow);
         QVERIFY(w.open(QIODevice::WriteOnly));
-        w.write(QString("#!/bin/sh\nsleep 2\nexec \"%1\" \"$@\"\n").arg(realBaker).toLocal8Bit());
+        w.write(QString("#!/bin/sh\nsleep 2\nexec \"%1\" --mui-bake \"$@\"\n").arg(realBaker).toLocal8Bit());
         w.setPermissions(QFile::permissions(slow) | QFile::ExeUser);
 #endif
         w.close();

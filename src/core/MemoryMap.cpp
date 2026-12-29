@@ -73,7 +73,7 @@ void MemoryMap::start(const MapInput &in, const Resource &r, const QString &k)
             s.known = true;
             s.bytes = quint32(QFileInfo(bin).size());
         } else {
-            s.error = QString::fromLocal8Bit(p->readAllStandardOutput() + p->readAllStandardError()).trimmed();
+            s.error = QString::fromUtf8(p->readAllStandardOutput() + p->readAllStandardError()).trimmed();
             if (s.error.isEmpty()) s.error = tr("The baker failed.");
         }
         m_sizes.insert(k, s);

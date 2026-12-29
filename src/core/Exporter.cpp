@@ -29,7 +29,7 @@ Run runBaker(const QString &exe, const QStringList &args)
     Run r;
     if (!p.waitForStarted(5000)) { r.out = QObject::tr("Could not start %1.").arg(exe); return r; }
     p.waitForFinished(60000);
-    r.out = QString::fromLocal8Bit(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
+    r.out = QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
     r.ok = p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
     return r;
 }
@@ -44,18 +44,20 @@ namespace Exporter {
 
 QString bakerPath()
 {
+    // MUI_BAKE names another baker, which the build uses. Without it Studio is its own baker: see core/BakerHook.cpp.
     const QByteArray env = qgetenv("MUI_BAKE");
     if (!env.isEmpty()) return QString::fromLocal8Bit(env);
-    QString p = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("mui_bake"));
-#ifdef Q_OS_WIN
-    p += QStringLiteral(".exe");
-#endif
-    return p;
+    return QCoreApplication::applicationFilePath();
+}
+
+QStringList bakerPrefix()
+{
+    return qgetenv("MUI_BAKE").isEmpty() ? QStringList{ QStringLiteral("--mui-bake") } : QStringList();
 }
 
 QStringList bakerArguments(const Resource &r, const QString &sourcePath, const QString &bakerFormat, const QString &c, const QString &bin)
 {
-    QStringList args;
+    QStringList args = bakerPrefix();
     if (r.kind == Resource::Kind::Font) {
         args << "font" << sourcePath << QString::number(r.fontSize) << QString::number(r.bpp) << r.name << c << bin << "--ranges" << r.ranges;
         if (r.kerning) args << "--kern";
@@ -139,7 +141,7 @@ ExportReport run(const Project &project, bool mappedData)
         mf.close();
 
         const QString header = QDir(objDir).filePath(m.name + QStringLiteral("_pack.h"));
-        const Run run = runBaker(baker, { "pack", manifest, use.binPath, header, "--align", QString::number(m.align),
+        const Run run = runBaker(baker, bakerPrefix() + QStringList{ "pack", manifest, use.binPath, header, "--align", QString::number(m.align),
                                           "--base", hex32(m.base).chopped(1) });
         if (!run.ok) {
             rep.errors << QObject::tr("Packing “%1” failed: %2").arg(m.name, run.out);

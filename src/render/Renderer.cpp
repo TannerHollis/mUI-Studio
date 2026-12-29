@@ -341,7 +341,7 @@ void Renderer::startBake(const Resource &r, const QString &key, const QString &b
 {
     if (!m_tmp) m_tmp = std::make_unique<QTemporaryDir>();
     const QString stem = QDir(m_tmp->path()).filePath(QStringLiteral("r%1").arg(m_jobs++));
-    QStringList args;
+    QStringList args = Exporter::bakerPrefix();
     if (r.kind == Resource::Kind::Font) {
         args << "font" << m_project->resolve(r.source) << QString::number(r.fontSize) << QString::number(r.bpp) << r.name
              << stem + ".c" << stem + ".bin" << "--ranges" << r.ranges;
@@ -371,7 +371,7 @@ void Renderer::startBake(const Resource &r, const QString &key, const QString &b
             QFile out(QDir(cacheDir()).filePath(QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".bin")));
             if (out.open(QIODevice::WriteOnly)) out.write(b->data);
         } else {
-            m_failed.insert(key, QObject::tr("The canvas can't draw “%1”: %2").arg(name, QString::fromLocal8Bit(p->readAllStandardOutput() + p->readAllStandardError()).trimmed()));
+            m_failed.insert(key, QObject::tr("The canvas can't draw “%1”: %2").arg(name, QString::fromUtf8(p->readAllStandardOutput() + p->readAllStandardError()).trimmed()));
         }
         p->deleteLater();
         emit assetsChanged();

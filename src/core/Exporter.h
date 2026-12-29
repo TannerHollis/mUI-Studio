@@ -44,8 +44,12 @@ struct ExportReport {
 
 namespace Exporter {
 
-// Finds mui_bake next to the program, or in `MUI_BAKE` if that is set. Returns an empty string if there is none.
+// The program that bakes: Studio itself, which runs the baker when it starts with the private flag (see core/BakerHook.cpp), or
+// the program in `MUI_BAKE`, which the build uses.
 QString bakerPath();
+
+// What goes before the arguments of the baker: the private flag, unless `MUI_BAKE` names another program.
+QStringList bakerPrefix();
 
 // The arguments that bake one resource, the same for the export and for the size in the memory map.
 QStringList bakerArguments(const Resource &resource, const QString &sourcePath, const QString &bakerFormat,

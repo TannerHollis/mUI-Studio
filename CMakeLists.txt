@@ -559,3 +559,14 @@ if(STUDIO_WINDEPLOYQT)
     add_custom_target(deploy_qt ALL ${_deploy_commands} COMMENT "Copying the Qt libraries next to the programs" VERBATIM)
     add_dependencies(deploy_qt ${STUDIO_QT_PROGRAMS})
 endif()
+
+# On Windows, QtTest writes its results to the debugger when the output is a pipe or a file, so under ctest or a workflow
+# a failed test shows nothing. This makes every test write to stderr, which ctest --output-on-failure prints.
+get_property(_all_tests DIRECTORY PROPERTY TESTS)
+foreach(_t IN LISTS _all_tests)
+    get_test_property(${_t} ENVIRONMENT_MODIFICATION _mods)
+    if(_mods STREQUAL "NOTFOUND")
+        set(_mods "")
+    endif()
+    set_tests_properties(${_t} PROPERTIES ENVIRONMENT_MODIFICATION "${_mods};QT_FORCE_STDERR_LOGGING=set:1")
+endforeach()

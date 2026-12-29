@@ -107,6 +107,14 @@ int elements(const Node *n)
     return c;
 }
 
+// Where the end-to-end test leaves its project. The device test of ctest reads it from the build; STUDIO_E2E_DIR lets a
+// second run use a folder of its own.
+QString e2eDir()
+{
+    const QString env = qEnvironmentVariable("STUDIO_E2E_DIR");
+    return env.isEmpty() ? QStringLiteral(E2E_DIR) : env;
+}
+
 }  // namespace
 
 class WindowTest : public QObject {
@@ -114,6 +122,13 @@ class WindowTest : public QObject {
 private slots:
     void initTestCase()
     {
+        // The settings of this process are a file in a folder of its own, so that two runs at the same time (two builds, or
+        // a developer and a workflow) can't read or clear each other's. The names are not Studio's own ("mUI",
+        // "mUI Studio"), so the settings of the real Studio are never touched. The folder goes away with the process.
+        QVERIFY(m_settingsDir.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settingsDir.path());
         QApplication::setOrganizationName("mui-studio-test");
         QApplication::setApplicationName("window-test");
         QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));     // the tests read numbers such as 1,048,576
@@ -3859,10 +3874,10 @@ private slots:
     // what this leaves in E2E_DIR.
     void aTemplateWorksFromNewProjectToTheDevice()
     {
-        QDir(QStringLiteral(E2E_DIR)).removeRecursively();
-        QVERIFY(QDir().mkpath(QStringLiteral(E2E_DIR)));
+        QDir(e2eDir()).removeRecursively();
+        QVERIFY(QDir().mkpath(e2eDir()));
         m_win->newProject();
-        QVERIFY(m_win->saveProjectTo(QStringLiteral(E2E_DIR "/app.muiproj")));
+        QVERIFY(m_win->saveProjectTo(e2eDir() + "/app.muiproj"));
 
         auto drop = [&](const char *tag, int x, int y) -> Node * {
             DesignCanvas *c = m_win->m_canvas;
@@ -3976,9 +3991,9 @@ private slots:
         QVERIFY(tested);
 
         m_win->aBundle->trigger();
-        QVERIFY2(QFile::exists(QStringLiteral(E2E_DIR "/build/bundle/c/ui_bundle_data.c")), "no bundle");
+        QVERIFY2(QFile::exists(e2eDir() + "/build/bundle/c/ui_bundle_data.c"), "no bundle");
         m_win->aExportC->trigger();
-        QVERIFY2(QFile::exists(QStringLiteral(E2E_DIR "/build/c/ui.c")), "no exported code");
+        QVERIFY2(QFile::exists(e2eDir() + "/build/c/ui.c"), "no exported code");
         for (Document *d : m_win->m_docs) d->markSaved();
     }
 
@@ -4502,6 +4517,7 @@ private:
         else box->reject();
     }
 
+    QTemporaryDir m_settingsDir;
     std::unique_ptr<QTemporaryDir> m_dir;
     std::unique_ptr<MainWindow> m_win;
     QTimer m_poll;

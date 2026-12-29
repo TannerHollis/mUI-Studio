@@ -96,7 +96,7 @@ jobs:
       # and the compiler (the Visual Studio of this runner image).
       - name: Static Qt from the cache
         id: qt
-        uses: actions/cache@ACTIONS_CACHE_SHA # ACTIONS_CACHE_TAG
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.QT_PREFIX }}
           key: qt-static-${{ env.QT_VERSION }}-windows-2022-vs2022-${{ hashFiles('packaging/build-qt-static.ps1', 'packaging/qt-source.sha256') }}
@@ -147,7 +147,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends $(sed -n '/^build-essential/,$p' packaging/linux-packages.txt)
       - name: Static Qt from the cache
         id: qt
-        uses: actions/cache@ACTIONS_CACHE_SHA # ACTIONS_CACHE_TAG
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.QT_PREFIX }}
           key: qt-static-${{ env.QT_VERSION }}-ubuntu-22.04-gcc-${{ hashFiles('packaging/build-qt-static.sh', 'packaging/qt-source.sha256', 'packaging/linux-packages.txt') }}

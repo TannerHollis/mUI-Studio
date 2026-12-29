@@ -62,11 +62,14 @@ void on_ok() {
 
 ## Download
 
-For Windows, download `mUI-Studio-<version>-windows-x64.zip` from the [latest release](https://github.com/TannerHollis/mUI-Studio/releases/latest). Unpack the whole zip into a folder, and run `mui-studio.exe`. You don't need Qt or Visual Studio. The zip has the thermostat example, in `examples`.
+Studio is one file for each system. Download it from the [latest release](https://github.com/TannerHollis/mUI-Studio/releases/latest) and run it. There is nothing to install, and you don't need Qt or Visual Studio.
 
-The download isn't code-signed, so Windows SmartScreen can say "Windows protected your PC". Choose **More info**, and then **Run anyway**. The `.sha256` file on the release page has the checksum of the zip.
+- **Windows, 64-bit:** `mUI-Studio-<version>-windows-x64.exe`. Put it in any folder and double-click it. Windows 10 or 11.
+- **Linux, 64-bit:** `mUI-Studio-<version>-linux-x86_64.tar.gz`. Unpack it with `tar -xzf`, and run `./mui-studio`. It needs glibc 2.35 or newer and an X11 session. On a Wayland desktop it runs through XWayland, which most desktops start by default. A desktop without XWayland isn't supported.
 
-There are no Linux or macOS downloads yet. Build from source.
+Choose **File > Open Example** to save a copy of the thermostat example where you want it and open it. **Help > Licenses and Source Code** shows the license texts and where to get the source code.
+
+The Windows file isn't code-signed, so Windows SmartScreen can say "Windows protected your PC". Choose **More info**, and then **Run anyway**. Each file has a `.sha256` file on the release page with its checksum. There is no macOS download yet. Build from source.
 
 ## Build from source
 
@@ -92,14 +95,14 @@ CMake fetches the library at the tag `v0.4.0`. To build against a local checkout
 
 ## Make a release
 
-For maintainers. When you push a version tag, GitHub builds, tests, and packs a Windows zip, and leaves a draft release with the zip, its checksum, and the source code of the two Qt modules that the zip uses. You publish the draft by hand.
+For maintainers. When you push a version tag, GitHub builds a static Qt, builds and tests Studio on Windows and on Linux, and leaves a draft release. You publish the draft by hand. The draft has the Windows program, the Linux program, their checksums, the notices and license texts, the record of how Qt was built, and the source code of the two Qt modules that are inside the programs.
 
-1. Set the version in `CMakeLists.txt` (`project(mui_studio VERSION x.y.z`) and commit it. If the Qt version changed, also change `QT_VERSION` and the two SHA-256 values in `.github/workflows/release.yml` (Qt publishes them in the `.sha256` file next to each source file on download.qt.io), run `packaging/gen_notices.py`, and update `packaging/windows/SOURCE.txt`.
-2. Dry run: GitHub shows **Run workflow** only for a workflow file that is on the default branch, so `release.yml` must be on `main` first. In **Actions**, choose **Release** and **Run workflow**. It builds, tests, and packs, checks the Qt sources, and keeps the zip as a workflow artifact. It makes no release. Fix what it finds before you tag.
+1. Set the version in `CMakeLists.txt` (`project(mui_studio VERSION x.y.z`) and commit it. If the Qt version changed, change `QT_VERSION` in `.github/workflows/release.yml`, the archives and SHA-256 values in `packaging/qt-source.sha256` (Qt publishes them in the `.sha256` file next to each source file on download.qt.io), and the scripts `packaging/build-qt-static.ps1` and `.sh`. Then run `packaging/gen_notices.py`.
+2. Dry run: GitHub shows **Run workflow** only for a workflow file that is on the default branch, so `release.yml` must be on `main` first. In **Actions**, choose **Release** and **Run workflow**. It checks the Qt sources, builds Qt, builds and tests Studio, checks the programs, and keeps them as workflow artifacts. It makes no release. Fix what it finds before you tag. The first run builds Qt, which takes an hour or more. The result is in the cache of GitHub, so later runs take minutes. The cache key has the Qt version, the build scripts, and the runner image. Changing one of them builds Qt again.
 3. Push the tag, such as `git tag v0.1.0` and `git push origin v0.1.0`. The workflow stops if the tag and the CMake version differ.
-4. When it succeeds, open the draft release under **Releases**. Check the zip, the checksum, and the Qt sources, write what changed, and choose **Publish release**.
+4. When it succeeds, open the draft release under **Releases**. Check the files, write what changed, and choose **Publish release**.
 
-To make the zip on your own computer, build Release with `build.bat`, and then run `packaging\package-windows.ps1`. It writes `out\package`. [packaging/windows](packaging/windows) has the texts that go into the zip.
+To make the files on your own computer, build a static Qt with `packaging\build-qt-static.ps1` (Windows) or `packaging/build-qt-static.sh` (Linux), set `QT_DIR` to it, run `build.bat` or `build.sh`, and then `packaging\package-windows.ps1` or `packaging/package-linux.sh`. They write `out/package`, and they stop if the program needs more than Windows, or more than the system libraries that [packaging/check_binary.py](packaging/check_binary.py) allows.
 
 ## Learn more
 

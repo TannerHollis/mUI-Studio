@@ -12,26 +12,33 @@ see [Runtime](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME.md). Fo
 see the [script language reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_LANGUAGE.md) and the
 [tags and attributes reference](https://github.com/TannerHollis/mUI/blob/HEAD/docs/RUNTIME_TAGS.md).
 
-## Download Studio for Windows
+## Download Studio
 
 If you only want to use Studio, download it. You don't need Qt or Visual Studio.
+Studio is one file for each system, and there is nothing to install.
 
-1. Download `mUI-Studio-<version>-windows-x64.zip` from the [latest
-   release](https://github.com/TannerHollis/mUI-Studio/releases/latest).
-2. Unpack the whole zip into a folder that you can write to. Don't run Studio
-   from inside the zip.
-3. Start `mui-studio.exe`. To open the example, choose **File > Open**, and pick
-   `examples\thermostat.muiproj`.
+1. Download the file for your system from the [latest
+   release](https://github.com/TannerHollis/mUI-Studio/releases/latest):
+   `mUI-Studio-<version>-windows-x64.exe` for Windows, or
+   `mUI-Studio-<version>-linux-x86_64.tar.gz` for Linux.
+2. On Windows, put the file in any folder. On Linux, unpack it with
+   `tar -xzf mUI-Studio-<version>-linux-x86_64.tar.gz`, which makes the
+   file `mui-studio`.
+3. Start it: double-click `mui-studio.exe`, or run `./mui-studio`.
+4. Choose **File > Open Example**, and pick a folder. Studio saves a copy of
+   the thermostat example there and opens it.
 
-The download isn't code-signed, so Windows SmartScreen can say "Windows
-protected your PC". Choose **More info**, and then **Run anyway**. To see the
-message less often, open the **Properties** of the zip before you unpack it, and
-select **Unblock**. The `.sha256` file on the release page has the checksum of
-the zip. To check it, run `certutil -hashfile <zip> SHA256`.
+The Windows file isn't code-signed, so Windows SmartScreen can say "Windows
+protected your PC". Choose **More info**, and then **Run anyway**. Each file has
+a `.sha256` file on the release page with its checksum. To check it on Windows,
+run `certutil -hashfile <file> SHA256`. On Linux, run `sha256sum -c <file>.sha256`.
 
-Studio needs 64-bit Windows 10 or 11. There are no Linux or macOS downloads yet,
-so build Studio from source on those systems. The rest of this chapter is
-for building it.
+Studio needs 64-bit Windows 10 or 11, or 64-bit Linux with glibc 2.35 or newer
+and an X11 session. On a Wayland desktop, Studio runs through XWayland. A
+desktop without XWayland can't open its window. There is no macOS download yet,
+so build Studio from source there. **Help > Licenses and Source Code** has the
+license texts and says where to get the source code of Studio and of Qt. The rest
+of this chapter is for building Studio.
 
 ## Before you begin
 
@@ -91,6 +98,30 @@ Run the commands from the repository root.
 
    The build ends with the line `STUDIO_OK`.
 3. Start `out/studio/mui-studio`.
+
+### Build the one-file program
+
+The downloads are built with a static Qt, so that Studio is one file. You can do
+the same. First build a small static Qt 6.9.0 from the official sources of
+`qtbase` and `qtsvg`, with the script for your system. It checks the archives
+against the SHA-256 values in `packaging/qt-source.sha256`, and it takes an hour or more:
+
+```bat
+packaging\build-qt-static.ps1 -Sources D:\qt\src -Prefix D:\qt\6.9.0-static -Work D:\qt\work
+```
+
+```sh
+sh packaging/build-qt-static.sh ~/qt/src ~/qt/6.9.0-static ~/qt/work
+```
+
+`-Sources` and `~/qt/src` are the folders with the two `.tar.xz` files from
+[download.qt.io](https://download.qt.io/archive/qt/6.9/6.9.0/submodules/). On Linux, the
+packages in `packaging/linux-packages.txt` must be installed. Then set `QT_DIR`
+to the prefix, and run `build.bat` or `build.sh` as above. CMake sees that Qt is
+static and builds one file: `out\studio\mui-studio.exe` has no DLLs besides those of
+Windows, and `out/studio/mui-studio` links `libstdc++` and `libgcc` in. To make the
+files of a release, run `packaging\package-windows.ps1` or `packaging/package-linux.sh`.
+They check that the program needs nothing more than they should.
 
 ### Open the example
 

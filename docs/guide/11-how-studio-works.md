@@ -101,7 +101,7 @@ by itself. If a row places a child at x 37, the canvas knows because the library
 The canvas is the same code as the device, with these differences that you need to know:
 
 - **Color depth.** `studio_mui` is built for 32-bit color (`MUI_FORMAT=MUI_FMT_ARGB8888`). For
-  an RGB565 display, a second build of the library, the shared library `studio_canvas565`, draws
+  an RGB565 display, a second build of the library, the static library `studio_canvas565`, draws
   the canvas in RGB565, so it blends as the device does, pixel for pixel. For the other formats,
   `Quantizer` (`src/render/Quantizer.cpp`) reduces the finished 32-bit frame to the colors of
   that format, so a blended pixel can differ by one step. The status bar shows **preview** when
@@ -295,9 +295,13 @@ For the steps, see [Add fonts and images](06-templates-and-assets.md#add-fonts-a
 ## How fonts and images are baked
 
 Studio doesn't convert fonts and images itself. It runs `mui_bake`, the same command-line tool
-that you can run by hand. The Studio build compiles it from `tools/mui_bake.c` and puts
-it next to the program. To use another baker, set the environment variable
-`MUI_BAKE` to its path.
+that you can run by hand. Studio is one file, so the baker is inside it: the Studio build compiles
+`tools/mui_bake.c` into `studio_core` with its `main` renamed, and Studio starts itself with the
+private first argument `--mui-bake`. A static constructor (`src/core/BakerHook.cpp`) sees the
+argument before `main()` and before Qt starts, bakes, and exits. It is a separate process, as the
+baker always was, so a bad file can't take Studio down, and `QProcess` reads its output and its exit
+code. To use another baker, set the environment variable `MUI_BAKE` to its path. It gets the
+arguments of the baker, without the private one.
 
 Studio runs the baker in three places, for three purposes:
 
@@ -508,8 +512,9 @@ The build makes the following targets:
 | Target | What it is |
 | --- | --- |
 | `studio_mui` | The library, the runtime, and the compiler and virtual machine of `muis`, for 32-bit color. |
-| `studio_canvas565` | A second build of the library and the runtime for RGB565, as a shared library, which draws the canvas of an RGB565 project. |
-| `studio_bake` | The baker, `mui_bake`. |
+| `studio_canvas565` | A second build of the library and the runtime for RGB565, which draws the canvas of an RGB565 project. It is a static library, and `studio_symtool` gives every name in it the prefix `c565_`, from the object files, and checks that none is missed. |
+| `studio_bake` | The baker, `mui_bake`, for the build. The same code is inside `studio_core`. |
+| `studio_symtool` | Lists and checks the global names of object files (`tools/symtool.cpp`). |
 | `studio_core` | Everything in `src/core/` and `src/render/`: the model, the exporters, and the renderer. No window. |
 | `mui-studio` | The program: `studio_core` and `src/ui/`. |
 | `studio_export_c`, `studio_tsc` | Command-line tools that the tests use to export a project without the window. |
@@ -589,6 +594,10 @@ The following table lists the folders and files that this page names.
 | `rt/src/mui_rt_schema.c` | The runtime's half of the schema. |
 | `rt/sc/` | The compiler and virtual machine of the typed script language. |
 | `tools/mui_bake.c` | The baker for fonts and images. |
+| `src/core/BakerHook.cpp`, `baker_inner.c` | The baker inside Studio, started with `--mui-bake`. |
+| `src/core/Embedded.cpp`, `resources/embedded.qrc` | The example project and the license texts that are inside the program. |
+| `tools/symtool.cpp` | Gives the names of the RGB565 library their prefix, and checks them. |
+| `packaging/` | The scripts that build a static Qt and the release files, and the notices. |
 
 ## What to remember
 

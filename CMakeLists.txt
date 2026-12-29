@@ -19,6 +19,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+# A static Qt for Linux keeps the static files of the xcb helper libraries in its prefix (packaging/build-qt-static.sh). Qt's
+# CMake files look for those libraries again when Studio links, so this is where they must look first, or they find the shared ones.
+foreach(prefix IN LISTS CMAKE_PREFIX_PATH)
+    if(IS_DIRECTORY "${prefix}/xcb-static")
+        list(PREPEND CMAKE_LIBRARY_PATH "${prefix}/xcb-static")
+        # libxcb-image needs functions of libxcb-util, but Qt's list of libraries doesn't say so (with the shared files, the
+        # library said it itself). Putting it last on every link line is the order that a static link needs.
+        if(EXISTS "${prefix}/xcb-static/libxcb-util.a")
+            string(APPEND CMAKE_CXX_STANDARD_LIBRARIES " ${prefix}/xcb-static/libxcb-util.a")
+        endif()
+    endif()
+endforeach()
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Test)
 
 # A static Qt (packaging/build-qt-static.ps1 and .sh) makes Studio one file. Then the program also takes the static
@@ -33,6 +45,8 @@ else()
         # libstdc++ and libgcc go into the program. glibc and the display libraries stay system libraries: a fully
         # static program can't load graphics drivers, and glibc doesn't support it well.
         add_link_options(-static-libstdc++ -static-libgcc)
+        # The program must not hold the path of the folder that built it.
+        add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/studio" "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/studio-build")
     endif()
 endif()
 

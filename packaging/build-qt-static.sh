@@ -28,22 +28,23 @@ for m in qtbase qtsvg; do
 done
 
 xcb_options="-xcb -xcb-xlib"
-extra_cmake=""
+# The program must not hold the path of the build folder, so Qt's sources are named by a short fixed path.
+extra_cmake="-DCMAKE_C_FLAGS=-ffile-prefix-map=$work=/qt -DCMAKE_CXX_FLAGS=-ffile-prefix-map=$work=/qt"
 if [ "${QT_XCB:-1}" = 0 ]; then
     xcb_options="-no-xcb"
 else
     # Put the static files of the xcb helper libraries first, so that find_library takes them and not the shared files.
-    static_dir="$work/static-libs"
+    static_dir="$prefix/xcb-static"      # inside the prefix, so Studio's build finds it too (see CMakeLists.txt)
     rm -rf "$static_dir"; mkdir -p "$static_dir"
     libdir=$(dirname "$(gcc -print-file-name=libxcb.a)")
     for lib in xcb-cursor xcb-icccm xcb-image xcb-keysyms xcb-render-util xcb-util xcb-xkb xcb-xinput xcb-randr xcb-shape xcb-sync xcb-xfixes xcb-xinerama xcb-render xcb-shm; do
-        if [ -f "$libdir/lib$lib.a" ]; then ln -s "$libdir/lib$lib.a" "$static_dir/"; else echo "no static lib$lib.a: it stays a system library"; fi
+        if [ -f "$libdir/lib$lib.a" ]; then cp "$libdir/lib$lib.a" "$static_dir/"; else echo "no static lib$lib.a: it stays a system library"; fi
     done
-    extra_cmake="-DCMAKE_LIBRARY_PATH=$static_dir"
+    extra_cmake="$extra_cmake -DCMAKE_LIBRARY_PATH=$static_dir"
 fi
 
 options="-static -release -opensource -confirm-license -nomake examples -nomake tests -no-opengl -no-dbus -no-glib
- -no-feature-sql -no-feature-network -no-feature-printsupport -no-feature-concurrent -no-feature-zstd -no-icu
+ -no-feature-sql -no-feature-network -no-feature-printsupport -no-feature-concurrent -no-feature-zstd -no-feature-xcb-sm -no-icu
  -qt-zlib -qt-libpng -qt-libjpeg -qt-harfbuzz -qt-pcre -system-freetype -fontconfig $xcb_options -prefix $prefix"
 mkdir -p "$work/build-qtbase" && cd "$work/build-qtbase"
 # shellcheck disable=SC2086

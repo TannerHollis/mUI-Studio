@@ -90,6 +90,20 @@ The GNU C++ standard library (libstdc++) and the GCC runtime (libgcc), linked
 statically. Copyright Free Software Foundation, Inc. GNU General Public License,
 version 3, with the GCC Runtime Library Exception, version 3.1:
 https://www.gnu.org/licenses/gcc-exception-3.1.html
-The program uses the system's GNU C library (glibc) and display libraries as
-shared libraries. They aren't part of the program. See the release notes for the
-list.
+
+The xcb helper libraries of the X.Org project, linked statically from the static
+files of the Ubuntu packages: libxcb-cursor, libxcb-icccm, libxcb-image,
+libxcb-keysyms, libxcb-randr, libxcb-render-util, libxcb-render, libxcb-shape,
+libxcb-shm, libxcb-sync, libxcb-util, libxcb-xfixes, and libxcb-xkb. MIT/X11
+license. The copyright and permission notices of each package are in the file
+"X.Org xcb libraries" of Help > Licenses and Source Code, and in
+licenses/xcb-MIT-X11.txt of the license archive.
+
+The linker also adds the small start-up files of the GNU C library (crt1.o,
+crti.o, crtn.o) and its libc_nonshared.a. Copyright Free Software Foundation,
+Inc. GNU Lesser General Public License, version 2.1 or later. The source is that
+of the glibc package of Ubuntu.
+
+These libraries stay shared, and aren't part of the program: the GNU C library
+itself (libc, libm, ld-linux), libxcb, libX11, libX11-xcb, libxkbcommon,
+libxkbcommon-x11, libfontconfig, and libfreetype. They come with the system.

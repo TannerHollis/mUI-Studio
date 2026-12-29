@@ -14,12 +14,30 @@ private slots:
     void everyLicenseTextIsThere()
     {
         const auto docs = Embedded::legalDocuments();
-        QVERIFY(docs.size() >= 9);
+        QVERIFY(docs.size() >= 10);
         for (const auto &d : docs) {
             const QString t = Embedded::text(d.path);
             QVERIFY2(t.size() > 20, qPrintable(d.title));
             QVERIFY2(!t.contains(QLatin1String("@VERSION@")) && !t.contains(QLatin1String("@LIBRARY_TAG@")), qPrintable(d.title));
         }
+    }
+
+    // Every file of packaging/licenses is in the program and in the list of Help > Licenses, so that a new license file
+    // can't be forgotten.
+    void everyLicenseFileIsEmbeddedAndListed()
+    {
+        const auto docs = Embedded::legalDocuments();
+        QStringList listed;
+        for (const auto &d : docs) listed << QFileInfo(d.path).fileName();
+        const QDir dir(QStringLiteral(STUDIO_DIR "/packaging/licenses"));
+        const QStringList files = dir.entryList(QDir::Files);
+        QVERIFY(files.size() >= 9);
+        for (const QString &f : files) {
+            QVERIFY2(listed.contains(f), qPrintable(f + " is not in the list of licenses"));
+            const QString t = Embedded::text(QStringLiteral(":/embedded/legal/") + f);
+            QVERIFY2(t.size() > 20, qPrintable(f + " is not embedded"));
+        }
+        for (const QString &name : listed) QVERIFY2(name == QLatin1String("THIRD-PARTY-NOTICES.txt") || files.contains(name), qPrintable(name));
     }
 
     void theNoticesNameTheVersionAndTheSources()

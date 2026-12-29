@@ -12,6 +12,7 @@
     <file alias="legal/QT-THIRD-PARTY.txt">../packaging/licenses/QT-THIRD-PARTY.txt</file>
     <file alias="legal/libschrift-ISC.txt">../packaging/licenses/libschrift-ISC.txt</file>
     <file alias="legal/lodepng-zlib.txt">../packaging/licenses/lodepng-zlib.txt</file>
+    <file alias="legal/xcb-MIT-X11.txt">../packaging/licenses/xcb-MIT-X11.txt</file>
     <file alias="legal/Ubuntu-Font-Licence-1.0.txt">../packaging/licenses/Ubuntu-Font-Licence-1.0.txt</file>
   </qresource>
 </RCC>

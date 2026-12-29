@@ -23,6 +23,7 @@ QList<Document> legalDocuments()
         { QCoreApplication::translate("Embedded", "Qt: parts from other authors"), p + "QT-THIRD-PARTY.txt" },
         { QCoreApplication::translate("Embedded", "libschrift: ISC"), p + "libschrift-ISC.txt" },
         { QCoreApplication::translate("Embedded", "LodePNG: zlib"), p + "lodepng-zlib.txt" },
+        { QCoreApplication::translate("Embedded", "X.Org xcb libraries (Linux program): MIT/X11"), p + "xcb-MIT-X11.txt" },
         { QCoreApplication::translate("Embedded", "Ubuntu font: Ubuntu Font Licence 1.0"), p + "Ubuntu-Font-Licence-1.0.txt" },
     };
 }

@@ -25,9 +25,9 @@ path = ["docs/guide/order.txt", "docs/guide/mUI-Studio-Guide.pdf"]
 SPDX-FileCopyrightText = "2026 TannerHollis"
 SPDX-License-Identifier = "GPL-3.0-only"
 
-# The notices that go into the Windows package are Studio's own text.
+# The notices that are inside the program, and the lists that the build reads, are Studio's own text.
 [[annotations]]
-path = ["packaging/windows/**"]
+path = ["packaging/THIRD-PARTY-NOTICES.txt", "packaging/linux-packages.txt", "packaging/qt-source.sha256"]
 SPDX-FileCopyrightText = "2026 TannerHollis"
 SPDX-License-Identifier = "GPL-3.0-only"
 

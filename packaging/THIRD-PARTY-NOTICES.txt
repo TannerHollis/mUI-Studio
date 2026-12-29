@@ -1,44 +1,95 @@
-Software in this package
-========================
+mUI Studio @VERSION@: notices and source code
+=============================================
 
-mUI Studio (mui-studio.exe, mui_bake.exe, studio_canvas565.dll)
-    Copyright 2026 TannerHollis.
-    GNU General Public License, version 3 only: LICENSE.txt and
-    licenses\GPL-3.0.txt.
+mUI Studio is one program file. The software below is inside it. This text, and
+the license texts that it names, are in the program too: choose Help > Licenses.
+They are also release files of their own.
 
-mUI library and runtime (compiled into the programs above)
-    Copyright 2026 TannerHollis.
-    Apache License 2.0: licenses\Apache-2.0.txt. The notice of the library is in
-    licenses\mUI-NOTICE.txt.
 
-Qt 6.9.0 (Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, Qt6Svg.dll, and the
-folders platforms, styles, imageformats, and iconengines)
-    Copyright (C) The Qt Company Ltd. and other contributors.
-    Studio uses these modules as shared libraries under the GNU Lesser General
-    Public License, version 3: licenses\LGPL-3.0.txt. That license builds on the
-    GNU General Public License, version 3, in licenses\GPL-3.0.txt.
-    Qt is a trademark of The Qt Company Ltd. See SOURCE.txt for the source code.
-    Qt contains parts from other authors, listed with their licenses in
-    licenses\QT-THIRD-PARTY.txt. This is the list that the Qt sources keep for
-    Qt Core, Qt Gui, Qt Widgets, Qt Svg, and the Windows platform plugin.
+mUI Studio
+----------
+Copyright 2026 TannerHollis.
+GNU General Public License, version 3 only: "mUI Studio: GNU GPL 3".
+The code that Studio writes into your project is under the Apache License 2.0.
+There is no warranty.
 
-libschrift (inside mui_bake.exe)
-    Copyright 2019-2022 Thomas Oltmann and contributors.
-    ISC license: licenses\libschrift-ISC.txt.
+Source code of this version, and the scripts that build and pack it:
+    https://github.com/TannerHollis/mUI-Studio/tree/v@VERSION@
+    https://github.com/TannerHollis/mUI-Studio/archive/refs/tags/v@VERSION@.zip
 
-LodePNG (inside mui_bake.exe)
-    Copyright (c) 2005-2018 Lode Vandevenne.
-    zlib license: licenses\lodepng-zlib.txt.
 
-Ubuntu Regular font (examples\resources\Ubuntu-Regular.ttf, and the editor
-canvas font, which is made from it and stored inside mui-studio.exe)
-    Copyright 2011 Canonical Ltd.
-    Ubuntu Font Licence, version 1.0: licenses\Ubuntu-Font-Licence-1.0.txt.
+mUI library and runtime (@LIBRARY_TAG@)
+---------------------------------------
+Copyright 2026 TannerHollis.
+Apache License 2.0: "mUI library: Apache 2.0". Its notice: "mUI library: notice".
+Studio compiles the library into the program, twice: once for 32-bit pixels, and
+once for 16-bit pixels, with other names, for the canvas of RGB565 projects.
+Source code: https://github.com/TannerHollis/mUI/tree/@LIBRARY_TAG@
 
-Microsoft Visual C++ runtime @REDIST@ (vcruntime140.dll, vcruntime140_1.dll,
-msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll)
-    Copyright Microsoft Corporation. Copied unmodified from the Redist folder
-    of Microsoft Visual Studio, as the distributable code that the Visual Studio
-    license terms allow. Microsoft describes this at
-    https://learn.microsoft.com/cpp/windows/determining-which-dlls-to-redistribute
-    The Universal C Runtime is part of Windows and isn't in this package.
+
+Qt 6.9.0, qtbase and qtsvg (linked statically)
+----------------------------------------------
+Copyright (C) The Qt Company Ltd. and other contributors.
+Studio uses Qt Core, Qt Gui, Qt Widgets, and Qt SVG, under the GNU Lesser General
+Public License, version 3 ("Qt: GNU LGPL 3"). That license builds on the GNU
+General Public License, version 3 ("mUI Studio: GNU GPL 3"). Qt is a trademark of
+The Qt Company Ltd. See https://www.qt.io/licensing.
+
+Qt is built into the program as static libraries. These are the official, unmodified
+sources of Qt 6.9.0, as The Qt Company publishes them:
+    qtbase-everywhere-src-6.9.0.tar.xz
+    qtsvg-everywhere-src-6.9.0.tar.xz
+    https://download.qt.io/archive/qt/6.9/6.9.0/submodules/
+Each release of Studio has these two files as release files, with these SHA-256
+values, which are the ones that Qt publishes:
+    c1800c2ea835801af04a05d4a32321d79a93954ee3ae2172bbeacf13d1f0598c  qtbase-everywhere-src-6.9.0.tar.xz
+    ec359d930c95935ea48af58b100c2f5d0d275968ec8ca1e0e76629b7159215fc  qtsvg-everywhere-src-6.9.0.tar.xz
+
+The LGPL lets you change Qt and use your version with Studio. Studio is free software
+too, and you have its complete source code (above), so you can build the program
+with a Qt that you changed:
+ 1. Build Qt 6.9.0 from the sources above with the script that built this release:
+    packaging/build-qt-static.ps1 on Windows, packaging/build-qt-static.sh on Linux.
+    The options that it used are the first lines of its build record, which is a
+    release file too (qt-static-build-windows.txt, qt-static-build-linux.txt).
+ 2. Build Studio against it, as README.md says in "Build from source":
+    packaging/package-windows.ps1 or packaging/package-linux.sh.
+You may also use any Qt 6.9 that you built yourself.
+Qt contains parts from other authors, listed with their licenses in "Qt: parts from
+other authors". They are inside the program as well.
+
+
+libschrift
+----------
+Copyright 2019-2022 Thomas Oltmann and contributors. ISC license: "libschrift: ISC".
+The baker, which is part of the program, turns fonts into data with it.
+
+LodePNG
+-------
+Copyright (c) 2005-2018 Lode Vandevenne. zlib license: "LodePNG: zlib".
+The baker reads images with it.
+
+Ubuntu Regular font
+-------------------
+Copyright 2011 Canonical Ltd. Ubuntu Font Licence, version 1.0: "Ubuntu font:
+Ubuntu Font Licence 1.0". The editor canvas font is made from it and stored in the
+program, and so is the font of the example project.
+
+
+Windows program only
+--------------------
+Microsoft Visual C++ runtime libraries (the static libraries of the C and C++
+runtime, linked in with /MT). Copyright Microsoft Corporation. Microsoft's
+license terms for Visual Studio allow the distribution of programs that you
+build with them. The program needs no Visual C++ DLLs. It uses only DLLs
+of Windows.
+
+Linux program only
+------------------
+The GNU C++ standard library (libstdc++) and the GCC runtime (libgcc), linked
+statically. Copyright Free Software Foundation, Inc. GNU General Public License,
+version 3, with the GCC Runtime Library Exception, version 3.1:
+https://www.gnu.org/licenses/gcc-exception-3.1.html
+The program uses the system's GNU C library (glibc) and display libraries as
+shared libraries. They aren't part of the program. See the release notes for the
+list.

@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds, tests, and packs mUI Studio when you push a version tag such as v0.1.0, and leaves a DRAFT
-# GitHub release with the download. A person reads the draft and publishes it.
+# GitHub release with the downloads: one program file for Windows and one for Linux. A person reads the
+# draft and publishes it.
 #
-# Started by hand (Actions > Release > Run workflow), it does the same work as a dry run: it
-# uploads the zip as a workflow artifact and makes no release.
+# Started by hand (Actions > Release > Run workflow), it does the same work as a dry run: it checks the
+# Qt sources, builds, tests, and packs, keeps the programs as workflow artifacts, and makes no release.
 #
-# To make a release, see "How to make a release" in the README.
+# Studio links a static Qt that this workflow builds from the official sources, and keeps in a cache.
+# The first run of a new Qt version, or of a changed build script, builds Qt again, and takes an hour or more.
+#
+# To make a release, see "Make a release" in the README.
 name: Release
 
 on:
@@ -22,12 +26,9 @@ concurrency:
 
 env:
   QT_VERSION: "6.9.0"
-  AQTINSTALL_VERSION: "3.3.0"
-  # The Qt sources that the release attaches, and their SHA-256 values. The values are the ones that
-  # The Qt Company publishes in the .sha256 file next to each file in
+  # The Qt sources are the two archives named, with their SHA-256 values, in packaging/qt-source.sha256.
+  # The values are the ones that The Qt Company publishes in the .sha256 file next to each archive in
   # https://download.qt.io/archive/qt/6.9/6.9.0/submodules/. Change them with QT_VERSION.
-  QTBASE_SHA256: "c1800c2ea835801af04a05d4a32321d79a93954ee3ae2172bbeacf13d1f0598c"
-  QTSVG_SHA256: "ec359d930c95935ea48af58b100c2f5d0d275968ec8ca1e0e76629b7159215fc"
 
 jobs:
   version:
@@ -51,72 +52,39 @@ jobs:
             exit 1
           fi
 
-  windows:
-    name: Windows build, tests, and package
-    needs: version
-    runs-on: windows-2022
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Install Qt
-        shell: pwsh
-        run: |
-          python -m pip install "aqtinstall==$env:AQTINSTALL_VERSION"
-          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
-          "QT_DIR=$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      # build.bat configures, builds, and runs all of the tests. CMake fetches the mUI library at the tag in CMakeLists.txt.
-      - name: Build and test
-        shell: cmd
-        run: call build.bat
-      - name: Pack
-        shell: pwsh
-        run: ./packaging/package-windows.ps1
-      - name: Look for private data in the package
-        shell: pwsh
-        run: python -I packaging/scan_private.py "out/package/mUI-Studio-${{ needs.version.outputs.version }}-windows-x64.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-x64
-          path: |
-            out/package/*.zip
-            out/package/*.zip.sha256
-          if-no-files-found: error
-
   qt-source:
     name: Fetch and check the Qt sources
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download and check
         shell: bash
         run: |
           set -euo pipefail
-          mkdir qt-source && cd qt-source
+          mkdir qt-source
           base="https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/submodules"
-          for module in qtbase qtsvg; do
-            curl --fail --silent --show-error --location --retry 3 -O "$base/$module-everywhere-src-$QT_VERSION.tar.xz"
-          done
-          printf '%s  %s\n' "$QTBASE_SHA256" "qtbase-everywhere-src-$QT_VERSION.tar.xz" \
-                           "$QTSVG_SHA256" "qtsvg-everywhere-src-$QT_VERSION.tar.xz" > SHA256SUMS
-          sha256sum -c SHA256SUMS
-      # A dry run only checks the files. A tag keeps them for the release.
+          while read -r _ file; do
+            curl --fail --silent --show-error --location --retry 3 -o "qt-source/$file" "$base/$file"
+          done < packaging/qt-source.sha256
+          (cd qt-source && sha256sum -c ../packaging/qt-source.sha256)
+      # The two builds of Qt, and the release, use these files. A dry run keeps them for a day.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref_type == 'tag'
         with:
           name: qt-source
           path: qt-source/*.tar.xz
+          retention-days: ${{ github.ref_type == 'tag' && 7 || 1 }}
           if-no-files-found: error
 
-  linux-tests:
-    name: Linux tests
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  windows:
+    name: Windows static build, tests, and program
+    needs: [version, qt-source]
+    runs-on: windows-2022
+    timeout-minutes: 240
+    env:
+      QT_PREFIX: C:\qt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,23 +92,97 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install what Qt needs
+      # The key has what decides the result: the Qt version, the script that builds it (and so its options), the sources,
+      # and the compiler (the Visual Studio of this runner image).
+      - name: Static Qt from the cache
+        id: qt
+        uses: actions/cache@ACTIONS_CACHE_SHA # ACTIONS_CACHE_TAG
+        with:
+          path: ${{ env.QT_PREFIX }}
+          key: qt-static-${{ env.QT_VERSION }}-windows-2022-vs2022-${{ hashFiles('packaging/build-qt-static.ps1', 'packaging/qt-source.sha256') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          name: qt-source
+          path: C:\qt-src
+      - name: Build Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./packaging/build-qt-static.ps1 -Sources C:\qt-src -Prefix $env:QT_PREFIX -Work C:\qt-work -Jobs ([Environment]::ProcessorCount)
+      # build.bat configures, builds, and runs all of the tests. CMake fetches the mUI library at the tag in CMakeLists.txt.
+      - name: Build and test
+        shell: cmd
+        env:
+          QT_DIR: ${{ env.QT_PREFIX }}
+        run: call build.bat
+      - name: Check, and make the release files
+        shell: pwsh
+        env:
+          QT_DIR: ${{ env.QT_PREFIX }}
+        run: ./packaging/package-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: |
+            out/package/*.exe
+            out/package/*.sha256
+            out/package/qt-static-build-windows.txt
+          if-no-files-found: error
+
+  linux:
+    name: Linux static build, tests, and program
+    needs: [version, qt-source]
+    # The oldest runner that GitHub still offers, so that the program needs an old glibc.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    env:
+      QT_PREFIX: /opt/qt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the development packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build libgl-dev libxcb-cursor0 libegl1 libgl1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libglib2.0-0
-      - name: Install Qt
+          sudo apt-get install -y --no-install-recommends $(sed -n '/^build-essential/,$p' packaging/linux-packages.txt)
+      - name: Static Qt from the cache
+        id: qt
+        uses: actions/cache@ACTIONS_CACHE_SHA # ACTIONS_CACHE_TAG
+        with:
+          path: ${{ env.QT_PREFIX }}
+          key: qt-static-${{ env.QT_VERSION }}-ubuntu-22.04-gcc-${{ hashFiles('packaging/build-qt-static.sh', 'packaging/qt-source.sha256', 'packaging/linux-packages.txt') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          name: qt-source
+          path: ${{ runner.temp }}/qt-src
+      - name: Build Qt
+        if: steps.qt.outputs.cache-hit != 'true'
         run: |
-          python -m pip install "aqtinstall==$AQTINSTALL_VERSION"
-          python -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/Qt"
-          echo "QT_DIR=$RUNNER_TEMP/Qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+          sudo mkdir -p "$QT_PREFIX" && sudo chown "$USER" "$QT_PREFIX"
+          sh packaging/build-qt-static.sh "$RUNNER_TEMP/qt-src" "$QT_PREFIX" "$RUNNER_TEMP/qt-work" "$(nproc)"
       # build.sh runs the tests with Qt's offscreen platform.
       - name: Build and test
+        env:
+          QT_DIR: ${{ env.QT_PREFIX }}
         run: sh build.sh
+      - name: Check, and make the release files
+        env:
+          QT_DIR: ${{ env.QT_PREFIX }}
+        run: sh packaging/package-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64
+          path: |
+            out/package/*.tar.gz
+            out/package/*.sha256
+            out/package/qt-static-build-linux.txt
+          if-no-files-found: error
 
   draft:
     name: Draft the GitHub release
     if: github.ref_type == 'tag'
-    needs: [version, windows, linux-tests, qt-source]
+    needs: [version, windows, linux, qt-source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -151,21 +193,25 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-x64
+          pattern: "*"
           path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: qt-source
-          path: dist
+          merge-multiple: true
       - name: Make the draft
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          set -euo pipefail
           sed "s/@VERSION@/$VERSION/g" packaging/release-notes.md > notes.md
-          (cd dist && sha256sum -c *.sha256)
-          printf '%s  %s\n' "$QTBASE_SHA256" "qtbase-everywhere-src-$QT_VERSION.tar.xz" \
-                           "$QTSVG_SHA256" "qtsvg-everywhere-src-$QT_VERSION.tar.xz" > /tmp/qt.sha256
-          (cd dist && sha256sum -c /tmp/qt.sha256)
+          # The notices, as release files of their own: the texts that are inside the programs.
+          sed "s/@VERSION@/$VERSION/g; s/@LIBRARY_TAG@/$(sed -n 's/^set(STUDIO_MUI_TAG \(v[0-9.]*\)).*/\1/p' CMakeLists.txt)/g" \
+            packaging/THIRD-PARTY-NOTICES.txt > "dist/mUI-Studio-$VERSION-notices.txt"
+          (mkdir -p lic/licenses && cp LICENSE lic/LICENSE.txt && cp packaging/licenses/* lic/licenses/ \
+            && cd lic && zip -qr "../dist/mUI-Studio-$VERSION-licenses.zip" .)
+          cd dist
+          for f in *.sha256; do sha256sum -c "$f"; done
+          (cd .. && cd dist && sha256sum -c ../packaging/qt-source.sha256)
+          cd ..
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "mUI Studio $VERSION" --notes-file notes.md dist/*.zip dist/*.zip.sha256 dist/*.tar.xz
+            --title "mUI Studio $VERSION" --notes-file notes.md \
+            dist/*.exe dist/*.tar.gz dist/*.sha256 dist/*.tar.xz dist/*notices.txt dist/*licenses.zip dist/qt-static-build-*.txt

@@ -159,8 +159,9 @@ jobs:
       - name: Build Qt
         if: steps.qt.outputs.cache-hit != 'true'
         run: |
-          sudo mkdir -p "$QT_PREFIX" && sudo chown "$USER" "$QT_PREFIX"
-          sh packaging/build-qt-static.sh "$RUNNER_TEMP/qt-src" "$QT_PREFIX" "$RUNNER_TEMP/qt-work" "$(nproc)"
+          # The work folder is neutral, because Qt writes the paths of its sources into the program (see scan_private.py).
+          sudo mkdir -p "$QT_PREFIX" /opt/qt-work && sudo chown "$USER" "$QT_PREFIX" /opt/qt-work
+          sh packaging/build-qt-static.sh "$RUNNER_TEMP/qt-src" "$QT_PREFIX" /opt/qt-work "$(nproc)"
       # build.sh runs the tests with Qt's offscreen platform.
       - name: Build and test
         env:

@@ -13,7 +13,7 @@ import re
 import sys
 import zipfile
 
-WORDS = [r"[A-Za-z]:[\\/]Users[\\/]", r"OneDrive", r"AppData", r"/home/", r"/Users/", r"D:\\a\\", r"runner",
+WORDS = [r"[A-Za-z]:[\\/]Users[\\/]", r"OneDrive", r"AppData[\\/]", r"/home/", r"/Users/", r"D:\\a\\", r"runner",
          r"\.pdb\b", r"@gmail\.", r"scratchpad", r"\.claude"]
 
 

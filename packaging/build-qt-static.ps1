@@ -46,8 +46,11 @@ foreach ($m in "qtbase", "qtsvg") {
     $dir = Join-Path $Work "$m-everywhere-src-$version"
     if (-not (Test-Path $dir)) {
         Write-Host "extracting $m"
-        & (Join-Path $env:SystemRoot "System32\tar.exe") -xf (Join-Path $Sources "$m-everywhere-src-$version.tar.xz") -C $Work
-        if ($LASTEXITCODE) { throw "tar failed" }
+        # CMake unpacks .xz itself. The tar.exe of Windows Server 2022 hangs on it.
+        $archive = (Resolve-Path (Join-Path $Sources "$m-everywhere-src-$version.tar.xz")).Path
+        Push-Location $Work
+        try { cmake -E tar xf $archive } finally { Pop-Location }
+        if ($LASTEXITCODE) { throw "Unpacking $archive failed" }
     }
 }
 

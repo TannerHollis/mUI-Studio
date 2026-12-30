@@ -82,7 +82,7 @@ jobs:
     name: Windows static build, tests, and program
     needs: [version, qt-source]
     runs-on: windows-2022
-    timeout-minutes: 240
+    timeout-minutes: 120
     env:
       QT_PREFIX: C:\qt-static
     steps:
@@ -134,7 +134,7 @@ jobs:
     needs: [version, qt-source]
     # The oldest runner that GitHub still offers, so that the program needs an old glibc.
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 120
     env:
       QT_PREFIX: /opt/qt-static
     steps:

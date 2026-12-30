@@ -39,7 +39,8 @@ $out = New-Item -ItemType Directory -Force $OutDir
 $asset = Join-Path $out.FullName "$name.exe"
 Copy-Item $exe $asset -Force
 $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
-"$hash *$name.exe" | Set-Content -Encoding ascii "$asset.sha256"
+# One line that ends in LF: sha256sum on Linux, which checks it before a release, does not accept CRLF.
+[IO.File]::WriteAllText("$asset.sha256", "$hash *$name.exe`n")
 
 # The record of how Qt was built, which is a release file too.
 $info = if ($QtDir) { Join-Path $QtDir "BUILD-INFO.txt" }
